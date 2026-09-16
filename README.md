@@ -138,6 +138,21 @@ The verification and observability layer is provider-independent. It exposes ver
 
 The resilience layer is integrated at the orchestration boundary through `OrchestratorResilience`. Failures can be normalized through anomaly detection, error handling, bounded recovery and controlled degradation decisions while preserving original exception semantics. The integration does not perform implicit retry, sleep/backoff, shutdown, capability disabling, permission revocation or infrastructure mutation. See [`docs/phase-10-7-orchestrator-integration.md`](docs/phase-10-7-orchestrator-integration.md) and [`docs/phase-10-8-validation-consolidation.md`](docs/phase-10-8-validation-consolidation.md).
 
+## Phase 11 — Évolution
+
+**11.1 → 11.5 validées. 11.6 — Validation / régression en cours de validation CI.**
+
+| Étape | Domaine | Statut |
+|---|---|---|
+| 11.1 | Modèle d'évolution | ✅ Validée |
+| 11.2 | Détection des besoins | ✅ Validée |
+| 11.3 | Planification | ✅ Validée |
+| 11.4 | Décision / stratégie | ✅ Validée |
+| 11.5 | Exécution contrôlée | ✅ Validée |
+| **11.6** | **Validation / régression** | **⏳ CI en cours** |
+
+La Phase 11.6 vérifie l'absence de régression sur l'ensemble du système et confirme que les garde-fous d'évolution restent compatibles avec les phases 1 à 10. Voir [`docs/phase-11-6-validation-regression.md`](docs/phase-11-6-validation-regression.md).
+
 ## Validation and CI
 
 The repository validates package installation and the complete unittest suite through GitHub Actions on Python 3.10, 3.11, 3.12 and 3.13.
