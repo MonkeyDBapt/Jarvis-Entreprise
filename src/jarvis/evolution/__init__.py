@@ -10,6 +10,12 @@ from .planning import (
     EvolutionRisk,
     EvolutionRiskLevel,
 )
+from .strategy import (
+    EvolutionDecision,
+    EvolutionDecisionRecord,
+    EvolutionStrategy,
+    EvolutionStrategyEvaluator,
+)
 
 __all__ = [
     "EvolutionChange",
@@ -26,4 +32,8 @@ __all__ = [
     "EvolutionPlanningInput",
     "EvolutionRisk",
     "EvolutionRiskLevel",
+    "EvolutionDecision",
+    "EvolutionDecisionRecord",
+    "EvolutionStrategy",
+    "EvolutionStrategyEvaluator",
 ]
