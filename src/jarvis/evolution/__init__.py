@@ -1,5 +1,11 @@
 """Evolution contracts for JARVIS Enterprise."""
 
+from .execution import (
+    EvolutionChangeExecutor,
+    EvolutionExecutionRecord,
+    EvolutionExecutionStatus,
+    EvolutionExecutor,
+)
 from .models import EvolutionChange, EvolutionProposal, EvolutionStatus, EvolutionTarget
 from .needs import EvolutionNeed, EvolutionNeedDetector, EvolutionNeedSource, EvolutionSignal
 from .planning import (
@@ -36,4 +42,8 @@ __all__ = [
     "EvolutionDecisionRecord",
     "EvolutionStrategy",
     "EvolutionStrategyEvaluator",
+    "EvolutionChangeExecutor",
+    "EvolutionExecutionRecord",
+    "EvolutionExecutionStatus",
+    "EvolutionExecutor",
 ]
