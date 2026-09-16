@@ -17,6 +17,7 @@ from .strategy import (
     EvolutionStrategyEvaluator,
 )
 from .execution import EvolutionExecutionResult, EvolutionExecutionStatus, EvolutionExecutor
+from .versioning import EvolutionVersion, RollbackResult, RollbackStatus, VersionRegistry, VersionStatus
 
 __all__ = [
     "EvolutionChange",
@@ -40,4 +41,9 @@ __all__ = [
     "EvolutionExecutionResult",
     "EvolutionExecutionStatus",
     "EvolutionExecutor",
+    "EvolutionVersion",
+    "RollbackResult",
+    "RollbackStatus",
+    "VersionRegistry",
+    "VersionStatus",
 ]
