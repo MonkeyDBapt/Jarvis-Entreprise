@@ -45,8 +45,8 @@ class EvolutionExecutionResult:
             raise ValueError("La justification du résultat ne peut pas être vide.")
         if self.status is EvolutionExecutionStatus.EXECUTED and not self.applied:
             raise ValueError("Une exécution réussie doit être marquée comme appliquée.")
-        if self.status is not EvolutionExecutionStatus.FAILED_VALIDATION and self.validations_passed is False:
-            raise ValueError("Une validation échouée doit utiliser le statut failed_validation.")
+        if self.status is EvolutionExecutionStatus.FAILED_VALIDATION and self.validations_passed:
+            raise ValueError("Une validation échouée ne peut pas être marquée comme réussie.")
 
 
 class EvolutionExecutor:
