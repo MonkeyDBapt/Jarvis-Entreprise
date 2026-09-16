@@ -5,8 +5,6 @@ from jarvis.evolution import (
     EvolutionExecutionStatus,
     EvolutionExecutor,
     EvolutionImpact,
-    EvolutionNeed,
-    EvolutionNeedSource,
     EvolutionPlan,
     EvolutionRisk,
     EvolutionRiskLevel,
@@ -44,11 +42,12 @@ class EvolutionExecutionTests(unittest.TestCase):
             affected_domains=plan.impact.affected_domains,
         )
 
-    def test_proceed_executes_only_after_all_validations_pass(self):
+    def test_proceed_executes_only_after_control_and_validations_pass(self):
         calls = []
         result = EvolutionExecutor().execute(
             self.make_record(),
             execution_id="execution-1",
+            control_check=lambda: True,
             validations=(lambda: True, lambda: True),
             apply=lambda: calls.append("applied"),
         )
@@ -56,11 +55,25 @@ class EvolutionExecutionTests(unittest.TestCase):
         self.assertTrue(result.applied)
         self.assertEqual(calls, ["applied"])
 
+    def test_denied_control_blocks_application(self):
+        calls = []
+        result = EvolutionExecutor().execute(
+            self.make_record(),
+            execution_id="execution-control-denied",
+            control_check=lambda: False,
+            validations=(lambda: True,),
+            apply=lambda: calls.append("applied"),
+        )
+        self.assertEqual(result.status, EvolutionExecutionStatus.BLOCKED)
+        self.assertFalse(result.applied)
+        self.assertEqual(calls, [])
+
     def test_failed_validation_blocks_application(self):
         calls = []
         result = EvolutionExecutor().execute(
             self.make_record(),
             execution_id="execution-2",
+            control_check=lambda: True,
             validations=(lambda: True, lambda: False),
             apply=lambda: calls.append("applied"),
         )
@@ -75,6 +88,7 @@ class EvolutionExecutionTests(unittest.TestCase):
                 result = EvolutionExecutor().execute(
                     self.make_record(decision),
                     execution_id=f"execution-{decision.value}",
+                    control_check=lambda: True,
                     validations=(lambda: True,),
                     apply=lambda: calls.append("applied"),
                 )
@@ -87,6 +101,7 @@ class EvolutionExecutionTests(unittest.TestCase):
         result = EvolutionExecutor().execute(
             self.make_record(),
             execution_id="execution-4",
+            control_check=lambda: True,
             validations=(),
             apply=lambda: calls.append("applied"),
         )
