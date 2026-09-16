@@ -16,6 +16,7 @@ from .strategy import (
     EvolutionStrategy,
     EvolutionStrategyEvaluator,
 )
+from .execution import EvolutionExecutionResult, EvolutionExecutionStatus, EvolutionExecutor
 
 __all__ = [
     "EvolutionChange",
@@ -36,4 +37,7 @@ __all__ = [
     "EvolutionDecisionRecord",
     "EvolutionStrategy",
     "EvolutionStrategyEvaluator",
+    "EvolutionExecutionResult",
+    "EvolutionExecutionStatus",
+    "EvolutionExecutor",
 ]
