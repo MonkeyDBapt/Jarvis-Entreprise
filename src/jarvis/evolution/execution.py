@@ -2,7 +2,7 @@
 
 Execution is deliberately separated from planning and decision evaluation.
 Only an explicit ``proceed`` decision may reach the supplied application
-handler, and every declared validation must pass first.
+handler, after an explicit governance/control gate and all validations pass.
 """
 
 from __future__ import annotations
@@ -50,21 +50,22 @@ class EvolutionExecutionResult:
 
 
 class EvolutionExecutor:
-    """Apply an evolution only after decision and validation gates pass."""
+    """Apply an evolution only after decision, control and validation gates pass."""
 
     def execute(
         self,
         record: EvolutionDecisionRecord,
         *,
         execution_id: str,
+        control_check: Callable[[], bool],
         validations: Iterable[Callable[[], bool]],
         apply: Callable[[], None],
     ) -> EvolutionExecutionResult:
         """Execute once when explicitly allowed; otherwise remain inert.
 
-        This executor does not grant permissions, bypass governance, retry an
-        application, or perform implicit rollback. The supplied ``apply``
-        callback is the only component allowed to mutate the target system.
+        The control gate is supplied by the existing permission/autonomy/
+        governance layer. This executor never grants authority, bypasses
+        governance, retries an application, or performs implicit rollback.
         """
         if record.decision is not EvolutionDecision.PROCEED:
             return EvolutionExecutionResult(
@@ -75,6 +76,17 @@ class EvolutionExecutor:
                 applied=False,
                 validations_passed=False,
                 reason=f"Décision {record.decision.value}: exécution non autorisée à cette étape.",
+            )
+
+        if not control_check():
+            return EvolutionExecutionResult(
+                execution_id=execution_id,
+                decision_id=record.id,
+                plan_id=record.plan_id,
+                status=EvolutionExecutionStatus.BLOCKED,
+                applied=False,
+                validations_passed=False,
+                reason="Le contrôle de gouvernance/autorisation a refusé l'exécution.",
             )
 
         validation_results = tuple(validation() for validation in validations)
@@ -97,5 +109,5 @@ class EvolutionExecutor:
             status=EvolutionExecutionStatus.EXECUTED,
             applied=True,
             validations_passed=True,
-            reason="Les contrôles requis ont réussi et l'application a été exécutée une seule fois.",
+            reason="Contrôle et validations réussis ; application exécutée une seule fois.",
         )
