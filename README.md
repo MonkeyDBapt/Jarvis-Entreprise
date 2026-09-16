@@ -1,3 +1,5 @@
+# JARVIS Enterprise
+
 | 10.6 | Dégradation contrôlée | ✅ Validée |
 | 10.7 | Intégration orchestrateur | ✅ Validée |
 | **10.8** | **Validation / consolidation** | **✅ Validée** |
@@ -6,7 +8,7 @@ The resilience layer is integrated at the orchestration boundary through `Orches
 
 ## Phase 11 — Évolution
 
-**Clôturée / consolidée jusqu'à 11.7.**
+**Clôturée / consolidée.**
 
 | Étape | Domaine | Statut |
 |---|---|---|
@@ -16,9 +18,12 @@ The resilience layer is integrated at the orchestration boundary through `Orches
 | 11.4 | Décision / stratégie | ✅ Validée |
 | 11.5 | Exécution contrôlée | ✅ Validée |
 | 11.6 | Validation / régression | ✅ Validée |
-| **11.7** | **Versionnement / rollback** | **✅ Validée** |
+| 11.7 | Versionnement / rollback | ✅ Validée |
+| **11.8** | **Intégration / validation / consolidation** | **✅ Validée** |
 
 La Phase 11.7 ajoute un registre de versions logiques et un mécanisme de rollback explicite. Une restauration exige une cible connue, un contrôle de gouvernance et une validation de la cible avant d'appeler le mécanisme de restauration fourni par l'appelant. Voir [`docs/phase-11-7-versioning-rollback.md`](docs/phase-11-7-versioning-rollback.md).
+
+La Phase 11.8 consolide l'intégration de la chaîne d'évolution, vérifie sa compatibilité avec les phases 1 à 10 et clôture la Phase 11 sans ajouter de mutation fonctionnelle implicite. Voir [`docs/phase-11-8-integration-validation-consolidation.md`](docs/phase-11-8-integration-validation-consolidation.md).
 
 La Phase 11.6 a validé la non-régression de la suite complète et la compatibilité des garde-fous d'évolution avec les phases 1 à 10. La CI du commit de validation a réussi sur Python 3.10, 3.11, 3.12 et 3.13. Voir [`docs/phase-11-6-validation-regression.md`](docs/phase-11-6-validation-regression.md).
 
