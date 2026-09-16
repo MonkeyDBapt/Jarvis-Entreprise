@@ -140,7 +140,7 @@ The resilience layer is integrated at the orchestration boundary through `Orches
 
 ## Phase 11 — Évolution
 
-**11.1 → 11.5 validées. 11.6 — Validation / régression en cours de validation CI.**
+**Clôturée / consolidée jusqu'à 11.6.**
 
 | Étape | Domaine | Statut |
 |---|---|---|
@@ -149,9 +149,9 @@ The resilience layer is integrated at the orchestration boundary through `Orches
 | 11.3 | Planification | ✅ Validée |
 | 11.4 | Décision / stratégie | ✅ Validée |
 | 11.5 | Exécution contrôlée | ✅ Validée |
-| **11.6** | **Validation / régression** | **⏳ CI en cours** |
+| **11.6** | **Validation / régression** | **✅ Validée** |
 
-La Phase 11.6 vérifie l'absence de régression sur l'ensemble du système et confirme que les garde-fous d'évolution restent compatibles avec les phases 1 à 10. Voir [`docs/phase-11-6-validation-regression.md`](docs/phase-11-6-validation-regression.md).
+La Phase 11.6 a validé la non-régression de la suite complète et la compatibilité des garde-fous d'évolution avec les phases 1 à 10. La CI du commit de validation a réussi sur Python 3.10, 3.11, 3.12 et 3.13. Voir [`docs/phase-11-6-validation-regression.md`](docs/phase-11-6-validation-regression.md).
 
 ## Validation and CI
 
