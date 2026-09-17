@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
-from typing import Any
-
-from jarvis.core import (
-    AutonomyPolicy,
-    PermissionAssignmentRegistry,
-    SpecializedBrick,
-    SpecializedBrickControl,
-    SpecializedBrickIntegration,
-    SpecializedBrickRegistry,
-)
-from jarvis.interfaces import SpecializedBrickAdapter
+from typing import TYPE_CHECKING, Any
 
 from .maf_orchestrator import JarvisOrchestrator
+
+if TYPE_CHECKING:
+    from jarvis.core import (
+        AutonomyPolicy,
+        PermissionAssignmentRegistry,
+        SpecializedBrick,
+        SpecializedBrickControl,
+        SpecializedBrickIntegration,
+        SpecializedBrickRegistry,
+    )
+    from jarvis.interfaces.brick import SpecializedBrickAdapter
 
 
 class SpecializedBrickOrchestrator(JarvisOrchestrator):
@@ -28,12 +29,18 @@ class SpecializedBrickOrchestrator(JarvisOrchestrator):
     def __init__(
         self,
         *args: Any,
-        brick_registry: SpecializedBrickRegistry | None = None,
-        brick_integration: SpecializedBrickIntegration | None = None,
-        brick_control: SpecializedBrickControl | None = None,
-        permission_registry: PermissionAssignmentRegistry | None = None,
+        brick_registry: "SpecializedBrickRegistry | None" = None,
+        brick_integration: "SpecializedBrickIntegration | None" = None,
+        brick_control: "SpecializedBrickControl | None" = None,
+        permission_registry: "PermissionAssignmentRegistry | None" = None,
         **kwargs: Any,
     ) -> None:
+        from jarvis.core import (
+            SpecializedBrickControl,
+            SpecializedBrickIntegration,
+            SpecializedBrickRegistry,
+        )
+
         super().__init__(*args, permission_registry=permission_registry, **kwargs)
         self.brick_registry = brick_registry or SpecializedBrickRegistry()
         self.brick_integration = brick_integration or SpecializedBrickIntegration(
@@ -48,12 +55,12 @@ class SpecializedBrickOrchestrator(JarvisOrchestrator):
         else:
             self.brick_control = None
 
-    def register_specialized_brick(self, brick: SpecializedBrick) -> None:
+    def register_specialized_brick(self, brick: "SpecializedBrick") -> None:
         """Register a specialized brick definition."""
         self.brick_registry.register(brick)
 
     def register_specialized_brick_adapter(
-        self, adapter: SpecializedBrickAdapter
+        self, adapter: "SpecializedBrickAdapter"
     ) -> None:
         """Bind an executable adapter to a registered specialized brick."""
         self.brick_integration.register_adapter(adapter)
@@ -63,7 +70,7 @@ class SpecializedBrickOrchestrator(JarvisOrchestrator):
         subject_id: str,
         brick_id: str,
         capability_id: str,
-        autonomy_policy: AutonomyPolicy | None = None,
+        autonomy_policy: "AutonomyPolicy | None" = None,
     ) -> bool:
         """Return whether a specialized-brick operation may execute autonomously."""
         if self.brick_control is None:
@@ -80,7 +87,7 @@ class SpecializedBrickOrchestrator(JarvisOrchestrator):
         brick_id: str,
         capability_id: str,
         payload: Any = None,
-        autonomy_policy: AutonomyPolicy | None = None,
+        autonomy_policy: "AutonomyPolicy | None" = None,
     ) -> Any:
         """Authorize, control and execute a specialized-brick capability."""
         if self.brick_control is None:
