@@ -71,7 +71,7 @@ La Phase 13.8 vérifie la cohérence de la chaîne 13.1 → 13.7, la compatibili
 | **14.2** | **Tests des composants intégrés** | **⏳ Validation CI / suite suivante** |
 | **14.3** | **Tests des workflows** | **⏳ À valider** |
 | **14.4** | **Tests agents / capacités / mémoire** | **✅ Validée** |
-| **14.5** | **Permissions / autonomie / sécurité** | **⏳ Validation CI en cours** |
+| **14.5** | **Permissions / autonomie / sécurité** | **✅ Validée** |
 
 La 14.1 définit le périmètre des parcours système, les préconditions, les critères d'acceptation et la stratégie de tests de bout en bout, sans modifier le comportement fonctionnel existant. Voir [`docs/phase-14-1-preparation-tests.md`](docs/phase-14-1-preparation-tests.md).
 
