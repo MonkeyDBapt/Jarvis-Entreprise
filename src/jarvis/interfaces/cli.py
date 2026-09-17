@@ -31,9 +31,9 @@ def build_input(args: argparse.Namespace) -> InterfaceInput:
         payload={
             "message": args.message,
             "model": args.model,
-            "session_id": args.session_id,
             "task_id": args.task_id,
         },
+        session_id=args.session_id,
     )
 
 
@@ -41,7 +41,7 @@ def build_request(value: InterfaceInput) -> OrchestrationRequest:
     return OrchestrationRequest(
         message=str(value.payload["message"]),
         model=str(value.payload.get("model", "")),
-        session_id=value.payload.get("session_id"),
+        session_id=value.session_id,
         task_id=value.payload.get("task_id"),
     )
 
