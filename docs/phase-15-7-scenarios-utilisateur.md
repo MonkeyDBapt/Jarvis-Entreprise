@@ -35,10 +35,14 @@ Les scénarios vérifient notamment :
 - isolation entre sessions ;
 - rejet contrôlé d'une entrée invalide.
 
+Le scénario mémoire a été aligné avec la formulation réellement produite par le mécanisme de récupération dans le correctif `d165937c08a892cdddd67084e65c4049acd4c9f1`.
+
+La validation GitHub Actions du commit correctif et de la consolidation de Phase 15 est réussie sur Python 3.10, 3.11, 3.12, 3.13 et 3.14.
+
 ## Limites
 
 Cette étape ne valide pas la qualité sémantique d'un LLM réel. Elle valide le comportement système observable du premier parcours utilisateur. Les tests avec fournisseur réel restent hors périmètre de la CI conformément aux limites de la Phase 15.
 
 ## Statut
 
-**Phase 15.7 — validation en attente de CI.**
+**Phase 15.7 — VALIDÉE.**
