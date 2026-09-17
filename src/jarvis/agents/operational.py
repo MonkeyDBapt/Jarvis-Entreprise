@@ -17,9 +17,12 @@ class OperationalAgent:
     orchestrator: JarvisOrchestrator
 
     def prepare(self) -> None:
-        """Register the agent and prepare its first executable capability."""
+        """Register, activate and prepare the first executable capability."""
         if not self._registered():
             self.orchestrator.register_agent(self.definition)
+
+        if not self.orchestrator.lifecycle.is_active(self.definition.id):
+            self.orchestrator.lifecycle.activate(self.definition.id)
 
         if not self.orchestrator.capability_registry.contains("response"):
             self.orchestrator.capability_registry.register(
