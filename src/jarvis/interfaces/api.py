@@ -10,6 +10,7 @@ from typing import Any, Callable
 from uuid import uuid4
 
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
+from jarvis.interfaces.ui import content_bytes
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
 
 INTERFACE_ID = "api"
@@ -107,6 +108,14 @@ def make_handler(application: ApiApplication):
             self.wfile.write(data)
 
         def do_GET(self) -> None:  # noqa: N802
+            if self.path == "/":
+                data = content_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
             if self.path == "/health":
                 self._send_json(HTTPStatus.OK, {"status": "ok", "interface": INTERFACE_ID})
                 return
