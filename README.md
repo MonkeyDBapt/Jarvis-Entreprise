@@ -10,12 +10,18 @@
 | **15.4** | **Première capacité réellement exécutée** | **✅ Validée** |
 | **15.5** | **Mémoire opérationnelle** | **✅ Validée** |
 | **15.6** | **Premier agent opérationnel** | **✅ Validée** |
+| **15.7** | **Scénarios utilisateur** | **✅ Validée** |
+| **15.8** | **Validation / consolidation** | **✅ Validée / consolidée** |
 
 La 15.4 fait passer le traitement d'une simple orchestration vers l'exécution effective d'une capacité déclarée, enregistrée, affectée à l'agent et exécutée par `CapabilityExecutor`. Voir [`docs/phase-15-4-premiere-capacite.md`](docs/phase-15-4-premiere-capacite.md).
 
 La 15.5 rend la mémoire existante réellement utilisable dans le premier parcours opérationnel : recherche limitée au scope de session, injection du contexte retrouvé, puis conservation de l'échange après exécution de la capacité. Voir [`docs/phase-15-5-memoire-operationnel.md`](docs/phase-15-5-memoire-operationnel.md).
 
 La 15.6 introduit `jarvis-assistant` comme premier agent opérationnel explicite et fait passer `ProcessingPipeline` par son cycle de vie, sa capacité `response`, son handler et son autorisation. Voir [`docs/phase-15-6-premier-agent-operationnel.md`](docs/phase-15-6-premier-agent-operationnel.md).
+
+La 15.7 valide les parcours utilisateur représentatifs : nouvelle requête, suivi avec mémoire, isolation des sessions et entrée invalide. Voir [`docs/phase-15-7-scenarios-utilisateur.md`](docs/phase-15-7-scenarios-utilisateur.md).
+
+La 15.8 consolide la validation finale de la Phase 15 après passage de la CI sur Python 3.10 à 3.14. Voir [`docs/phase-15-8-validation-consolidation.md`](docs/phase-15-8-validation-consolidation.md).
 
 Parcours opérationnel actuel :
 
@@ -67,11 +73,11 @@ python -m pip install -e .
 python -m unittest discover -s ./tests -p "test_*.py" -v
 ```
 
-The workflow is defined in `.github/workflows/tests.yml` and runs on pushes to `main` and pull requests. Phase 15.6 was validated successfully on all five Python versions before integration into `main`.
+The workflow is defined in `.github/workflows/tests.yml` and runs on pushes to `main` and pull requests. The Phase 15.7 final correction was validated successfully on all five Python versions before the Phase 15.8 consolidation.
 
 ## Current status
 
-**Phase 15.6 — Premier agent opérationnel : ✅ validée et intégrée dans `main`.**
+**Phase 15 — Premier JARVIS opérationnel : ✅ clôturée / consolidée.**
 
 **Phase 14 — Tests système : ✅ clôturée / consolidée.**
 
