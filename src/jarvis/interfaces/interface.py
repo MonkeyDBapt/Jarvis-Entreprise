@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import StrEnum
+from enum import Enum
 from typing import Any
+
+
+class StrEnum(str, Enum):
+    """Python-version-neutral string enum compatible with Python 3.10+."""
 
 
 class InterfaceKind(StrEnum):
