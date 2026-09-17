@@ -12,7 +12,7 @@ class InterfaceSecurityContext:
     """Trusted caller context supplied by an authenticated transport boundary."""
 
     subject_id: str
-    authenticated: bool = True
+    authenticated: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.subject_id, str) or not self.subject_id.strip():
