@@ -7,7 +7,7 @@ import asyncio
 from collections.abc import Sequence
 
 from jarvis.core import Agent
-from jarvis.interfaces import InterfaceInput, InterfaceOutput
+from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
 
 INTERFACE_ID = "cli"
