@@ -27,9 +27,19 @@ La Phase 11.8 consolide l'intégration de la chaîne d'évolution, vérifie sa c
 
 La Phase 11.6 a validé la non-régression de la suite complète et la compatibilité des garde-fous d'évolution avec les phases 1 à 10. La CI du commit de validation a réussi sur Python 3.10, 3.11, 3.12 et 3.13. Voir [`docs/phase-11-6-validation-regression.md`](docs/phase-11-6-validation-regression.md).
 
+## Phase 12 — Interfaces
+
+**En cours — 12.1 validée.**
+
+| Étape | Domaine | Statut |
+|---|---|---|
+| **12.1** | **Modèle d'interface** | **✅ Validée** |
+
+Le modèle `Interface` est déclaratif et indépendant des technologies de transport, de présentation et d'exécution. Il définit un identifiant stable, un nom, une catégorie, une direction, une description optionnelle, un état d'activation et une configuration extensible. Voir [`docs/phase-12-1-interface-model.md`](docs/phase-12-1-interface-model.md).
+
 ## Validation and CI
 
-The repository validates package installation and the complete unittest suite through GitHub Actions on Python 3.10, 3.11, 3.12 and 3.13.
+The repository validates package installation and the complete unittest suite through GitHub Actions on Python 3.10, 3.11, 3.12, 3.13 and 3.14.
 
 ```bash
 python -m pip install -e .
