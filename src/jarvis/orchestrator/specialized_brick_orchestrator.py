@@ -1,0 +1,96 @@
+"""Specialized-brick orchestration boundary for JARVIS Enterprise."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from jarvis.core import (
+    AutonomyPolicy,
+    PermissionAssignmentRegistry,
+    SpecializedBrick,
+    SpecializedBrickControl,
+    SpecializedBrickIntegration,
+    SpecializedBrickRegistry,
+)
+from jarvis.interfaces import SpecializedBrickAdapter
+
+from .maf_orchestrator import JarvisOrchestrator
+
+
+class SpecializedBrickOrchestrator(JarvisOrchestrator):
+    """JARVIS orchestrator extended with the Phase 13 specialized-brick boundary.
+
+    Specialized bricks remain behind their registry, adapter and control
+    abstractions. The MAF/Hermes execution path is unchanged; brick execution
+    is exposed as a separate controlled orchestration operation.
+    """
+
+    def __init__(
+        self,
+        *args: Any,
+        brick_registry: SpecializedBrickRegistry | None = None,
+        brick_integration: SpecializedBrickIntegration | None = None,
+        brick_control: SpecializedBrickControl | None = None,
+        permission_registry: PermissionAssignmentRegistry | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(*args, permission_registry=permission_registry, **kwargs)
+        self.brick_registry = brick_registry or SpecializedBrickRegistry()
+        self.brick_integration = brick_integration or SpecializedBrickIntegration(
+            self.brick_registry
+        )
+        if brick_control is not None:
+            self.brick_control = brick_control
+        elif permission_registry is not None:
+            self.brick_control = SpecializedBrickControl(
+                self.brick_integration, permission_registry
+            )
+        else:
+            self.brick_control = None
+
+    def register_specialized_brick(self, brick: SpecializedBrick) -> None:
+        """Register a specialized brick definition."""
+        self.brick_registry.register(brick)
+
+    def register_specialized_brick_adapter(
+        self, adapter: SpecializedBrickAdapter
+    ) -> None:
+        """Bind an executable adapter to a registered specialized brick."""
+        self.brick_integration.register_adapter(adapter)
+
+    def can_execute_specialized_brick(
+        self,
+        subject_id: str,
+        brick_id: str,
+        capability_id: str,
+        autonomy_policy: AutonomyPolicy | None = None,
+    ) -> bool:
+        """Return whether a specialized-brick operation may execute autonomously."""
+        if self.brick_control is None:
+            raise RuntimeError(
+                "L'intégration des permissions est requise pour les briques spécialisées."
+            )
+        return self.brick_control.can_execute(
+            subject_id, brick_id, capability_id, autonomy_policy
+        )
+
+    def execute_specialized_brick(
+        self,
+        subject_id: str,
+        brick_id: str,
+        capability_id: str,
+        payload: Any = None,
+        autonomy_policy: AutonomyPolicy | None = None,
+    ) -> Any:
+        """Authorize, control and execute a specialized-brick capability."""
+        if self.brick_control is None:
+            raise RuntimeError(
+                "L'intégration des permissions est requise pour les briques spécialisées."
+            )
+        return self.brick_control.execute(
+            subject_id,
+            brick_id,
+            capability_id,
+            payload,
+            autonomy_policy,
+        )
