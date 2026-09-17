@@ -7,6 +7,7 @@ import json
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
+from uuid import uuid4
 
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
@@ -21,11 +22,12 @@ class ApiValidationError(ValueError):
 def build_input(payload: dict[str, Any]) -> InterfaceInput:
     if not isinstance(payload, dict):
         raise ApiValidationError("request body must be a JSON object")
-
     message = payload.get("message")
     if not isinstance(message, str) or not message.strip():
         raise ApiValidationError("message must be a non-empty string")
-
+    metadata = payload.get("metadata", {})
+    if not isinstance(metadata, dict):
+        raise ApiValidationError("metadata must be a JSON object")
     return InterfaceInput(
         interface_id=INTERFACE_ID,
         payload={
@@ -33,10 +35,10 @@ def build_input(payload: dict[str, Any]) -> InterfaceInput:
             "model": payload.get("model", ""),
             "task_id": payload.get("task_id"),
         },
-        request_id=str(payload.get("request_id", "")) if payload.get("request_id") else InterfaceInput.__dataclass_fields__["request_id"].default_factory(),
+        request_id=str(payload.get("request_id")) if payload.get("request_id") else str(uuid4()),
         correlation_id=payload.get("correlation_id"),
         session_id=payload.get("session_id"),
-        metadata=payload.get("metadata", {}),
+        metadata=metadata,
     )
 
 
@@ -59,28 +61,13 @@ class ApiApplication:
     async def handle_request(self, payload: dict[str, Any]) -> InterfaceOutput:
         try:
             value = build_input(payload)
-            request = build_request(value)
-            orchestrator = self._orchestrator_factory()
-            response = await orchestrator.run(request)
+            response = await self._orchestrator_factory().run(build_request(value))
         except (ApiValidationError, TypeError, ValueError) as exc:
             request_id = payload.get("request_id") if isinstance(payload, dict) else None
-            return InterfaceOutput(
-                interface_id=INTERFACE_ID,
-                request_id=request_id,
-                payload={},
-                success=False,
-                error=str(exc),
-            )
+            return InterfaceOutput(interface_id=INTERFACE_ID, request_id=request_id, payload={}, success=False, error=str(exc))
         except Exception as exc:
             request_id = payload.get("request_id") if isinstance(payload, dict) else None
-            return InterfaceOutput(
-                interface_id=INTERFACE_ID,
-                request_id=request_id,
-                payload={},
-                success=False,
-                error=f"JARVIS execution error: {exc}",
-            )
-
+            return InterfaceOutput(interface_id=INTERFACE_ID, request_id=request_id, payload={}, success=False, error=f"JARVIS execution error: {exc}")
         return InterfaceOutput(
             interface_id=INTERFACE_ID,
             request_id=value.request_id,
@@ -108,7 +95,6 @@ def _output_dict(output: InterfaceOutput) -> dict[str, Any]:
 
 def make_handler(application: ApiApplication):
     """Create an HTTP handler bound to one API application instance."""
-
     class ApiHandler(BaseHTTPRequestHandler):
         server_version = "JARVIS-Enterprise-API/1.0"
 
@@ -130,22 +116,18 @@ def make_handler(application: ApiApplication):
             if self.path != "/v1/requests":
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
                 return
-
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                raw = self.rfile.read(length)
-                payload = json.loads(raw.decode("utf-8"))
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
             except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"invalid JSON request: {exc}"})
                 return
-
             output = asyncio.run(application.handle_request(payload))
             status = HTTPStatus.OK if output.success else HTTPStatus.BAD_REQUEST
             self._send_json(status, _output_dict(output))
 
         def log_message(self, format: str, *args: Any) -> None:
             return
-
     return ApiHandler
 
 
@@ -155,12 +137,4 @@ def create_server(host: str = "127.0.0.1", port: int = 8080, *, application: Api
     return ThreadingHTTPServer((host, port), make_handler(app))
 
 
-__all__ = [
-    "ApiApplication",
-    "ApiValidationError",
-    "INTERFACE_ID",
-    "build_input",
-    "build_request",
-    "create_server",
-    "make_handler",
-]
+__all__ = ["ApiApplication", "ApiValidationError", "INTERFACE_ID", "build_input", "build_request", "create_server", "make_handler"]
