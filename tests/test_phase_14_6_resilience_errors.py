@@ -89,7 +89,7 @@ class Phase146ResilienceErrorsTests(unittest.TestCase):
                 )
             )
 
-        self.assertEqual(orchestrator.lifecycle.get("agent-146").value, "active")
+        self.assertEqual(orchestrator.lifecycle.get_state("agent-146").value, "active")
         self.assertEqual(runtime.calls, 1)
 
 
