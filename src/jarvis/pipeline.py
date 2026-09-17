@@ -6,15 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from jarvis.capabilities import execute_response
-from jarvis.core import (
-    Agent,
-    AgentRegistry,
-    Capability,
-    CapabilityAssignmentManager,
-    CapabilityExecutor,
-    CapabilityRegistry,
-)
+from jarvis.agents import create_first_operational_agent
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemoryStore
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
@@ -55,37 +47,8 @@ class ProcessingPipeline:
             task_id=task_id,
         )
 
-    @staticmethod
-    def _default_agent(model: str) -> Agent:
-        return Agent(
-            id="cli-agent",
-            name="CLI Agent",
-            role="command-line interaction",
-            description="Default agent used by the JARVIS interface pipeline.",
-            configuration={"model": model} if model else {},
-        )
-
-    @staticmethod
-    def _capability_executor(agent: Agent) -> CapabilityExecutor:
-        agent_registry = AgentRegistry()
-        capability_registry = CapabilityRegistry()
-        assignment = CapabilityAssignmentManager(agent_registry, capability_registry)
-        executor = CapabilityExecutor(agent_registry, capability_registry, assignment)
-
-        agent_registry.register(agent)
-        capability_registry.register(
-            Capability(
-                id="response",
-                name="Response",
-                description="Execute the first concrete JARVIS response capability.",
-            )
-        )
-        assignment.assign(agent.id, "response")
-        executor.register_handler("response", execute_response)
-        return executor
-
     async def process(self, value: InterfaceInput) -> InterfaceOutput:
-        """Run the request through memory, orchestration, capability execution, and persistence."""
+        """Run the request through the operational agent, memory, capability and persistence."""
         if value.interface_id != self.interface_id:
             raise ValueError(
                 f"unexpected interface_id: {value.interface_id!r}; "
@@ -95,8 +58,12 @@ class ProcessingPipeline:
         try:
             request = self.build_request(value)
             orchestrator = self.orchestrator_factory()
-            agent = self._default_agent(request.model)
-            orchestrator.register_agent(agent)
+            operational_agent = create_first_operational_agent(
+                orchestrator,
+                model=request.model,
+            )
+            operational_agent.prepare()
+            agent = operational_agent.definition
 
             assert self.memory is not None
             memory_context = self.memory.build_context(
@@ -108,9 +75,7 @@ class ProcessingPipeline:
                 orchestrator.memory_context_injector = _StaticMemoryContextInjector(memory_context)
 
             response = await orchestrator.run(request)
-
-            capability_executor = self._capability_executor(agent)
-            response = capability_executor.execute(agent.id, "response", response)
+            response = operational_agent.execute_capability(response)
             self.memory.remember_exchange(request.session_id, request.message, response)
         except Exception as exc:
             return InterfaceOutput(
