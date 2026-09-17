@@ -10,7 +10,7 @@ from jarvis.core import (
     PermissionAssignmentRegistry,
     SpecializedBrick,
 )
-from jarvis.orchestrator import SpecializedBrickOrchestrator
+from jarvis.orchestrator.specialized_brick_orchestrator import SpecializedBrickOrchestrator
 
 
 class FakeBrickAdapter:
