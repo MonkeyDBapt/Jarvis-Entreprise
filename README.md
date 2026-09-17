@@ -46,6 +46,8 @@ La Phase 12.8 vérifie la cohérence de la chaîne 12.1 → 12.7, sa compatibili
 
 ## Phase 13 — Briques spécialisées
 
+**Clôturée / consolidée.**
+
 | Étape | Domaine | Statut |
 |---|---|---|
 | 13.1 | Inventaire | ✅ Validée |
@@ -54,7 +56,12 @@ La Phase 12.8 vérifie la cohérence de la chaîne 12.1 → 12.7, sa compatibili
 | 13.4 | Registre des briques | ✅ Validée |
 | 13.5 | Intégration / adaptateurs | ✅ Validée |
 | 13.6 | Permissions / contrôle | ✅ Validée |
-| **13.7** | **Intégration orchestrateur** | **✅ Validée** |
+| 13.7 | Intégration orchestrateur | ✅ Validée |
+| **13.8** | **Validation / consolidation** | **✅ Validée** |
+
+La Phase 13 ajoute une frontière de briques spécialisées déclaratives et remplaçables. Les briques passent par un registre, une frontière d'adaptation et les contrôles de permission/autonomie existants avant toute exécution. L'intégration à l'orchestrateur ne modifie pas la chaîne MAF → `AgentRuntime` → Hermes.
+
+La Phase 13.8 vérifie la cohérence de la chaîne 13.1 → 13.7, la compatibilité avec les phases 1 à 12, la présence des tests dédiés, l'intégration CI et l'absence de mutation fonctionnelle implicite. Voir [`docs/phase-13-8-validation-consolidation.md`](docs/phase-13-8-validation-consolidation.md).
 
 ## Validation and CI
 
