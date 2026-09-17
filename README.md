@@ -29,7 +29,7 @@ La Phase 11.6 a validé la non-régression de la suite complète et la compatibi
 
 ## Phase 12 — Interfaces
 
-**En cours — 12.4 validée.**
+**En cours — 12.5 validée.**
 
 | Étape | Domaine | Statut |
 |---|---|---|
@@ -37,12 +37,15 @@ La Phase 11.6 a validé la non-régression de la suite complète et la compatibi
 | **12.2** | **Contrats / entrées-sorties** | **✅ Validée** |
 | **12.3** | **Interface CLI** | **✅ Validée** |
 | **12.4** | **Interface API** | **✅ Validée** |
+| **12.5** | **Interface utilisateur** | **✅ Validée** |
 
 Le modèle `Interface` est déclaratif et indépendant des technologies de transport, de présentation et d'exécution. Il définit un identifiant stable, un nom, une catégorie, une direction, une description optionnelle, un état d'activation et une configuration extensible. Voir [`docs/phase-12-1-interface-model.md`](docs/phase-12-1-interface-model.md).
 
 Les contrats `InterfaceInput` et `InterfaceOutput` définissent la frontière normalisée des données entrant et sortant de JARVIS. Ils restent indépendants du transport et portent les identifiants nécessaires à la corrélation (`request_id`, `correlation_id`, `session_id`) ainsi que les métadonnées. Une sortie impose une cohérence explicite entre `success` et `error`. Voir [`docs/phase-12-2-interface-contracts.md`](docs/phase-12-2-interface-contracts.md).
 
 L'interface CLI fournit le point d'entrée `jarvis` et conserve le contrat de session vers l'orchestrateur. L'interface API expose une frontière HTTP minimale avec `POST /v1/requests` et `GET /health`, en réutilisant les contrats d'entrée/sortie et l'orchestrateur JARVIS. Voir [`docs/phase-12-4-api-interface.md`](docs/phase-12-4-api-interface.md).
+
+L'interface utilisateur fournit une première interface navigateur sans dépendance frontend externe. Elle est servie par la même frontière HTTP, conserve un `session_id` local et utilise exclusivement le contrat `POST /v1/requests`. Voir [`docs/phase-12-5-user-interface.md`](docs/phase-12-5-user-interface.md).
 
 ## Validation and CI
 
