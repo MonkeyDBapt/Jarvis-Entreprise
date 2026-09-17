@@ -51,7 +51,7 @@ class Phase146ResilienceErrorsTests(unittest.TestCase):
         assert report is not None
         self.assertEqual(runtime.calls, 1)
         self.assertEqual(report.anomaly.severity, AnomalySeverity.MEDIUM)
-        self.assertEqual(report.error.action, ErrorAction.RETRY)
+        self.assertEqual(report.handling.action, ErrorAction.RETRY)
         self.assertEqual(report.recovery.action, RecoveryAction.RETRY)
         self.assertEqual(report.degradation.action, DegradationAction.REDUCE)
         self.assertEqual(report.degradation.level, DegradationLevel.DEGRADED)
@@ -65,7 +65,7 @@ class Phase146ResilienceErrorsTests(unittest.TestCase):
             correlation_id="phase-14-6-critical",
         )
 
-        self.assertEqual(report.error.action, ErrorAction.HALT)
+        self.assertEqual(report.handling.action, ErrorAction.HALT)
         self.assertEqual(report.recovery.action, RecoveryAction.HALT)
         self.assertTrue(report.recovery.requires_supervision)
         self.assertEqual(report.degradation.action, DegradationAction.HALT)
