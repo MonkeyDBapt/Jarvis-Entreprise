@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable
 
 from jarvis.capabilities import execute_response
@@ -15,6 +16,7 @@ from jarvis.core import (
     CapabilityRegistry,
 )
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
+from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemoryStore
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
 
 
@@ -24,6 +26,13 @@ class ProcessingPipeline:
 
     interface_id: str
     orchestrator_factory: Callable[[], JarvisOrchestrator] = JarvisOrchestrator
+    memory: OperationalMemory = field(init=False)
+
+    def __post_init__(self) -> None:
+        memory_path = Path(".data") / "memory.sqlite3"
+        store = SQLiteMemoryStore(memory_path)
+        retriever = SQLiteMemoryRetriever(memory_path)
+        self.memory = OperationalMemory(store, retriever)
 
     def build_request(self, value: InterfaceInput) -> OrchestrationRequest:
         message = value.payload.get("message")
@@ -75,7 +84,7 @@ class ProcessingPipeline:
         return executor
 
     async def process(self, value: InterfaceInput) -> InterfaceOutput:
-        """Run the request through orchestration and one concrete capability."""
+        """Run the request through memory, orchestration, capability execution, and persistence."""
         if value.interface_id != self.interface_id:
             raise ValueError(
                 f"unexpected interface_id: {value.interface_id!r}; "
@@ -87,10 +96,20 @@ class ProcessingPipeline:
             orchestrator = self.orchestrator_factory()
             agent = self._default_agent(request.model)
             orchestrator.register_agent(agent)
+
+            memory_context = self.memory.build_context(
+                request.session_id,
+                request.message,
+                limit=request.memory_limit,
+            )
+            if memory_context:
+                orchestrator.memory_context_injector = _StaticMemoryContextInjector(memory_context)
+
             response = await orchestrator.run(request)
 
             capability_executor = self._capability_executor(agent)
             response = capability_executor.execute(agent.id, "response", response)
+            self.memory.remember_exchange(request.session_id, request.message, response)
         except Exception as exc:
             return InterfaceOutput(
                 interface_id=value.interface_id,
@@ -109,6 +128,18 @@ class ProcessingPipeline:
             correlation_id=value.correlation_id,
             session_id=value.session_id,
         )
+
+
+class _StaticMemoryContextInjector:
+    """Minimal adapter that exposes already-resolved operational context."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def build_context(self, query: str, *, limit: int = 5):
+        from jarvis.interfaces.memory_context import MemoryContext
+
+        return MemoryContext(query=query, memories=(), text=self.text)
 
 
 __all__ = ["ProcessingPipeline"]
