@@ -1,0 +1,57 @@
+"""Operational memory bridge for the first live JARVIS pipeline."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from jarvis.core.memory import Memory, MemoryType
+from jarvis.interfaces.memory_retriever import MemoryRetriever
+from jarvis.interfaces.memory_store import MemoryStore
+
+
+class OperationalMemory:
+    """Persist conversation exchanges and build bounded session context."""
+
+    def __init__(self, store: MemoryStore, retriever: MemoryRetriever) -> None:
+        self.store = store
+        self.retriever = retriever
+
+    def build_context(self, session_id: str | None, query: str, *, limit: int = 5) -> str:
+        if not query or not query.strip():
+            raise ValueError("La requête de mémoire ne peut pas être vide.")
+        if limit < 1:
+            raise ValueError("La limite de mémoire doit être supérieure à zéro.")
+
+        scope = session_id or "__anonymous__"
+        results = self.retriever.search(query, limit=limit, scope=scope)
+        lines = [f"[conversation] {result.memory.content}" for result in results]
+        return "\n".join(lines)
+
+    def remember_exchange(
+        self,
+        session_id: str | None,
+        user_message: str,
+        response: str,
+    ) -> Memory:
+        scope = session_id or "__anonymous__"
+        memory = Memory(
+            id=f"conversation-{uuid4().hex}",
+            content=f"Utilisateur: {user_message}\nJARVIS: {response}",
+            memory_type=MemoryType.SHORT_TERM,
+            scope=scope,
+            metadata={
+                "source": "phase-15.5",
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+        self.store.save(memory)
+        return memory
+
+    def close(self) -> None:
+        close_store = getattr(self.store, "close", None)
+        if callable(close_store):
+            close_store()
+        close_retriever = getattr(self.retriever, "close", None)
+        if callable(close_retriever):
+            close_retriever()
