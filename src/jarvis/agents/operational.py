@@ -5,13 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from jarvis.capabilities import execute_response
-from jarvis.core import (
-    Agent,
-    Capability,
-    CapabilityAssignmentManager,
-    CapabilityExecutor,
-    CapabilityRegistry,
-)
+from jarvis.core import Agent, Capability
 from jarvis.orchestrator import JarvisOrchestrator
 
 
@@ -23,10 +17,10 @@ class OperationalAgent:
     orchestrator: JarvisOrchestrator
 
     def prepare(self) -> None:
-        """Register the agent and its first executable capability exactly once."""
-        if self.orchestrator.registry.get(self.definition.id) if self._registered() else False:
-            return
-        self.orchestrator.register_agent(self.definition)
+        """Register the agent and prepare its first executable capability."""
+        if not self._registered():
+            self.orchestrator.register_agent(self.definition)
+
         if not self.orchestrator.capability_registry.contains("response"):
             self.orchestrator.capability_registry.register(
                 Capability(
@@ -35,20 +29,28 @@ class OperationalAgent:
                     description="Execute the first concrete JARVIS response capability.",
                 )
             )
-        try:
+
+        if not self.orchestrator.capability_assignment.has_capability(
+            self.definition.id, "response"
+        ):
             self.orchestrator.capability_assignment.assign(self.definition.id, "response")
-        except ValueError:
-            # The assignment is already present when the same operational agent is reused.
-            if not self.orchestrator.capability_assignment.is_assigned(
-                self.definition.id, "response"
-            ):
-                raise
-        self.orchestrator.register_capability_handler("response", execute_response)
+
+        if not self.orchestrator.capability_executor.can_execute(
+            self.definition.id, "response"
+        ):
+            self.orchestrator.register_capability_handler("response", execute_response)
+
+        if not self.orchestrator.security_controller.is_allowed(
+            self.definition.id, "execute", "capability:response"
+        ):
+            self.orchestrator.security_controller.allow(
+                self.definition.id, "execute", "capability:response"
+            )
 
     def _registered(self) -> bool:
         try:
             self.orchestrator.registry.get(self.definition.id)
-        except (KeyError, LookupError):
+        except KeyError:
             return False
         return True
 
@@ -74,7 +76,6 @@ def create_first_operational_agent(
         name="JARVIS Assistant",
         role="general assistant",
         description="First operational JARVIS agent connected to the orchestration runtime.",
-        capabilities=["response"],
         configuration={"model": model} if model else {},
     )
     return OperationalAgent(definition=definition, orchestrator=orchestrator)
