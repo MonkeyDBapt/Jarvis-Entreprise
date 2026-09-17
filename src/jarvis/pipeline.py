@@ -63,7 +63,6 @@ class ProcessingPipeline:
                 model=request.model,
             )
             operational_agent.prepare()
-            agent = operational_agent.definition
 
             assert self.memory is not None
             memory_context = self.memory.build_context(
