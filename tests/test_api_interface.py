@@ -1,0 +1,98 @@
+import asyncio
+import json
+import threading
+import unittest
+from http.client import HTTPConnection
+
+from jarvis.interfaces.api import ApiApplication, build_input, build_request, create_server
+
+
+class FakeOrchestrator:
+    def __init__(self):
+        self.requests = []
+
+    async def run(self, request):
+        self.requests.append(request)
+        return f"echo: {request.message}"
+
+
+class ApiInterfaceTests(unittest.TestCase):
+    def test_build_input_and_request_preserve_contract_fields(self):
+        value = build_input({
+            "message": "Bonjour",
+            "model": "test-model",
+            "session_id": "session-1",
+            "task_id": "task-1",
+            "request_id": "request-1",
+            "correlation_id": "corr-1",
+        })
+        request = build_request(value)
+        self.assertEqual(value.interface_id, "api")
+        self.assertEqual(value.request_id, "request-1")
+        self.assertEqual(request.message, "Bonjour")
+        self.assertEqual(request.model, "test-model")
+        self.assertEqual(request.session_id, "session-1")
+        self.assertEqual(request.task_id, "task-1")
+        self.assertEqual(request.correlation_id, "corr-1")
+
+    def test_application_maps_successful_orchestration_to_output(self):
+        fake = FakeOrchestrator()
+        application = ApiApplication(lambda: fake)
+        output = asyncio.run(application.handle_request({"message": "Bonjour", "request_id": "r1"}))
+        self.assertTrue(output.success)
+        self.assertEqual(output.request_id, "r1")
+        self.assertEqual(output.payload["response"], "echo: Bonjour")
+        self.assertEqual(fake.requests[0].message, "Bonjour")
+
+    def test_application_rejects_missing_message(self):
+        application = ApiApplication(lambda: FakeOrchestrator())
+        output = asyncio.run(application.handle_request({"request_id": "r2"}))
+        self.assertFalse(output.success)
+        self.assertEqual(output.request_id, "r2")
+        self.assertIn("message", output.error)
+
+    def test_http_health_and_request_endpoints(self):
+        fake = FakeOrchestrator()
+        server = create_server("127.0.0.1", 0, application=ApiApplication(lambda: fake))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+            connection.request("GET", "/health")
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            health = json.loads(response.read())
+            self.assertEqual(health["status"], "ok")
+
+            body = json.dumps({"message": "Bonjour", "request_id": "r3"})
+            connection.request("POST", "/v1/requests", body=body, headers={"Content-Type": "application/json"})
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            result = json.loads(response.read())
+            self.assertEqual(result["request_id"], "r3")
+            self.assertEqual(result["payload"]["response"], "echo: Bonjour")
+            connection.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+
+    def test_http_rejects_invalid_json(self):
+        server = create_server("127.0.0.1", 0, application=ApiApplication(lambda: FakeOrchestrator()))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+            connection.request("POST", "/v1/requests", body="{invalid", headers={"Content-Type": "application/json"})
+            response = connection.getresponse()
+            self.assertEqual(response.status, 400)
+            self.assertIn("invalid JSON", response.read().decode())
+            connection.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+
+
+if __name__ == "__main__":
+    unittest.main()
