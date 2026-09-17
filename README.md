@@ -29,13 +29,16 @@ La Phase 11.6 a validé la non-régression de la suite complète et la compatibi
 
 ## Phase 12 — Interfaces
 
-**En cours — 12.1 validée.**
+**En cours — 12.2 validée.**
 
 | Étape | Domaine | Statut |
 |---|---|---|
 | **12.1** | **Modèle d'interface** | **✅ Validée** |
+| **12.2** | **Contrats / entrées-sorties** | **✅ Validée** |
 
 Le modèle `Interface` est déclaratif et indépendant des technologies de transport, de présentation et d'exécution. Il définit un identifiant stable, un nom, une catégorie, une direction, une description optionnelle, un état d'activation et une configuration extensible. Voir [`docs/phase-12-1-interface-model.md`](docs/phase-12-1-interface-model.md).
+
+Les contrats `InterfaceInput` et `InterfaceOutput` définissent la frontière normalisée des données entrant et sortant de JARVIS. Ils restent indépendants du transport et portent les identifiants nécessaires à la corrélation (`request_id`, `correlation_id`, `session_id`) ainsi que les métadonnées. Une sortie impose une cohérence explicite entre `success` et `error`. Voir [`docs/phase-12-2-interface-contracts.md`](docs/phase-12-2-interface-contracts.md).
 
 ## Validation and CI
 
