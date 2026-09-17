@@ -13,6 +13,7 @@ dependencies = [
 
 [project.scripts]
 jarvis = "jarvis.interfaces.cli:main"
+jarvis-session = "jarvis.interfaces.session:run_session"
 
 [tool.setuptools.packages.find]
 where = ["src"]
