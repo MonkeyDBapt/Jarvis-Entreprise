@@ -8,6 +8,7 @@ from .memory_retriever import MemoryRetriever, MemorySearchResult
 from .memory_store import MemoryStore
 from .runtime import AgentRuntime
 from .security import InterfaceSecurityContext, InterfaceSecurityGuard
+from .brick import SpecializedBrickAdapter
 from .cli import INTERFACE_ID as CLI_INTERFACE_ID
 from .cli import build_input, build_parser, build_request, main, run_cli
 from .api import ApiApplication, ApiValidationError, create_server
@@ -32,6 +33,7 @@ __all__ = [
     "MemoryRetriever",
     "MemorySearchResult",
     "MemoryStore",
+    "SpecializedBrickAdapter",
     "build_input",
     "build_parser",
     "build_request",
