@@ -11,5 +11,8 @@ dependencies = [
     "agent-framework-core==1.18.0",
 ]
 
+[project.scripts]
+jarvis = "jarvis.interfaces.cli:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
