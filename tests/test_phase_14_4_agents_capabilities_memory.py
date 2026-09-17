@@ -46,7 +46,6 @@ class Phase144AgentsCapabilitiesMemoryTests(unittest.TestCase):
                 orchestrator.capability_registry.register(
                     Capability(id="record_result", name="Record result")
                 )
-                orchestrator.capability_assignment.assign(agent.id, "record_result")
                 orchestrator.register_capability_handler(
                     "record_result", lambda payload: {"recorded": payload}
                 )
