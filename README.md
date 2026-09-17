@@ -65,9 +65,16 @@ La Phase 13.8 vérifie la cohérence de la chaîne 13.1 → 13.7, la compatibili
 
 ## Phase 14 — Tests système
 
-**14.1 — Préparation des tests : ✅ Validée.**
+| Étape | Domaine | Statut |
+|---|---|---|
+| **14.1** | **Préparation des tests** | **✅ Validée** |
+| **14.2** | **Tests des composants intégrés** | **⏳ Validation CI / suite suivante** |
+| **14.3** | **Tests des workflows** | **⏳ À valider** |
+| **14.4** | **Tests agents / capacités / mémoire** | **✅ Validée** |
 
-La préparation définit le périmètre des parcours système, les préconditions, les critères d'acceptation et la stratégie de tests de bout en bout, sans modifier le comportement fonctionnel existant. Voir [`docs/phase-14-1-preparation-tests.md`](docs/phase-14-1-preparation-tests.md).
+La 14.1 définit le périmètre des parcours système, les préconditions, les critères d'acceptation et la stratégie de tests de bout en bout, sans modifier le comportement fonctionnel existant. Voir [`docs/phase-14-1-preparation-tests.md`](docs/phase-14-1-preparation-tests.md).
+
+La 14.4 valide le parcours intégré agent actif → capacité autorisée et exécutée → conservation du résultat en mémoire → recherche → injection du contexte mémoire dans l'orchestration. Voir [`docs/phase-14-4-tests-agents-capacites-memoire.md`](docs/phase-14-4-tests-agents-capacites-memoire.md).
 
 ## Validation and CI
 
