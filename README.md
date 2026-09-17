@@ -44,6 +44,18 @@ La sécurité d'interface réutilise le `SecurityController` de la Phase 8 avec 
 
 La Phase 12.8 vérifie la cohérence de la chaîne 12.1 → 12.7, sa compatibilité avec les phases 1 à 11 et l'absence de mutation fonctionnelle implicite. Voir [`docs/phase-12-8-validation-consolidation.md`](docs/phase-12-8-validation-consolidation.md).
 
+## Phase 13 — Briques spécialisées
+
+| Étape | Domaine | Statut |
+|---|---|---|
+| 13.1 | Inventaire | ✅ Validée |
+| 13.2 | Sélection / évaluation | ✅ Validée |
+| 13.3 | Modèle de brique | ✅ Validée |
+| 13.4 | Registre des briques | ✅ Validée |
+| 13.5 | Intégration / adaptateurs | ✅ Validée |
+| 13.6 | Permissions / contrôle | ✅ Validée |
+| **13.7** | **Intégration orchestrateur** | **✅ Validée** |
+
 ## Validation and CI
 
 The repository validates package installation and the complete unittest suite through GitHub Actions on Python 3.10, 3.11, 3.12, 3.13 and 3.14.
