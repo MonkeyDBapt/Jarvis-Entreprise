@@ -14,7 +14,7 @@ Valider le système JARVIS dans son ensemble à partir des composants et contrô
 - non-régression des contrats existants.
 
 ## Validation CI
-La validation doit être exécutée par GitHub Actions via `.github/workflows/tests.yml` sur Python 3.10, 3.11, 3.12, 3.13 et 3.14.
+Validation exécutée par GitHub Actions via `.github/workflows/tests.yml` sur Python 3.10, 3.11, 3.12, 3.13 et 3.14.
 
 Commande exécutée par la CI :
 
@@ -22,6 +22,8 @@ Commande exécutée par la CI :
 python -m pip install -e .
 python -m unittest discover -s ./tests -p "test_*.py" -v
 ```
+
+Le run de validation du commit `aad0bc33da91e781ab3f978d6d8cac2738676783` est terminé avec succès. Les cinq jobs Python 3.10 à 3.14 sont `success`, y compris l'installation du package et l'exécution des tests.
 
 ## Critères d'acceptation
 - tous les jobs CI requis sont réussis ;
@@ -31,8 +33,11 @@ python -m unittest discover -s ./tests -p "test_*.py" -v
 - aucune modification fonctionnelle introduite uniquement pour faire passer les tests ;
 - la validation couvre le système existant et ses frontières principales.
 
+## Résultat
+Les critères automatisés de 14.7 sont satisfaits sur `main`. La validation couvre l'installation, la suite complète de tests et les principales frontières du système sans dépendance à un fournisseur LLM externe.
+
 ## Limites
 La CI valide le comportement local et simulé du système. Les dépendances externes réelles, secrets, fournisseurs LLM et incidents réseau externes ne sont pas couverts par cette étape.
 
 ## Statut
-⏳ Validation CI en cours.
+**14.7 — Tests système complets : VALIDÉE.**
