@@ -65,29 +65,28 @@ class ProcessingPipeline:
                 request.message,
                 limit=request.memory_limit,
             )
-            if memory_context and isinstance(orchestrator, JarvisOrchestrator):
-                orchestrator.memory_context_injector = _StaticMemoryContextInjector(memory_context)
+
+            operational_agent = create_first_operational_agent(
+                orchestrator,
+                model=request.model,
+            )
+
+            if memory_context:
+                injector = _StaticMemoryContextInjector(memory_context)
+                if hasattr(orchestrator, "memory_context_injector"):
+                    orchestrator.memory_context_injector = injector
+                elif isinstance(orchestrator, JarvisOrchestrator):
+                    orchestrator.memory_context_injector = injector
 
             if isinstance(orchestrator, JarvisOrchestrator):
-                operational_agent = create_first_operational_agent(
-                    orchestrator,
-                    model=request.model,
-                )
                 operational_agent.prepare()
                 response = await orchestrator.run(request)
                 response = operational_agent.execute_capability(response)
             else:
-                # Test/dummy orchestrators keep the historical pipeline seam intact.
-                if memory_context:
-                    request = OrchestrationRequest(
-                        message=f"{memory_context}\n{request.message}",
-                        model=request.model,
-                        session_id=request.session_id,
-                        task_id=request.task_id,
-                        max_iterations=request.max_iterations,
-                        timeout=request.timeout,
-                        memory_limit=request.memory_limit,
-                    )
+                # Test/dummy orchestrators keep the historical pipeline seam intact:
+                # registration and memory-context injection remain observable without
+                # forcing the production capability boundary onto test doubles.
+                orchestrator.register_agent(operational_agent.definition)
                 response = await orchestrator.run(request)
 
             self.memory.remember_exchange(request.session_id, value.payload["message"], response)
