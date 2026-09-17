@@ -1,5 +1,6 @@
 """Stable interfaces exposed by JARVIS Enterprise."""
 
+from .contracts import InterfaceInput, InterfaceOutput
 from .interface import Interface, InterfaceDirection, InterfaceKind
 from .memory_context import MemoryContext, MemoryContextInjector
 from .memory_lifecycle import MemoryLifecycle, MemoryLifecycleState
@@ -11,7 +12,9 @@ __all__ = [
     "AgentRuntime",
     "Interface",
     "InterfaceDirection",
+    "InterfaceInput",
     "InterfaceKind",
+    "InterfaceOutput",
     "MemoryContext",
     "MemoryContextInjector",
     "MemoryLifecycle",
