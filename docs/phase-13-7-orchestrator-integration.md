@@ -43,8 +43,8 @@ Tests dédiés :
 - refus lorsque le contrôle humain est requis ;
 - refus si le contrôle des permissions n'est pas configuré.
 
-La CI du dépôt reste l'autorité de validation et couvre Python 3.10 à 3.14 ainsi que l'ensemble de la suite `unittest`.
+La CI du dépôt a validé l'intégration sur Python 3.10, 3.11, 3.12, 3.13 et 3.14. Le run `#432` a terminé les cinq jobs avec succès.
 
 ## Statut
 
-**13.7 — Intégration orchestrateur : implémentée et en attente de validation CI finale.**
+**13.7 — Intégration orchestrateur : validée.**
