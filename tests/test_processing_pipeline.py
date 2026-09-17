@@ -1,0 +1,81 @@
+from __future__ import annotations
+
+import asyncio
+import unittest
+
+from jarvis.interfaces.contracts import InterfaceInput
+from jarvis.pipeline import ProcessingPipeline
+
+
+class FakeOrchestrator:
+    def __init__(self) -> None:
+        self.agents = []
+        self.requests = []
+
+    def register_agent(self, agent) -> None:
+        self.agents.append(agent)
+
+    async def run(self, request):
+        self.requests.append(request)
+        return f"handled: {request.message}"
+
+
+class ProcessingPipelineTests(unittest.TestCase):
+    def test_pipeline_transforms_and_processes_request(self) -> None:
+        orchestrator = FakeOrchestrator()
+        value = InterfaceInput(
+            interface_id="cli",
+            payload={
+                "message": "Bonjour JARVIS",
+                "model": "test-model",
+                "task_id": "task-1",
+            },
+            request_id="request-1",
+            correlation_id="corr-1",
+            session_id="session-1",
+        )
+
+        output = asyncio.run(
+            ProcessingPipeline("cli", orchestrator_factory=lambda: orchestrator).process(value)
+        )
+
+        self.assertTrue(output.success)
+        self.assertEqual(output.payload["response"], "handled: Bonjour JARVIS")
+        self.assertEqual(output.request_id, "request-1")
+        self.assertEqual(output.correlation_id, "corr-1")
+        self.assertEqual(output.session_id, "session-1")
+        self.assertEqual(len(orchestrator.requests), 1)
+        self.assertEqual(orchestrator.requests[0].task_id, "task-1")
+        self.assertEqual(len(orchestrator.agents), 1)
+        self.assertEqual(orchestrator.agents[0].configuration["model"], "test-model")
+
+    def test_pipeline_normalizes_processing_errors(self) -> None:
+        value = InterfaceInput(
+            interface_id="cli",
+            payload={"message": ""},
+            request_id="request-2",
+            session_id="session-2",
+        )
+
+        output = asyncio.run(
+            ProcessingPipeline("cli", orchestrator_factory=FakeOrchestrator).process(value)
+        )
+
+        self.assertFalse(output.success)
+        self.assertEqual(output.request_id, "request-2")
+        self.assertEqual(output.session_id, "session-2")
+        self.assertIn("message must be a non-empty string", output.error or "")
+
+    def test_pipeline_rejects_wrong_interface_before_execution(self) -> None:
+        value = InterfaceInput(
+            interface_id="api",
+            payload={"message": "Bonjour"},
+            request_id="request-3",
+        )
+
+        with self.assertRaises(ValueError):
+            asyncio.run(ProcessingPipeline("cli").process(value))
+
+
+if __name__ == "__main__":
+    unittest.main()
