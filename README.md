@@ -72,12 +72,15 @@ La Phase 13.8 vérifie la cohérence de la chaîne 13.1 → 13.7, la compatibili
 | **14.3** | **Tests des workflows** | **⏳ À valider** |
 | **14.4** | **Tests agents / capacités / mémoire** | **✅ Validée** |
 | **14.5** | **Permissions / autonomie / sécurité** | **✅ Validée** |
+| **14.6** | **Résilience / erreurs** | **⏳ Validation CI** |
 
 La 14.1 définit le périmètre des parcours système, les préconditions, les critères d'acceptation et la stratégie de tests de bout en bout, sans modifier le comportement fonctionnel existant. Voir [`docs/phase-14-1-preparation-tests.md`](docs/phase-14-1-preparation-tests.md).
 
 La 14.4 valide le parcours intégré agent actif → capacité autorisée et exécutée → conservation du résultat en mémoire → recherche → injection du contexte mémoire dans l'orchestration. Voir [`docs/phase-14-4-tests-agents-capacites-memoire.md`](docs/phase-14-4-tests-agents-capacites-memoire.md).
 
 La 14.5 valide la chaîne permission → autonomie → sécurité → exécution, notamment le refus par défaut, la révocation et la distinction entre autorisation d'action et niveau d'autonomie. Voir [`docs/phase-14-5-permissions-autonomie-securite.md`](docs/phase-14-5-permissions-autonomie-securite.md).
+
+La 14.6 valide la chaîne anomalie → erreur → récupération → dégradation/arrêt sécurisé, ainsi que l'absence de mutation implicite de l'agent lors d'une défaillance. Voir [`docs/phase-14-6-resilience-errors.md`](docs/phase-14-6-resilience-errors.md).
 
 ## Validation and CI
 
