@@ -8,7 +8,7 @@
 | **15.2** | **Session utilisateur** | **✅ Validée** |
 | **15.3** | **Pipeline de traitement** | **✅ Validée** |
 | **15.4** | **Première capacité réellement exécutée** | **✅ Validée** |
-| **15.5** | **Mémoire opérationnelle** | **🟡 En validation CI** |
+| **15.5** | **Mémoire opérationnelle** | **✅ Validée** |
 
 La 15.4 fait passer le traitement d'une simple orchestration vers l'exécution effective d'une capacité déclarée, enregistrée, affectée à l'agent et exécutée par `CapabilityExecutor`. Voir [`docs/phase-15-4-premiere-capacite.md`](docs/phase-15-4-premiere-capacite.md).
 
@@ -62,11 +62,11 @@ python -m pip install -e .
 python -m unittest discover -s ./tests -p "test_*.py" -v
 ```
 
-The workflow is defined in `.github/workflows/tests.yml` and runs on pushes to `main` and pull requests.
+The workflow is defined in `.github/workflows/tests.yml` and runs on pushes to `main` and pull requests. The Phase 15.5 validation run on `main` completed successfully on all five Python versions.
 
 ## Current status
 
-**Phase 15.5 — Mémoire opérationnelle : 🟡 implémentée, validation CI en cours.**
+**Phase 15.5 — Mémoire opérationnelle : ✅ validée et intégrée dans `main`.**
 
 **Phase 14 — Tests système : ✅ clôturée / consolidée.**
 
