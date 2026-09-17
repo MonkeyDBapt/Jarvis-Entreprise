@@ -1,0 +1,33 @@
+import unittest
+
+from jarvis.interfaces.cli import build_input, build_parser, build_request
+
+
+class CliInterfaceTests(unittest.TestCase):
+    def test_parser_builds_normalized_input(self) -> None:
+        args = build_parser().parse_args(
+            ["bonjour", "--model", "test-model", "--session-id", "session-1", "--task-id", "task-1"]
+        )
+        value = build_input(args)
+
+        self.assertEqual(value.interface_id, "cli")
+        self.assertEqual(value.payload["message"], "bonjour")
+        self.assertEqual(value.payload["model"], "test-model")
+        self.assertEqual(value.session_id, "session-1")
+
+    def test_input_is_converted_to_orchestration_request(self) -> None:
+        args = build_parser().parse_args(["bonjour", "--model", "test-model"])
+        request = build_request(build_input(args))
+
+        self.assertEqual(request.message, "bonjour")
+        self.assertEqual(request.model, "test-model")
+        self.assertIsNone(request.session_id)
+        self.assertIsNone(request.task_id)
+
+    def test_parser_requires_message(self) -> None:
+        with self.assertRaises(SystemExit):
+            build_parser().parse_args([])
+
+
+if __name__ == "__main__":
+    unittest.main()
