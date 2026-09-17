@@ -29,7 +29,7 @@ La Phase 11.6 a validé la non-régression de la suite complète et la compatibi
 
 ## Phase 12 — Interfaces
 
-**En cours — 12.6 validée.**
+**En cours — 12.7 validée.**
 
 | Étape | Domaine | Statut |
 |---|---|---|
@@ -39,6 +39,7 @@ La Phase 11.6 a validé la non-régression de la suite complète et la compatibi
 | **12.4** | **Interface API** | **✅ Validée** |
 | **12.5** | **Interface utilisateur** | **✅ Validée** |
 | **12.6** | **Adaptateurs / intégrations** | **✅ Validée** |
+| **12.7** | **Sécurité / contrôle** | **✅ Validée** |
 
 Le modèle `Interface` est déclaratif et indépendant des technologies de transport, de présentation et d'exécution. Il définit un identifiant stable, un nom, une catégorie, une direction, une description optionnelle, un état d'activation et une configuration extensible. Voir [`docs/phase-12-1-interface-model.md`](docs/phase-12-1-interface-model.md).
 
@@ -49,6 +50,8 @@ L'interface CLI fournit le point d'entrée `jarvis` et conserve le contrat de se
 L'interface utilisateur fournit une première interface navigateur sans dépendance frontend externe. Elle est servie par la même frontière HTTP, conserve un `session_id` local et utilise exclusivement le contrat `POST /v1/requests`. Voir [`docs/phase-12-5-user-interface.md`](docs/phase-12-5-user-interface.md).
 
 L'étape 12.6 vérifie que les interfaces CLI et API convergent vers le même contrat d'orchestration, que l'API traverse effectivement l'orchestrateur et que l'interface navigateur reste découplée du runtime. Voir [`docs/phase-12-6-adapters-integrations.md`](docs/phase-12-6-adapters-integrations.md).
+
+L'étape 12.7 ajoute une frontière de sécurité dédiée aux interfaces. Elle réutilise le `SecurityController` existant avec une politique de refus par défaut, impose un contexte de sécurité explicitement authentifié et permet l'autorisation par sujet et interface sans confondre identité déclarée et authentification réseau. Voir [`docs/phase-12-7-security-control.md`](docs/phase-12-7-security-control.md).
 
 ## Validation and CI
 
