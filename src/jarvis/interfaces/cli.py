@@ -7,6 +7,7 @@ import asyncio
 from collections.abc import Sequence
 
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
+from jarvis.orchestrator import JarvisOrchestrator
 from jarvis.pipeline import ProcessingPipeline
 
 INTERFACE_ID = "cli"
@@ -42,7 +43,11 @@ def build_request(value: InterfaceInput):
 
 
 async def run_cli(value: InterfaceInput) -> InterfaceOutput:
-    return await ProcessingPipeline(INTERFACE_ID).process(value)
+    pipeline = ProcessingPipeline(
+        INTERFACE_ID,
+        orchestrator_factory=JarvisOrchestrator,
+    )
+    return await pipeline.process(value)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
