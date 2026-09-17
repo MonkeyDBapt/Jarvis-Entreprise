@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from uuid import uuid4
 
-from jarvis.interfaces.cli import build_input, run_cli
+from jarvis.interfaces.cli import run_cli
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 
 INTERFACE_ID = "cli-session"
@@ -44,7 +44,7 @@ class UserSession:
         *,
         model: str = "",
         task_id: str | None = None,
-        runner: Callable[[InterfaceInput], asyncio.Future] | None = None,
+        runner: Callable[[InterfaceInput], Awaitable[InterfaceOutput]] | None = None,
     ) -> InterfaceOutput:
         value = self.build_input(message, model=model, task_id=task_id)
         execute = runner or run_cli
