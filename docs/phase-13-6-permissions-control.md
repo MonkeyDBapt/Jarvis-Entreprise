@@ -66,8 +66,10 @@ Les tests dédiés couvrent :
 - blocage d'une exécution supervisée ;
 - exécution autonome autorisée.
 
-La CI du dépôt reste l'autorité de validation et doit couvrir Python 3.10 à 3.14 ainsi que l'ensemble de la suite `unittest`.
+La CI du dépôt reste l'autorité de validation et couvre Python 3.10 à 3.14 ainsi que l'ensemble de la suite `unittest`.
 
 ## Statut
 
-**13.6 — Permissions / contrôle : implémentée et en attente de validation CI finale.**
+**13.6 — Permissions / contrôle : validée.**
+
+Validation CI finale : run `#423`, cinq matrices Python (3.10 à 3.14), toutes terminées avec succès.
