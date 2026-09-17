@@ -58,7 +58,7 @@ class Phase157UserScenariosTests(unittest.IsolatedAsyncioTestCase):
             InterfaceInput(
                 interface_id="test-interface",
                 session_id="session-b",
-                payload={"message": "Je m'appelle Bapt", "model": "test-model"},
+                payload={"message": "Mon prénom est Bapt", "model": "test-model"},
             )
         )
         second = await self.pipeline.process(
@@ -72,7 +72,7 @@ class Phase157UserScenariosTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(first.success)
         self.assertTrue(second.success)
         self.assertIn("<jarvis_memory_context>", self.runtime.calls[1]["message"])
-        self.assertIn("Je m'appelle Bapt", self.runtime.calls[1]["message"])
+        self.assertIn("Mon prénom est Bapt", self.runtime.calls[1]["message"])
 
     async def test_sessions_are_isolated(self) -> None:
         await self.pipeline.process(
