@@ -5,6 +5,7 @@ import unittest
 from http.client import HTTPConnection
 
 from jarvis.interfaces.api import ApiApplication, build_input, build_request, create_server
+from jarvis.interfaces.ui import INTERFACE_ID as UI_INTERFACE_ID, render
 
 
 class FakeOrchestrator:
@@ -51,13 +52,25 @@ class ApiInterfaceTests(unittest.TestCase):
         self.assertEqual(output.request_id, "r2")
         self.assertIn("message", output.error)
 
-    def test_http_health_and_request_endpoints(self):
+    def test_http_health_request_and_user_interface_endpoints(self):
         fake = FakeOrchestrator()
         server = create_server("127.0.0.1", 0, application=ApiApplication(lambda: fake))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
             connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+
+            connection.request("GET", "/")
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.getheader("Content-Type"), "text/html; charset=utf-8")
+            html = response.read().decode("utf-8")
+            self.assertIn("JARVIS Enterprise", html)
+            self.assertIn("/v1/requests", html)
+            self.assertIn("Phase 12.5", html)
+            self.assertEqual(UI_INTERFACE_ID, "ui")
+            self.assertEqual(html, render())
+
             connection.request("GET", "/health")
             response = connection.getresponse()
             self.assertEqual(response.status, 200)
