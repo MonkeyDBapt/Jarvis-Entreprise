@@ -9,9 +9,14 @@ from .memory_store import MemoryStore
 from .runtime import AgentRuntime
 from .cli import INTERFACE_ID as CLI_INTERFACE_ID
 from .cli import build_input, build_parser, build_request, main, run_cli
+from .api import ApiApplication, ApiValidationError, create_server
+from .api import INTERFACE_ID as API_INTERFACE_ID
 
 __all__ = [
     "AgentRuntime",
+    "API_INTERFACE_ID",
+    "ApiApplication",
+    "ApiValidationError",
     "CLI_INTERFACE_ID",
     "Interface",
     "InterfaceDirection",
@@ -28,6 +33,7 @@ __all__ = [
     "build_input",
     "build_parser",
     "build_request",
+    "create_server",
     "main",
     "run_cli",
 ]
