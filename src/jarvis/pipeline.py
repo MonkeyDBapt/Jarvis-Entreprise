@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
@@ -26,13 +26,14 @@ class ProcessingPipeline:
 
     interface_id: str
     orchestrator_factory: Callable[[], JarvisOrchestrator] = JarvisOrchestrator
-    memory: OperationalMemory = field(init=False)
+    memory: OperationalMemory | None = None
 
     def __post_init__(self) -> None:
-        memory_path = Path(".data") / "memory.sqlite3"
-        store = SQLiteMemoryStore(memory_path)
-        retriever = SQLiteMemoryRetriever(memory_path)
-        self.memory = OperationalMemory(store, retriever)
+        if self.memory is None:
+            memory_path = Path(".data") / "memory.sqlite3"
+            store = SQLiteMemoryStore(memory_path)
+            retriever = SQLiteMemoryRetriever(memory_path)
+            self.memory = OperationalMemory(store, retriever)
 
     def build_request(self, value: InterfaceInput) -> OrchestrationRequest:
         message = value.payload.get("message")
@@ -97,6 +98,7 @@ class ProcessingPipeline:
             agent = self._default_agent(request.model)
             orchestrator.register_agent(agent)
 
+            assert self.memory is not None
             memory_context = self.memory.build_context(
                 request.session_id,
                 request.message,
