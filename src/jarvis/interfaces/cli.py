@@ -6,9 +6,8 @@ import argparse
 import asyncio
 from collections.abc import Sequence
 
-from jarvis.core import Agent
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
-from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
+from jarvis.pipeline import ProcessingPipeline
 
 INTERFACE_ID = "cli"
 
@@ -37,46 +36,13 @@ def build_input(args: argparse.Namespace) -> InterfaceInput:
     )
 
 
-def build_request(value: InterfaceInput) -> OrchestrationRequest:
-    return OrchestrationRequest(
-        message=str(value.payload["message"]),
-        model=str(value.payload.get("model", "")),
-        session_id=value.session_id,
-        task_id=value.payload.get("task_id"),
-    )
-
-
-def _default_agent(model: str) -> Agent:
-    return Agent(
-        id="cli-agent",
-        name="CLI Agent",
-        role="command-line interaction",
-        description="Default agent used by the JARVIS CLI interface.",
-        configuration={"model": model} if model else {},
-    )
+def build_request(value: InterfaceInput):
+    """Compatibility helper retained for the existing CLI contract."""
+    return ProcessingPipeline(INTERFACE_ID).build_request(value)
 
 
 async def run_cli(value: InterfaceInput) -> InterfaceOutput:
-    request = build_request(value)
-    orchestrator = JarvisOrchestrator()
-    orchestrator.register_agent(_default_agent(request.model))
-    try:
-        response = await orchestrator.run(request)
-    except Exception as exc:
-        return InterfaceOutput(
-            interface_id=INTERFACE_ID,
-            payload={},
-            request_id=value.request_id,
-            session_id=value.session_id,
-            success=False,
-            error=str(exc),
-        )
-    return InterfaceOutput(
-        interface_id=INTERFACE_ID,
-        payload={"response": response},
-        request_id=value.request_id,
-        session_id=value.session_id,
-    )
+    return await ProcessingPipeline(INTERFACE_ID).process(value)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
