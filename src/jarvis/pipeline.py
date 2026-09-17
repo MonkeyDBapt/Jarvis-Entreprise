@@ -5,7 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
-from jarvis.core import Agent
+from jarvis.capabilities import execute_response
+from jarvis.core import (
+    Agent,
+    AgentRegistry,
+    Capability,
+    CapabilityAssignmentManager,
+    CapabilityExecutor,
+    CapabilityRegistry,
+)
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
 
@@ -47,8 +55,27 @@ class ProcessingPipeline:
             configuration={"model": model} if model else {},
         )
 
+    @staticmethod
+    def _capability_executor(agent: Agent) -> CapabilityExecutor:
+        agent_registry = AgentRegistry()
+        capability_registry = CapabilityRegistry()
+        assignment = CapabilityAssignmentManager(agent_registry, capability_registry)
+        executor = CapabilityExecutor(agent_registry, capability_registry, assignment)
+
+        agent_registry.register(agent)
+        capability_registry.register(
+            Capability(
+                id="response",
+                name="Response",
+                description="Execute the first concrete JARVIS response capability.",
+            )
+        )
+        assignment.assign(agent.id, "response")
+        executor.register_handler("response", execute_response)
+        return executor
+
     async def process(self, value: InterfaceInput) -> InterfaceOutput:
-        """Run the normalized request through orchestration and normalize errors."""
+        """Run the request through orchestration and one concrete capability."""
         if value.interface_id != self.interface_id:
             raise ValueError(
                 f"unexpected interface_id: {value.interface_id!r}; "
@@ -58,8 +85,12 @@ class ProcessingPipeline:
         try:
             request = self.build_request(value)
             orchestrator = self.orchestrator_factory()
-            orchestrator.register_agent(self._default_agent(request.model))
+            agent = self._default_agent(request.model)
+            orchestrator.register_agent(agent)
             response = await orchestrator.run(request)
+
+            capability_executor = self._capability_executor(agent)
+            response = capability_executor.execute(agent.id, "response", response)
         except Exception as exc:
             return InterfaceOutput(
                 interface_id=value.interface_id,
