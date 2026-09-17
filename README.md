@@ -8,8 +8,11 @@
 | **15.2** | **Session utilisateur** | **✅ Validée** |
 | **15.3** | **Pipeline de traitement** | **✅ Validée** |
 | **15.4** | **Première capacité réellement exécutée** | **✅ Validée** |
+| **15.5** | **Mémoire opérationnelle** | **🟡 En validation CI** |
 
 La 15.4 fait passer le traitement d'une simple orchestration vers l'exécution effective d'une capacité déclarée, enregistrée, affectée à l'agent et exécutée par `CapabilityExecutor`. Voir [`docs/phase-15-4-premiere-capacite.md`](docs/phase-15-4-premiere-capacite.md).
+
+La 15.5 rend la mémoire existante réellement utilisable dans le premier parcours opérationnel : recherche limitée au scope de session, injection du contexte retrouvé, puis conservation de l'échange après exécution de la capacité. Voir [`docs/phase-15-5-memoire-operationnel.md`](docs/phase-15-5-memoire-operationnel.md).
 
 Parcours opérationnel actuel :
 
@@ -19,6 +22,8 @@ Interface
 Session utilisateur
   ↓
 ProcessingPipeline
+  ↓
+OperationalMemory
   ↓
 JarvisOrchestrator
   ↓
@@ -30,10 +35,10 @@ CapabilityExecutor
   ↓
 response capability
   ↓
+OperationalMemory
+  ↓
 InterfaceOutput
 ```
-
-La première capacité concrète est volontairement minimale : elle valide la frontière d'exécution sans introduire prématurément une capacité métier complexe.
 
 ## Phase 14 — Tests système
 
@@ -57,11 +62,11 @@ python -m pip install -e .
 python -m unittest discover -s ./tests -p "test_*.py" -v
 ```
 
-The workflow is defined in `.github/workflows/tests.yml` and runs on pushes to `main` and pull requests. The latest Phase 15.4 validation run on `main` completed successfully on all five Python versions.
+The workflow is defined in `.github/workflows/tests.yml` and runs on pushes to `main` and pull requests.
 
 ## Current status
 
-**Phase 15.4 — Première capacité réellement exécutée : ✅ validée et intégrée dans `main`.**
+**Phase 15.5 — Mémoire opérationnelle : 🟡 implémentée, validation CI en cours.**
 
 **Phase 14 — Tests système : ✅ clôturée / consolidée.**
 
