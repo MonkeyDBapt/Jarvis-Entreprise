@@ -63,6 +63,12 @@ La Phase 13 ajoute une frontière de briques spécialisées déclaratives et rem
 
 La Phase 13.8 vérifie la cohérence de la chaîne 13.1 → 13.7, la compatibilité avec les phases 1 à 12, la présence des tests dédiés, l'intégration CI et l'absence de mutation fonctionnelle implicite. Voir [`docs/phase-13-8-validation-consolidation.md`](docs/phase-13-8-validation-consolidation.md).
 
+## Phase 14 — Tests système
+
+**14.1 — Préparation des tests : ✅ Validée.**
+
+La préparation définit le périmètre des parcours système, les préconditions, les critères d'acceptation et la stratégie de tests de bout en bout, sans modifier le comportement fonctionnel existant. Voir [`docs/phase-14-1-preparation-tests.md`](docs/phase-14-1-preparation-tests.md).
+
 ## Validation and CI
 
 The repository validates package installation and the complete unittest suite through GitHub Actions on Python 3.10, 3.11, 3.12, 3.13 and 3.14.
