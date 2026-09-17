@@ -15,13 +15,13 @@ class InterfaceSecurityTests(unittest.TestCase):
 
     def test_explicit_access_is_allowed(self) -> None:
         self.controller.allow("user-1", "access", "interface:api")
-        context = InterfaceSecurityContext("user-1")
+        context = InterfaceSecurityContext("user-1", authenticated=True)
 
         self.assertTrue(self.guard.is_allowed(context))
         self.guard.authorize(context)
 
     def test_missing_access_is_denied(self) -> None:
-        context = InterfaceSecurityContext("user-1")
+        context = InterfaceSecurityContext("user-1", authenticated=True)
 
         self.assertFalse(self.guard.is_allowed(context))
         with self.assertRaises(PermissionError):
@@ -37,7 +37,7 @@ class InterfaceSecurityTests(unittest.TestCase):
 
     def test_access_is_scoped_to_interface(self) -> None:
         self.controller.allow("user-1", "access", "interface:cli")
-        context = InterfaceSecurityContext("user-1")
+        context = InterfaceSecurityContext("user-1", authenticated=True)
 
         self.assertFalse(self.guard.is_allowed(context))
         with self.assertRaises(PermissionError):
@@ -45,7 +45,7 @@ class InterfaceSecurityTests(unittest.TestCase):
 
     def test_revocation_blocks_access(self) -> None:
         self.controller.allow("user-1", "access", "interface:api")
-        context = InterfaceSecurityContext("user-1")
+        context = InterfaceSecurityContext("user-1", authenticated=True)
         self.controller.revoke("user-1", "access", "interface:api")
 
         self.assertFalse(self.guard.is_allowed(context))
