@@ -22,6 +22,7 @@ from .supervision import SupervisionDecision, SupervisionEvaluator, SupervisionO
 from .tool import Tool
 from .tool_registry import ToolRegistry
 from .brick import SpecializedBrick
+from .brick_registry import SpecializedBrickRegistry
 
 __all__ = [
     "Agent",
@@ -58,6 +59,7 @@ __all__ = [
     "SecurityControlledExecutor",
     "SecurityRule",
     "SpecializedBrick",
+    "SpecializedBrickRegistry",
     "SupervisionDecision",
     "SupervisionEvaluator",
     "SupervisionOutcome",
