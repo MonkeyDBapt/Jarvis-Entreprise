@@ -463,7 +463,7 @@ class JarvisOrchestrator:
                 )
                 plan = self.planner.plan(request.message, task=task)
                 steps = self.resource_resolver.resolve(plan, default_agent_id=request.agent_id)
-                results: list[str] = []
+                results: list[tuple[str, str]] = []
                 agent = None
                 for step in steps:
                     agent = self.registry.get(step.agent_id) if step.agent_id else self.resolve_agent(request)
@@ -473,7 +473,7 @@ class JarvisOrchestrator:
                         message=step.prompt,
                         model=request.model,
                         session_id=request.session_id,
-                        task_id=request.task_id,
+                        task_id=(f"{request.task_id}:{step.id}" if request.task_id else f"task:{step.id}"),
                         max_iterations=request.max_iterations,
                         timeout=request.timeout,
                         agent_id=agent.id,
@@ -492,6 +492,11 @@ class JarvisOrchestrator:
                         user_id=request.user_id,
                         project_id=request.project_id,
                     )
+                    if results:
+                        previous = "\n\n".join(f"[{step_id}]\n{output}" for step_id, output in results)
+                        step_request = OrchestrationRequest(
+                            **{**step_request.__dict__, "message": step_request.message + "\n\n<jarvis_prior_step_results>\n" + previous + "\n</jarvis_prior_step_results>"}
+                        )
                     context = self.build_memory_context(step_request)
                     resolved_model = self.resolve_model(step_request, agent)
                     response = await self.workflow.run(
@@ -509,10 +514,10 @@ class JarvisOrchestrator:
                     report = self.verifier.verify(step.id, step_result, step.verification_contains)
                     if not report.passed:
                         raise RuntimeError(f"La vérification de l'étape '{step.id}' a échoué.")
-                    results.append(step_result)
+                    results.append((step.id, step_result))
                 if agent is None:
                     raise RuntimeError("Le plan ne contient aucune étape exécutable.")
-                result = results[-1]
+                result = "\n\n".join(f"[{step_id}]\n{output}" for step_id, output in results)
             else:
                 agent = self.resolve_agent(request)
                 context = self.build_memory_context(request)
