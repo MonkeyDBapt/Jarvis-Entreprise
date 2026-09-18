@@ -37,7 +37,7 @@ class OrchestratorObservabilityTests(unittest.TestCase):
             )
         )
 
-        self.assertEqual(result, "response:hello")
+        self.assertIn("<jarvis_user_message>\nhello\n</jarvis_user_message>", result)
         metrics = {snapshot.name: snapshot for snapshot in orchestrator.metrics()}
         self.assertEqual(metrics["jarvis.orchestrator.requests"].value, 1.0)
         self.assertEqual(metrics["jarvis.orchestrator.successes"].value, 1.0)
