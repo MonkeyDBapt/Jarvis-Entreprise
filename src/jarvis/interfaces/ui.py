@@ -62,7 +62,7 @@ _HTML = r'''<!doctype html>
   <header>
     <div>
       <h1>JARVIS Enterprise</h1>
-      <p class="muted">Interface utilisateur</p>
+      <p class="muted">Interface utilisateur · Phase 12.5 / Bloc 3</p>
     </div>
     <div>
       <div id="session" class="session"></div>
