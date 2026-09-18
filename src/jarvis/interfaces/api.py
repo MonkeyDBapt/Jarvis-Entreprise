@@ -67,9 +67,9 @@ class ApiApplication:
 
     def __init__(
         self,
-        pipeline_factory: Callable[[], ProcessingPipeline] | None = None,
-        *,
         orchestrator_factory: Callable[[], Any] | None = None,
+        *,
+        pipeline_factory: Callable[[], ProcessingPipeline] | None = None,
     ) -> None:
         if pipeline_factory is not None and orchestrator_factory is not None:
             raise ValueError("provide pipeline_factory or orchestrator_factory, not both")
