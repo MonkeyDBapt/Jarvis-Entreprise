@@ -1,5 +1,10 @@
 # JARVIS Enterprise
 
+## Bloc 9 — Autonomie adaptative
+
+L'autonomie adaptative résout le niveau d'autonomie à partir de la permission explicite, de la compétence démontrée, du contexte, du risque et du plafond de gouvernance. Elle ne peut jamais accorder une permission ni contourner une validation humaine. Voir docs/bloc-9-autonomie-adaptative.md.
+
+
 ## Bloc 7 — Mémoire utilisateur / Contexte
 
 La mémoire utilisateur est séparée de la mémoire opérationnelle et structurée par utilisateur, projet et catégorie (`profile`, `preference`, `project`, `conversation`). Les entrées sont explicites, contrôlables et limitées en contexte ; les contenus sensibles nécessitent une autorisation explicite. Voir docs/bloc-7-memoire-utilisateur-contexte.md.
