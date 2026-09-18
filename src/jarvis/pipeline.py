@@ -52,6 +52,8 @@ class ProcessingPipeline:
             session_id=value.session_id,
             task_id=task_id,
             correlation_id=value.correlation_id,
+            user_id=value.user_id,
+            project_id=value.project_id,
         )
 
     async def process(self, value: InterfaceInput) -> InterfaceOutput:
