@@ -66,10 +66,12 @@ class RuntimePlanner:
 
 class ResourceResolver:
     def __init__(self, coordinator: AgentCoordinator) -> None: self.coordinator = coordinator
-    def resolve(self, plan: ExecutionPlan) -> tuple[PlanStep, ...]:
+    def resolve(self, plan: ExecutionPlan, *, default_agent_id: str | None = None) -> tuple[PlanStep, ...]:
         resolved = []
         for step in plan.steps:
-            if step.agent_id: resolved.append(step); continue
+            if step.agent_id or default_agent_id:
+                resolved.append(PlanStep(step.id, step.objective, step.prompt, step.required_capabilities, step.preferred_capabilities, step.agent_id or default_agent_id, step.capability_id, step.action, step.resource, step.verification_contains))
+                continue
             agent = self.coordinator.coordinate(AgentTask(task_id=f"{plan.goal[:32]}:{step.id}", required_capabilities=step.required_capabilities, preferred_capabilities=step.preferred_capabilities))
             resolved.append(PlanStep(step.id, step.objective, step.prompt, step.required_capabilities, step.preferred_capabilities, agent.id, step.capability_id, step.action, step.resource, step.verification_contains))
         return tuple(resolved)
