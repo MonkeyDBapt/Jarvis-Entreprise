@@ -17,6 +17,9 @@ class PlanStep:
     action: str = "execute"
     resource: str = "orchestration"
     verification_contains: tuple[str, ...] = ()
+    role: str | None = None
+    pole_id: str | None = None
+    team_id: str | None = None
 
 @dataclass(frozen=True, slots=True)
 class ExecutionPlan:
@@ -41,7 +44,7 @@ class RuleBasedPlanner:
                 if isinstance(item, str) and item.strip(): steps.append(PlanStep(f"step-{index}", item.strip(), item.strip()))
                 elif isinstance(item, dict):
                     objective = str(item.get("objective", "")).strip(); prompt = str(item.get("prompt", objective)).strip()
-                    if objective and prompt: steps.append(PlanStep(str(item.get("id", f"step-{index}")), objective, prompt, tuple(item.get("required_capabilities", ())), tuple(item.get("preferred_capabilities", ())), item.get("agent_id"), item.get("capability_id"), str(item.get("action", "execute")), str(item.get("resource", "orchestration")), tuple(item.get("verification_contains", ()))))
+                    if objective and prompt: steps.append(PlanStep(str(item.get("id", f"step-{index}")), objective, prompt, tuple(item.get("required_capabilities", ())), tuple(item.get("preferred_capabilities", ())), item.get("agent_id"), item.get("capability_id"), str(item.get("action", "execute")), str(item.get("resource", "orchestration")), tuple(item.get("verification_contains", ())), item.get("role"), item.get("pole_id"), item.get("team_id")))
             if steps: return ExecutionPlan(goal.strip(), "Plan déclaré explicitement par le contexte de tâche.", tuple(steps), "declared")
         return ExecutionPlan(goal.strip(), "Objectif normalisé en une étape exécutable sûre par défaut.", (PlanStep("step-1", goal.strip(), goal.strip()),))
 
@@ -49,10 +52,10 @@ class RuntimePlanner:
     def __init__(self, runtime, fallback: Planner | None = None) -> None: self.runtime = runtime; self.fallback = fallback or RuleBasedPlanner()
     def plan(self, goal: str, *, task: AgentTask | None = None) -> ExecutionPlan:
         context = "" if task is None else f"\nRequired capabilities: {list(task.required_capabilities)}\nPreferred capabilities: {list(task.preferred_capabilities)}"
-        prompt = "Return ONLY valid JSON. Schema: {analysis:string,strategy:string,steps:[{id,objective,prompt,required_capabilities:[string],preferred_capabilities:[string],capability_id:string|null,action:string,resource:string,verification_contains:[string]}]}. Do not execute anything. Goal: " + goal.strip() + context
+        prompt = "Return ONLY valid JSON. Schema: {analysis:string,strategy:string,steps:[{id,objective,prompt,required_capabilities:[string],preferred_capabilities:[string],capability_id:string|null,action:string,resource:string,verification_contains:[string],role:string|null,pole_id:string|null,team_id:string|null}]}. Assign each step to the most appropriate organizational resource using capabilities, role, pole or team when useful. Do not execute anything. Goal: " + goal.strip() + context
         try:
             payload = self._parse_json(self.runtime.chat(prompt, task_id=task.task_id if task else None))
-            steps = tuple(PlanStep(str(x["id"]), str(x["objective"]), str(x["prompt"]), tuple(x.get("required_capabilities", ())), tuple(x.get("preferred_capabilities", ())), x.get("agent_id"), x.get("capability_id"), str(x.get("action", "execute")), str(x.get("resource", "orchestration")), tuple(x.get("verification_contains", ()))) for x in payload["steps"])
+            steps = tuple(PlanStep(str(x["id"]), str(x["objective"]), str(x["prompt"]), tuple(x.get("required_capabilities", ())), tuple(x.get("preferred_capabilities", ())), x.get("agent_id"), x.get("capability_id"), str(x.get("action", "execute")), str(x.get("resource", "orchestration")), tuple(x.get("verification_contains", ())), x.get("role"), x.get("pole_id"), x.get("team_id")) for x in payload["steps"])
             return ExecutionPlan(goal.strip(), str(payload.get("analysis", "")), steps, str(payload.get("strategy", "model")))
         except (ValueError, KeyError, TypeError, json.JSONDecodeError): return self.fallback.plan(goal, task=task)
     @staticmethod
@@ -69,9 +72,16 @@ class ResourceResolver:
     def resolve(self, plan: ExecutionPlan, *, default_agent_id: str | None = None) -> tuple[PlanStep, ...]:
         resolved = []
         for step in plan.steps:
-            if step.agent_id or default_agent_id:
-                resolved.append(PlanStep(step.id, step.objective, step.prompt, step.required_capabilities, step.preferred_capabilities, step.agent_id or default_agent_id, step.capability_id, step.action, step.resource, step.verification_contains))
-                continue
-            agent = self.coordinator.coordinate(AgentTask(task_id=f"{plan.goal[:32]}:{step.id}", required_capabilities=step.required_capabilities, preferred_capabilities=step.preferred_capabilities))
-            resolved.append(PlanStep(step.id, step.objective, step.prompt, step.required_capabilities, step.preferred_capabilities, agent.id, step.capability_id, step.action, step.resource, step.verification_contains))
+            task = AgentTask(task_id=f"{plan.goal[:32]}:{step.id}", required_capabilities=step.required_capabilities, preferred_capabilities=step.preferred_capabilities, role=step.role, pole_id=step.pole_id, team_id=step.team_id)
+            selected_id = step.agent_id or default_agent_id
+            if selected_id:
+                selected = self.coordinator.assignment.registry.get(selected_id)
+                if not self.coordinator.lifecycle.is_active(selected.id):
+                    raise LookupError(f"Agent '{selected.id}' is not active for step '{step.id}'.")
+                candidates = self.coordinator.assignment.select(task)
+                if selected.id not in {candidate.id for candidate in candidates}:
+                    raise LookupError(f"Agent '{selected.id}' does not satisfy resources for step '{step.id}'.")
+            else:
+                selected = self.coordinator.coordinate(task)
+            resolved.append(PlanStep(step.id, step.objective, step.prompt, step.required_capabilities, step.preferred_capabilities, selected.id, step.capability_id, step.action, step.resource, step.verification_contains, step.role, step.pole_id, step.team_id))
         return tuple(resolved)
