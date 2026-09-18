@@ -16,8 +16,10 @@ EXIT_COMMANDS = frozenset({"/exit", "/quit", "exit", "quit"})
 class UserSession:
     """Owns one stable user session and creates one request per user message."""
 
-    def __init__(self, *, session_id: str | None = None) -> None:
+    def __init__(self, *, session_id: str | None = None, user_id: str | None = None, project_id: str | None = None) -> None:
         self.session_id = session_id or str(uuid4())
+        self.user_id = user_id
+        self.project_id = project_id
         self.request_count = 0
 
     def build_input(
@@ -36,6 +38,8 @@ class UserSession:
                 "task_id": task_id,
             },
             session_id=self.session_id,
+            user_id=self.user_id,
+            project_id=self.project_id,
         )
 
     async def send(
