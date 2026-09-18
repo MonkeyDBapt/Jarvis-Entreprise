@@ -75,7 +75,7 @@ class UserContextMemory:
             raise PermissionError("Cette mémoire utilisateur n'appartient pas à l'utilisateur indiqué.")
         return self.store.delete(memory_id)
 
-    def search(self, query: str, *, user_id: str, project_id: str | None = None, limit: int = 5, categories: Iterable[UserContextCategory] | None = None) -> list[Memory]:
+    def search(\n        self,\n        query: str,\n        *,\n        user_id: str,\n        project_id: str | None = None,\n        limit: int = 5,\n        categories: Iterable[UserContextCategory] | None = None,\n        allow_sensitive: bool = False,\n    ) -> list[Memory]:
         if limit < 1:
             raise ValueError("La limite de contexte utilisateur doit être supérieure à zéro.")
         scopes = [self._scope(user_id, project_id)]
@@ -99,10 +99,10 @@ class UserContextMemory:
         collected.sort(key=lambda result: (-result.score, result.memory.id))
         return [result.memory for result in collected[:limit]]
 
-    def build_context(self, query: str, *, user_id: str, project_id: str | None = None, limit: int = 5, max_characters: int = 4000) -> str:
+    def build_context(\n        self,\n        query: str,\n        *,\n        user_id: str,\n        project_id: str | None = None,\n        limit: int = 5,\n        max_characters: int = 4000,\n        allow_sensitive: bool = False,\n    ) -> str:
         if max_characters < 1:
             raise ValueError("La taille maximale du contexte utilisateur doit être supérieure à zéro.")
-        memories = self.search(query, user_id=user_id, project_id=project_id, limit=limit)
+        memories = self.search(\n            query,\n            user_id=user_id,\n            project_id=project_id,\n            limit=limit,\n            allow_sensitive=allow_sensitive,\n        )
         lines: list[str] = []
         for memory in memories:
             category = memory.metadata.get("category", "unknown")
