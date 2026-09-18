@@ -78,10 +78,26 @@ class UserContextMemory:
     def search(self, query: str, *, user_id: str, project_id: str | None = None, limit: int = 5, categories: Iterable[UserContextCategory] | None = None) -> list[Memory]:
         if limit < 1:
             raise ValueError("La limite de contexte utilisateur doit être supérieure à zéro.")
-        scope = self._scope(user_id, project_id)
-        results = self.retriever.search(query, limit=limit, scope=scope)
+        scopes = [self._scope(user_id, project_id)]
+        if project_id is not None:
+            scopes.append(self._scope(user_id))
         allowed = {category.value for category in categories} if categories is not None else None
-        return [result.memory for result in results if result.memory.metadata.get("context_domain") == "user" and (allowed is None or result.memory.metadata.get("category") in allowed)]
+        collected = []
+        seen: set[str] = set()
+        per_scope_limit = max(limit, 1)
+        for scope in scopes:
+            for result in self.retriever.search(query, limit=per_scope_limit, scope=scope):
+                memory = result.memory
+                if memory.id in seen:
+                    continue
+                if memory.metadata.get("context_domain") != "user":
+                    continue
+                if allowed is not None and memory.metadata.get("category") not in allowed:
+                    continue
+                seen.add(memory.id)
+                collected.append(result)
+        collected.sort(key=lambda result: (-result.score, result.memory.id))
+        return [result.memory for result in collected[:limit]]
 
     def build_context(self, query: str, *, user_id: str, project_id: str | None = None, limit: int = 5, max_characters: int = 4000) -> str:
         if max_characters < 1:
