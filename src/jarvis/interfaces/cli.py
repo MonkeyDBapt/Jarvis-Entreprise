@@ -44,7 +44,7 @@ def build_request(value: InterfaceInput):
 
 async def run_cli(value: InterfaceInput) -> InterfaceOutput:
     pipeline = ProcessingPipeline(
-        INTERFACE_ID,
+        value.interface_id,
         orchestrator_factory=JarvisOrchestrator,
     )
     return await pipeline.process(value)
