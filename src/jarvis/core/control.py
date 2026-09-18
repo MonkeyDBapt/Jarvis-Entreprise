@@ -63,8 +63,6 @@ class ControlEvaluator:
             )
 
         if autonomy_policy is None:
-            # Missing autonomy must fail closed: an authorized action is not
-            # automatically autonomous merely because permission was granted.
             return ControlDecision(
                 outcome=ControlOutcome.APPROVAL_REQUIRED,
                 authorization=authorization,
@@ -86,3 +84,31 @@ class ControlEvaluator:
             authorization=authorization,
             autonomy_policy=autonomy_policy,
         )
+
+    @staticmethod
+    def evaluate_adaptive(
+        authorization: AuthorizationDecision,
+        evidence,
+        context,
+        *,
+        configured_max_level=None,
+        thresholds=None,
+    ) -> ControlDecision:
+        """Resolve adaptive autonomy, then apply the existing control gate."""
+        from .adaptive_autonomy import (
+            AdaptiveAutonomyEvaluator,
+            AutonomyLevel,
+        )
+
+        level = (
+            AutonomyLevel.DELEGATED
+            if configured_max_level is None
+            else configured_max_level
+        )
+        result = AdaptiveAutonomyEvaluator(thresholds).evaluate(
+            authorization,
+            evidence,
+            context,
+            configured_max_level=level,
+        )
+        return ControlEvaluator.evaluate(authorization, result.policy)
