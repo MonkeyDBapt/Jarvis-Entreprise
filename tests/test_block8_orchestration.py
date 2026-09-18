@@ -16,7 +16,7 @@ class Block8Tests(unittest.TestCase):
         runtime=PlanningRuntime(); orch=JarvisOrchestrator(runtime)
         orch.register_agent(Agent(id="a", name="A", role="assistant")); orch.lifecycle.activate("a")
         result=asyncio.run(orch.run(OrchestrationRequest(message="multi", agent_id="a", planning=True)))
-        self.assertEqual(result, "ok: second")
+        self.assertTrue(result.endswith("<jarvis_user_message>\nsecond\n</jarvis_user_message>"))
         self.assertEqual(len(runtime.calls), 3)
 
     def test_planning_failure_stops_on_verification_error(self):
