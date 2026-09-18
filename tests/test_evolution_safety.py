@@ -121,7 +121,7 @@ class EvolutionRollbackTests(unittest.TestCase):
             registry.promote(
                 "v2",
                 control_check=lambda: True,
-                validation_check=lambda version: version.state_fingerprint == "fp1",
+                validation_check=lambda version: version.state_fingerprint == "fp2",
             )
         )
         self.assertEqual(registry.current.id, "v2")
