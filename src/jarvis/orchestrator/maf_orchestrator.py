@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from agent_framework import Executor, WorkflowBuilder, WorkflowContext, handler
 
+from jarvis.agents import AgentCoordinator, AgentTask
 from jarvis.communication import (
     ChannelKind,
     CommunicationMessage,
@@ -76,6 +77,7 @@ class OrchestrationRequest:
     timeout: float | None = None
     agent_id: str | None = None
     selection: AgentSelectionCriteria | None = None
+    task: AgentTask | None = None
     memory_limit: int = 5
     model_usage: ModelUsageRequest | None = None
     model_controls: ModelControlConstraints | None = None
@@ -166,6 +168,7 @@ class JarvisOrchestrator:
         )
         self.lifecycle = lifecycle or AgentLifecycleManager(self.registry)
         self.assignment = assignment or AgentAssignmentManager(self.registry, self.organization)
+        self.coordinator = AgentCoordinator(self.assignment, self.lifecycle)
 
         self.capability_registry = capability_registry or CapabilityRegistry()
         self.capability_assignment = capability_assignment or CapabilityAssignmentManager(
@@ -266,6 +269,9 @@ class JarvisOrchestrator:
             if not self.lifecycle.is_active(agent.id):
                 raise ValueError(f"L'agent '{agent.id}' n'est pas actif.")
             return agent
+
+        if request.task is not None:
+            return self.coordinator.coordinate(request.task)
 
         candidates = self.assignment.select(request.selection)
         active = [agent for agent in candidates if self.lifecycle.is_active(agent.id)]
@@ -503,8 +509,6 @@ class JarvisOrchestrator:
                 "jarvis.orchestrator.duration_seconds",
                 duration,
             )
-            status = TraceStatus.ERROR if self.metric_registry.snapshot("jarvis.orchestrator.failures") and False else TraceStatus.OK
-            # The trace status is corrected below from the recorded audit outcome.
             failed = any(
                 event.trace_id == trace_context.trace_id and event.event_type is AuditEventType.FAILED
                 for event in self.audit_recorder.events(trace_id=trace_context.trace_id)
