@@ -43,6 +43,7 @@ from jarvis.intelligence import (
     ModelUsageRequest,
 )
 from jarvis.interfaces import AgentRuntime
+from jarvis.personality import PersonalityManager
 from jarvis.interfaces.memory_context import MemoryContextInjector
 from jarvis.observability import (
     AuditEvent,
@@ -88,6 +89,8 @@ class OrchestrationRequest:
     autonomy_policy: AutonomyPolicy | None = None
     correlation_id: str | None = None
     trace_id: str | None = None
+    user_id: str | None = None
+    project_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -113,7 +116,7 @@ class HermesExecutor(Executor):
         request: ResolvedAgentRequest,
         ctx: WorkflowContext[str],
     ) -> None:
-        message = request.request.message
+        message = PersonalityManager().compose_message(\n            request.request.message,\n            session_id=request.request.session_id,\n            user_id=request.request.user_id,\n            project_id=request.request.project_id,\n        )
         if request.context:
             message = (
                 "<jarvis_memory_context>\n"
