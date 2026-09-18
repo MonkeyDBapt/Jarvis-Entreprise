@@ -37,7 +37,7 @@ def check_hermes(*, live: bool, timeout: float) -> tuple[bool, str]:
     runtime = HermesAdapter()
     readiness = runtime.readiness()
     if not readiness["ready"]:
-        return False, str(readiness["reason"])
+        return False, f'{readiness["reason"]}. Run: bash scripts/setup_hermes.sh'
     if not live:
         return True, "Hermes runtime installed (provider not probed)"
     try:
