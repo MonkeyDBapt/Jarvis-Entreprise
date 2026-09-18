@@ -104,6 +104,39 @@ class VersionRegistry:
         except KeyError as exc:
             raise LookupError(f"Version inconnue : {version_id!r}.") from exc
 
+    def promote(
+        self,
+        version_id: str,
+        *,
+        control_check: Callable[[], bool],
+        validation_check: Callable[[EvolutionVersion], bool],
+    ) -> bool:
+        """Explicitly activate a known version after governance and validation."""
+        target = self.get(version_id)
+        if target.id == self._current_id:
+            return True
+        if not control_check() or not validation_check(target):
+            return False
+        current = self.current
+        self._versions[current.id] = EvolutionVersion(
+            id=current.id,
+            parent_id=current.parent_id,
+            revision=current.revision,
+            state_fingerprint=current.state_fingerprint,
+            status=VersionStatus.SUPERSEDED,
+            reason=current.reason,
+        )
+        self._versions[target.id] = EvolutionVersion(
+            id=target.id,
+            parent_id=target.parent_id,
+            revision=target.revision,
+            state_fingerprint=target.state_fingerprint,
+            status=VersionStatus.ACTIVE,
+            reason=target.reason,
+        )
+        self._current_id = target.id
+        return True
+
     def rollback(
         self,
         target_version: str,
