@@ -101,6 +101,8 @@ class UserContextMemory:
                     continue
                 if memory.metadata.get("context_domain") != "user":
                     continue
+                if memory.metadata.get("sensitive", False) and not allow_sensitive:
+                    continue
                 if allowed is not None and memory.metadata.get("category") not in allowed:
                     continue
                 seen.add(memory.id)
