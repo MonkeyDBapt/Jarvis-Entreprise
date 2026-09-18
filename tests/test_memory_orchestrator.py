@@ -61,7 +61,7 @@ class MemoryOrchestratorIntegrationTests(unittest.TestCase):
         sent_message = str(hermes.calls[0]["message"])
         self.assertIn("<jarvis_memory_context>", sent_message)
         self.assertIn("Le projet utilise Python.", sent_message)
-        self.assertTrue(sent_message.endswith("Quelle technologie utilise le projet ?"))
+        self.assertTrue(sent_message.endswith("<jarvis_user_message>\nQuelle technologie utilise le projet ?\n</jarvis_user_message>"))
 
     def test_orchestrator_without_memory_preserves_original_message(self) -> None:
         hermes = FakeHermes()
