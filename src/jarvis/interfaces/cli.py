@@ -22,6 +22,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--model", default="", help="Identifiant du modèle à utiliser.")
     parser.add_argument("--session-id", default=None, help="Identifiant de session.")
     parser.add_argument("--task-id", default=None, help="Identifiant de tâche.")
+    parser.add_argument("--user-id", default=None, help="Identifiant utilisateur pour le contexte mémorisé.")
+    parser.add_argument("--project-id", default=None, help="Identifiant de projet pour le contexte mémorisé.")
     return parser
 
 
@@ -34,6 +36,8 @@ def build_input(args: argparse.Namespace) -> InterfaceInput:
             "task_id": args.task_id,
         },
         session_id=args.session_id,
+        user_id=args.user_id,
+        project_id=args.project_id,
     )
 
 
