@@ -184,6 +184,20 @@ def make_handler(application: ApiApplication):
                 status = HTTPStatus.OK if readiness["ready"] else HTTPStatus.SERVICE_UNAVAILABLE
                 self._send_json(status, {"status": "ready" if readiness["ready"] else "not_ready", "interface": INTERFACE_ID, "runtime": readiness})
                 return
+            prefix = "/v1/sessions/"
+            suffix = "/messages"
+            if self.path.startswith(prefix) and self.path.endswith(suffix):
+                session_id = self.path[len(prefix):-len(suffix)].strip("/")
+                if not session_id:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "session_id must be a non-empty identifier"})
+                    return
+                try:
+                    messages = asyncio.run(application.get_session_history(session_id))
+                except Exception as exc:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS session history error: {exc}"})
+                    return
+                self._send_json(HTTPStatus.OK, {"session_id": session_id, "messages": messages})
+                return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
         def do_POST(self) -> None:  # noqa: N802
