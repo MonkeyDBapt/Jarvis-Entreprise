@@ -12,6 +12,7 @@ from uuid import uuid4
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.interfaces.ui import content_bytes
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
+from jarvis.pipeline import ProcessingPipeline
 
 INTERFACE_ID = "api"
 
@@ -39,6 +40,8 @@ def build_input(payload: dict[str, Any]) -> InterfaceInput:
         request_id=str(payload.get("request_id")) if payload.get("request_id") else str(uuid4()),
         correlation_id=payload.get("correlation_id"),
         session_id=payload.get("session_id"),
+        user_id=payload.get("user_id"),
+        project_id=payload.get("project_id"),
         metadata=metadata,
     )
 
@@ -62,7 +65,8 @@ class ApiApplication:
     async def handle_request(self, payload: dict[str, Any]) -> InterfaceOutput:
         try:
             value = build_input(payload)
-            response = await self._orchestrator_factory().run(build_request(value))
+            pipeline = ProcessingPipeline(INTERFACE_ID, orchestrator_factory=self._orchestrator_factory)
+            return await pipeline.process(value)
         except (ApiValidationError, TypeError, ValueError) as exc:
             request_id = payload.get("request_id") if isinstance(payload, dict) else None
             return InterfaceOutput(interface_id=INTERFACE_ID, request_id=request_id, payload={}, success=False, error=str(exc))
@@ -88,6 +92,8 @@ def _output_dict(output: InterfaceOutput) -> dict[str, Any]:
         "request_id": output.request_id,
         "correlation_id": output.correlation_id,
         "session_id": output.session_id,
+        "user_id": output.user_id,
+        "project_id": output.project_id,
         "success": output.success,
         "payload": dict(output.payload),
         "error": output.error,
