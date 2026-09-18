@@ -76,7 +76,14 @@ class UserContextMemory:
         return self.store.delete(memory_id)
 
     def search(
-        self,\n        query: str,\n        *,\n        user_id: str,\n        project_id: str | None = None,\n        limit: int = 5,\n        categories: Iterable[UserContextCategory] | None = None,\n        allow_sensitive: bool = False,
+        self,
+        query: str,
+        *,
+        user_id: str,
+        project_id: str | None = None,
+        limit: int = 5,
+        categories: Iterable[UserContextCategory] | None = None,
+        allow_sensitive: bool = False,
     ) -> list[Memory]:
         if limit < 1:
             raise ValueError("La limite de contexte utilisateur doit être supérieure à zéro.")
@@ -102,18 +109,34 @@ class UserContextMemory:
         return [result.memory for result in collected[:limit]]
 
     def build_context(
-        self,\n        query: str,\n        *,\n        user_id: str,\n        project_id: str | None = None,\n        limit: int = 5,\n        max_characters: int = 4000,\n        allow_sensitive: bool = False,\n    ) -> str:
+        self,
+        query: str,
+        *,
+        user_id: str,
+        project_id: str | None = None,
+        limit: int = 5,
+        max_characters: int = 4000,
+        allow_sensitive: bool = False,
+    ) -> str:
         if max_characters < 1:
             raise ValueError("La taille maximale du contexte utilisateur doit être supérieure à zéro.")
-        memories = self.search(\n            query,\n            user_id=user_id,\n            project_id=project_id,\n            limit=limit,\n            allow_sensitive=allow_sensitive,\n        )
+        memories = self.search(
+            query,
+            user_id=user_id,
+            project_id=project_id,
+            limit=limit,
+            allow_sensitive=allow_sensitive,
+        )
         lines: list[str] = []
         for memory in memories:
             category = memory.metadata.get("category", "unknown")
-            candidate = "\n".join(lines + [f"[{category}] {memory.content}"])
+            candidate = "
+".join(lines + [f"[{category}] {memory.content}"])
             if len(candidate) > max_characters:
                 break
             lines.append(f"[{category}] {memory.content}")
-        return "\n".join(lines)
+        return "
+".join(lines)
 
 
 __all__ = ["UserContextCategory", "UserContextItem", "UserContextMemory"]
