@@ -1,65 +1,33 @@
 # Bloc 6 — Agents / Organisation
 
+## Statut
+
+**Bloc 6 validé.** La CI GitHub du commit de validation `966d1788` est passée avec succès sur Python 3.10, 3.11, 3.12, 3.13 et 3.14.
+
 ## Objectif
 
 Transformer l'infrastructure d'agents existante en mécanisme d'organisation et de coordination réellement exploitable, sans multiplier artificiellement les agents.
 
-## État initial
-
-Le dépôt possédait déjà :
-- le modèle Organization → Pole → Team → Agent ;
-- un registre d'agents ;
-- l'affectation aux équipes ;
-- le cycle de vie ;
-- la sélection déclarative ;
-- un premier agent opérationnel jarvis-assistant ;
-- l'intégration à JarvisOrchestrator.
-
-Le manque principal était la résolution d'un objectif opérationnel vers le meilleur agent actif disponible.
-
 ## Implémentation
 
-Le bloc ajoute :
-- AgentTask : objectif déclaratif avec exigences et préférences ;
-- AgentAssignmentPlan : résultat explicite de résolution ;
-- AgentCoordinator : sélection déterministe d'un agent actif ;
-- intégration de cette résolution dans OrchestrationRequest.task et JarvisOrchestrator.resolve_agent().
-
-### Critères
-
-Les capacités requises sont des contraintes fortes.
-Les capacités préférées servent à départager les candidats.
-Le rôle, le pôle et l'équipe peuvent restreindre le périmètre.
-Un agent inactif n'est jamais sélectionné.
-Aucun nouvel agent spécialisé n'est créé automatiquement par le coordinateur.
+- AgentTask décrit l'objectif, les capacités requises/préférées et le périmètre organisationnel.
+- AgentCoordinator filtre les agents actifs puis les classe de manière déterministe.
+- AgentAssignmentPlan conserve le résultat de résolution.
+- JarvisOrchestrator accepte maintenant une tâche déclarative et délègue sa résolution au coordinateur.
+- Le chargement des agents opérationnels est rendu acyclique avec un import différé.
 
 ## Architecture
 
-Objectif
-↓
-AgentTask
-↓
-AgentCoordinator
-↓
-AgentRegistry + Organisation + Lifecycle
-↓
-AgentAssignmentPlan
-↓
-JarvisOrchestrator
-↓
-MAF / AgentRuntime / capacités
+Objectif → AgentTask → AgentCoordinator → Registry / Organisation / Lifecycle → AgentAssignmentPlan → JarvisOrchestrator → MAF / AgentRuntime / capacités
 
 ## Principe de spécialisation
 
-La spécialisation est désormais portée par les capacités déclarées et le contexte organisationnel avant de justifier la création de nouveaux agents.
-Le système peut donc commencer avec un petit nombre d'agents réels et ajouter un agent uniquement lorsqu'une spécialisation durable, une séparation de responsabilité ou une contrainte opérationnelle le justifie.
+La spécialisation est d'abord portée par les capacités et le contexte organisationnel. La création d'un nouvel agent n'est justifiée que lorsqu'une responsabilité durable ou une contrainte opérationnelle le nécessite.
 
 ## Validation
 
-Les tests du coordinateur couvrent :
-- filtrage par capacités requises ;
-- préférence de capacités ;
-- contrainte d'équipe ;
-- absence d'agent satisfaisant.
+Les tests couvrent le filtrage par capacités, les préférences, les contraintes d'équipe et l'absence de candidat. L'ensemble de la suite existante reste verte après intégration.
 
-La CI existante reste la validation finale du dépôt.
+## Limites volontairement conservées
+
+Le coordinateur résout actuellement un objectif vers un agent. La décomposition automatique d'un objectif complexe en plusieurs agents et la coordination multi-agents parallèle ne sont pas ajoutées sans besoin fonctionnel démontré.
