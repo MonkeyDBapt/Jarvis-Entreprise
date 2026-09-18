@@ -8,15 +8,33 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from .config import hermes_dir as configured_hermes_dir, uv_executable
+
 
 class HermesAdapter:
     """Invoke Hermes without mixing its dependency environment with JARVIS."""
 
     def __init__(self, hermes_dir: str | Path | None = None, uv_executable: str = "uv") -> None:
-        root = Path(__file__).resolve().parents[3]
-        self.hermes_dir = Path(hermes_dir or root / ".runtime" / "hermes-agent").resolve()
-        self.bridge = root / "scripts" / "hermes_bridge.py"
-        self.uv_executable = uv_executable
+        self.hermes_dir = Path(hermes_dir or configured_hermes_dir()).resolve()
+        self.bridge = Path(__file__).with_name("hermes_bridge.py")
+        self.uv_executable = uv_executable()
+
+    def is_installed(self) -> bool:
+        """Return whether the pinned Hermes runtime is installed locally."""
+        return (self.hermes_dir / "run_agent.py").is_file() and self.bridge.is_file()
+
+    def readiness(self) -> dict[str, object]:
+        """Return local runtime readiness without contacting the model provider."""
+        installed = (self.hermes_dir / "run_agent.py").is_file()
+        bridge = self.bridge.is_file()
+        ready = installed and bridge
+        return {
+            "ready": ready,
+            "installed": installed,
+            "bridge": bridge,
+            "hermes_dir": str(self.hermes_dir),
+            "reason": "ready" if ready else "Hermes runtime is not installed or the packaged bridge is unavailable",
+        }
 
     def chat(
         self,
