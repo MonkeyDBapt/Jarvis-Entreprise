@@ -54,6 +54,7 @@ class ProcessingPipeline:
             correlation_id=value.correlation_id,
             user_id=value.user_id,
             project_id=value.project_id,
+            planning=bool(value.payload.get("planning", False)),
         )
 
     async def process(self, value: InterfaceInput) -> InterfaceOutput:
@@ -65,7 +66,7 @@ class ProcessingPipeline:
             )
 
         try:
-            request = replace(self.build_request(value), planning=True)
+            request = self.build_request(value)
             orchestrator = self.orchestrator_factory()
 
             assert self.memory is not None
