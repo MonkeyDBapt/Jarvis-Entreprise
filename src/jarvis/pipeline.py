@@ -51,6 +51,9 @@ class ProcessingPipeline:
             model=model,
             session_id=value.session_id,
             task_id=task_id,
+            correlation_id=value.correlation_id,
+            user_id=value.user_id,
+            project_id=value.project_id,
             planning=True,
         )
 
@@ -104,7 +107,8 @@ class ProcessingPipeline:
                 # Test/dummy orchestrators keep the historical pipeline seam intact:
                 # registration and memory-context injection remain observable without
                 # forcing the production capability boundary onto test doubles.
-                orchestrator.register_agent(operational_agent.definition)
+                if hasattr(orchestrator, "register_agent"):
+                    orchestrator.register_agent(operational_agent.definition)
                 response = await orchestrator.run(request)
 
             self.memory.remember_exchange(request.session_id, value.payload["message"], response)
