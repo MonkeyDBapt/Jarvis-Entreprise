@@ -48,6 +48,18 @@ class OperationalMemory:
         self.store.save(memory)
         return memory
 
+    def session_history(self, session_id: str | None, *, limit: int = 50) -> list[dict[str, str]]:
+        """Return persisted exchanges in display order when the backend supports it."""
+        scope = session_id or "__anonymous__"
+        list_scope = getattr(self.store, "list_scope", None)
+        if not callable(list_scope):
+            return []
+        return [
+            {"content": memory.content, "created_at": str(memory.metadata.get("created_at", ""))}
+            for memory in list_scope(scope, limit=limit)
+            if memory.metadata.get("source") == "phase-15.5"
+        ]
+
     def close(self) -> None:
         close_store = getattr(self.store, "close", None)
         if callable(close_store):
