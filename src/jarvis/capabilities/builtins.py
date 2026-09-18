@@ -10,6 +10,7 @@ from jarvis.core import Capability
 from .calculator import execute_calculator
 from .response import execute_response
 from .time_now import execute_time_now
+from .unit_convert import execute_unit_convert
 
 
 BUILTIN_CAPABILITIES: tuple[Capability, ...] = (
@@ -28,6 +29,13 @@ BUILTIN_CAPABILITIES: tuple[Capability, ...] = (
         permission_resource="capability:calculator",
     ),
     Capability(
+        id="unit_convert",
+        name="Unit conversion",
+        description="Convert bounded numeric values between supported length, mass and temperature units.",
+        risk_level="low",
+        permission_resource="capability:unit_convert",
+    ),
+    Capability(
         id="time_now",
         name="Current time",
         description="Return the current UTC time.",
@@ -40,6 +48,7 @@ BUILTIN_HANDLERS: dict[str, Callable[[Any], Any]] = {
     "response": execute_response,
     "calculator": execute_calculator,
     "time_now": execute_time_now,
+    "unit_convert": execute_unit_convert,
 }
 
 
