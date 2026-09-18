@@ -166,7 +166,7 @@ _HTML = r'''<!doctype html>
       const result = await fetch('/v1/requests', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({message: text, session_id: sessionId})
+        body: JSON.stringify({message: text, session_id: sessionId, planning: true})
       });
       const data = await result.json();
       if (!result.ok || !data.success) {
