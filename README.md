@@ -47,10 +47,18 @@ The repository validates package installation and the complete unittest suite th
 
 ## Current status
 
-Bloc 7 — Mémoire utilisateur / Contexte : implémentation consolidée ; validation CI multi-version à confirmer.
+Bloc 13 — Évolution contrôlée : implémenté et validé par la CI multi-version ; les évolutions nécessitant une revue restent soumises à approbation explicite, gouvernance et rollback contrôlé.
 
-Bloc 6 — Agents / Organisation : implémentation en cours de validation CI.
+Bloc 7 — Mémoire utilisateur / Contexte : implémentation consolidée et couverte par la CI.
+
+Bloc 6 — Agents / Organisation : implémentation consolidée et couverte par la CI.
 
 Phase 15 — Premier JARVIS opérationnel : clôturée / consolidée.
 
 Phase 14 — Tests système : clôturée / consolidée.
+
+## Validation finale — Bloc 14
+
+Le repository est installable et la suite de tests est validée par GitHub Actions sur Python 3.10 à 3.14. Les surfaces de lancement `jarvis`, `jarvis-session` et `jarvis-api` sont également contrôlées par la CI.
+
+Le runtime réel reste conditionné à l’installation de Hermes et à la configuration d’un fournisseur/modèle accessible dans l’environnement d’exécution. Le repository ne fournit pas de clé API ni de fournisseur externe par défaut ; cette dépendance opérationnelle ne doit pas être masquée par les tests unitaires.
