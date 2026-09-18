@@ -43,6 +43,7 @@ from jarvis.intelligence import (
     ModelUsageRequest,
 )
 from jarvis.interfaces import AgentRuntime
+from jarvis.personality import PersonalityManager
 from jarvis.interfaces.memory_context import MemoryContextInjector
 from jarvis.observability import (
     AuditEvent,
@@ -90,6 +91,8 @@ class OrchestrationRequest:
     autonomy_policy: AutonomyPolicy | None = None
     correlation_id: str | None = None
     trace_id: str | None = None
+    user_id: str | None = None
+    project_id: str | None = None
     planning: bool = False
 
 
@@ -116,7 +119,12 @@ class HermesExecutor(Executor):
         request: ResolvedAgentRequest,
         ctx: WorkflowContext[str],
     ) -> None:
-        message = request.request.message
+        message = PersonalityManager().compose_message(
+            request.request.message,
+            session_id=request.request.session_id,
+            user_id=request.request.user_id,
+            project_id=request.request.project_id,
+        )
         if request.context:
             message = (
                 "<jarvis_memory_context>\n"
@@ -164,8 +172,6 @@ class JarvisOrchestrator:
         trace_recorder: TraceRecorder | None = None,
         audit_recorder: AuditRecorder | None = None,
         health_registry: HealthRegistry | None = None,
-        planner=None,
-        verifier=None,
     ) -> None:
         self.registry = registry or AgentRegistry()
         self.organization = OrganizationManager(
@@ -456,6 +462,7 @@ class JarvisOrchestrator:
                 plan = self.planner.plan(request.message, task=task)
                 steps = self.resource_resolver.resolve(plan, default_agent_id=request.agent_id)
                 results: list[str] = []
+                agent = None
                 for step in steps:
                     agent = self.registry.get(step.agent_id) if step.agent_id else self.resolve_agent(request)
                     if not self.lifecycle.is_active(agent.id):
@@ -480,12 +487,19 @@ class JarvisOrchestrator:
                         autonomy_policy=request.autonomy_policy,
                         correlation_id=request.correlation_id,
                         trace_id=request.trace_id,
+                        user_id=request.user_id,
+                        project_id=request.project_id,
                     )
                     context = self.build_memory_context(step_request)
                     resolved_model = self.resolve_model(step_request, agent)
-                    response = await self.workflow.run(ResolvedAgentRequest(
-                        request=step_request, agent=agent, context=context, resolved_model=resolved_model
-                    ))
+                    response = await self.workflow.run(
+                        ResolvedAgentRequest(
+                            request=step_request,
+                            agent=agent,
+                            context=context,
+                            resolved_model=resolved_model,
+                        )
+                    )
                     outputs = response.get_outputs()
                     if not outputs:
                         raise RuntimeError(f"Le workflow M.A.F. n'a produit aucune sortie pour {step.id}.")
@@ -494,14 +508,21 @@ class JarvisOrchestrator:
                     if not report.passed:
                         raise RuntimeError(f"La vérification de l'étape '{step.id}' a échoué.")
                     results.append(step_result)
+                if agent is None:
+                    raise RuntimeError("Le plan ne contient aucune étape exécutable.")
                 result = results[-1]
             else:
                 agent = self.resolve_agent(request)
                 context = self.build_memory_context(request)
                 resolved_model = self.resolve_model(request, agent)
-                response = await self.workflow.run(ResolvedAgentRequest(
-                    request=request, agent=agent, context=context, resolved_model=resolved_model
-                ))
+                response = await self.workflow.run(
+                    ResolvedAgentRequest(
+                        request=request,
+                        agent=agent,
+                        context=context,
+                        resolved_model=resolved_model,
+                    )
+                )
                 outputs = response.get_outputs()
                 if not outputs:
                     raise RuntimeError("Le workflow M.A.F. n'a produit aucune sortie.")
