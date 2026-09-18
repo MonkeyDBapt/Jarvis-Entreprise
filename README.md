@@ -1,5 +1,9 @@
 # JARVIS Enterprise
 
+## Bloc 5 — Outils / Intégrations
+
+La première couche d'intégrations environnementales est maintenant en place : fichiers sandboxés, informations système en lecture seule, accès GitHub en lecture seule et web GET borné. Les exécutions d'outils passent par une frontière d'intégration protégée par les permissions explicites. Voir [`docs/bloc-5-outils-integrations.md`](docs/bloc-5-outils-integrations.md).
+
 ## Bloc 4 — Capacités
 
 Le socle de capacités est maintenant enrichi de trois capacités concrètes à faible risque : `response`, `calculator` et `time_now`. Elles sont enregistrées, affectées à l'agent opérationnel et exécutées derrière le contrôle de sécurité et de permissions. Les capacités à fort impact restent volontairement derrière des garde-fous et intégrations spécialisées.
