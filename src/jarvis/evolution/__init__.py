@@ -1,6 +1,7 @@
 """Evolution contracts for JARVIS Enterprise."""
 
 from .models import EvolutionChange, EvolutionProposal, EvolutionStatus, EvolutionTarget
+from .governance import EvolutionApproval, EvolutionApprovalStatus, is_valid_for_plan
 from .needs import EvolutionNeed, EvolutionNeedDetector, EvolutionNeedSource, EvolutionSignal
 from .planning import (
     EvolutionImpact,
@@ -20,6 +21,9 @@ from .execution import EvolutionExecutionResult, EvolutionExecutionStatus, Evolu
 from .versioning import EvolutionVersion, RollbackResult, RollbackStatus, VersionRegistry, VersionStatus
 
 __all__ = [
+    "EvolutionApproval",
+    "EvolutionApprovalStatus",
+    "is_valid_for_plan",
     "EvolutionChange",
     "EvolutionProposal",
     "EvolutionStatus",
