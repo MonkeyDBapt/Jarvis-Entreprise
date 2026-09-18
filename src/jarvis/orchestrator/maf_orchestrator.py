@@ -67,7 +67,7 @@ from jarvis.observability import (
     TraceStatus,
 )
 from jarvis.runtime import HermesAdapter
-from .planning import ResourceResolver, RuntimePlanner
+from .planning import ExecutionPlan, ResourceResolver, RuntimePlanner
 from .verification import OrchestrationVerifier
 
 
