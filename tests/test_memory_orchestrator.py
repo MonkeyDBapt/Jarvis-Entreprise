@@ -75,7 +75,7 @@ class MemoryOrchestratorIntegrationTests(unittest.TestCase):
             )
         )
 
-        self.assertEqual(hermes.calls[0]["message"], "message direct")
+        self.assertIn("<jarvis_user_message>\nmessage direct\n</jarvis_user_message>", str(hermes.calls[0]["message"]))
 
     def test_invalid_memory_limit_is_rejected(self) -> None:
         orchestrator = JarvisOrchestrator(FakeHermes())  # type: ignore[arg-type]
