@@ -4,10 +4,12 @@ from unittest.mock import patch
 from jarvis.integrations.filesystem import FileSystemIntegration
 from jarvis.integrations.github import GitHubIntegration
 from jarvis.integrations.system import SystemIntegration
-from jarvis.integrations.web import WebIntegration
-
+from jarvis.integrations.web import WebIntegration\nfrom jarvis.integrations import (\n    ToolIntegrationBoundary,\n    build_default_tool_registry,\n    make_tool_capability_handler,\n)
 
 class Block5IntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.security = SecurityController()
+        self.registry = build_default_tool_registry()
     def test_filesystem_is_sandboxed(self):
         import tempfile
         from pathlib import Path
@@ -73,6 +75,25 @@ class Block5IntegrationTests(unittest.TestCase):
         GitHubIntegration().file("MonkeyDBapt", "Jarvis-Entreprise", "README.md", ref="main")
         request = mocked_urlopen.call_args.args[0]
         self.assertEqual(request.full_url, "https://api.github.com/repos/MonkeyDBapt/Jarvis-Entreprise/contents/README.md?ref=main")
+
+
+    def test_tool_boundary_is_default_deny(self):
+        from jarvis.integrations import SystemIntegration
+
+        boundary = ToolIntegrationBoundary(self.registry, self.security)
+        boundary.register_adapter(SystemIntegration())
+        with self.assertRaises(PermissionError):
+            boundary.execute("tester", "system_info")
+
+    def test_tool_capability_handler_preserves_capability_boundary(self):
+        from jarvis.integrations import SystemIntegration
+
+        boundary = ToolIntegrationBoundary(self.registry, self.security)
+        boundary.register_adapter(SystemIntegration())
+        self.security.allow("tester", "read", "tool:system_info")
+        handler = make_tool_capability_handler(boundary, "system_info")
+        result = handler({"subject_id": "tester"})
+        self.assertIn("platform", result)
 
 
 if __name__ == "__main__":
