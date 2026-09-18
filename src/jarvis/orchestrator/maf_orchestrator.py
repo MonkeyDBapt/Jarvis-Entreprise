@@ -23,7 +23,10 @@ from jarvis.core import (
     AgentSelectionCriteria,
     AuthorizationEvaluator,
     AuthorizationRequest,
+    AutonomyContext,
     AutonomyPolicy,
+    AutonomyThresholds,
+    CompetenceEvidence,
     CapabilityAssignmentManager,
     CapabilityExecutor,
     CapabilityRegistry,
@@ -318,6 +321,10 @@ class JarvisOrchestrator:
         resource: str,
         scope: str,
         autonomy_policy: AutonomyPolicy | None = None,
+        autonomy_evidence: CompetenceEvidence | None = None,
+        autonomy_context: AutonomyContext | None = None,
+        autonomy_configured_max: int | None = None,
+        autonomy_thresholds: AutonomyThresholds | None = None,
     ) -> ControlDecision:
         """Evaluate authorization and autonomy before an orchestrated execution."""
         if self.authorization_evaluator is None:
@@ -331,6 +338,22 @@ class JarvisOrchestrator:
                 scope=scope,
             )
         )
+        if autonomy_evidence is not None or autonomy_context is not None:
+            if autonomy_evidence is None or autonomy_context is None:
+                raise ValueError("Une évaluation d'autonomie adaptative nécessite evidence et context.")
+            from jarvis.core import AutonomyLevel
+            configured_max = (
+                AutonomyLevel.DELEGATED
+                if autonomy_configured_max is None
+                else AutonomyLevel(autonomy_configured_max)
+            )
+            return self.control_evaluator.evaluate_adaptive(
+                authorization,
+                autonomy_evidence,
+                autonomy_context,
+                configured_max_level=configured_max,
+                thresholds=autonomy_thresholds,
+            )
         return self.control_evaluator.evaluate(authorization, autonomy_policy)
 
     def _enforce_control(self, request: OrchestrationRequest) -> ControlDecision | None:
@@ -353,6 +376,10 @@ class JarvisOrchestrator:
             resource=request.resource,
             scope=request.authorization_scope,
             autonomy_policy=request.autonomy_policy,
+            autonomy_evidence=request.autonomy_evidence,
+            autonomy_context=request.autonomy_context,
+            autonomy_configured_max=request.autonomy_configured_max,
+            autonomy_thresholds=request.autonomy_thresholds,
         )
         if decision.outcome is ControlOutcome.DENIED:
             raise PermissionError(decision.authorization.reason)
@@ -497,6 +524,10 @@ class JarvisOrchestrator:
                         resource=request.resource,
                         authorization_scope=request.authorization_scope,
                         autonomy_policy=request.autonomy_policy,
+                        autonomy_evidence=request.autonomy_evidence,
+                        autonomy_context=request.autonomy_context,
+                        autonomy_configured_max=request.autonomy_configured_max,
+                        autonomy_thresholds=request.autonomy_thresholds,
                         correlation_id=request.correlation_id,
                         trace_id=request.trace_id,
                         user_id=request.user_id,
