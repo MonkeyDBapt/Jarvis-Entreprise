@@ -94,6 +94,7 @@ class OrchestrationRequest:
     user_id: str | None = None
     project_id: str | None = None
     planning: bool = False
+    max_plan_revisions: int = 1
 
 
 @dataclass(frozen=True)
@@ -462,13 +463,31 @@ class JarvisOrchestrator:
                     required_capabilities=tuple(request.selection.capabilities) if request.selection else (),
                 )
                 plan = self.planner.plan(request.message, task=task)
-                steps = self.resource_resolver.resolve(plan, default_agent_id=request.agent_id)
-                results: list[tuple[str, str]] = []
+                completed: list[tuple[str, str]] = []
+                revisions = 0
+                pending = list(plan.execution_order())
                 agent = None
-                for step in steps:
-                    agent = self.registry.get(step.agent_id) if step.agent_id else self.resolve_agent(request)
+                while pending:
+                    step = pending.pop(0)
+                    unresolved = [dep for dep in step.depends_on if dep not in {step_id for step_id, _ in completed}]
+                    if unresolved:
+                        pending.append(step)
+                        if all(any(dep == done_id for done_id, _ in completed) for dep in step.depends_on):
+                            continue
+                        if all(any(dep == item.id for item in pending) for dep in unresolved):
+                            continue
+                        raise RuntimeError(f"Unresolved dependencies for step '{step.id}': {unresolved}")
+
+                    agent = self.registry.get(step.agent_id) if step.agent_id else self.resource_resolver.resolve(
+                        ExecutionPlan(plan.goal, plan.analysis, (step,), plan.strategy, plan.metadata),
+                        default_agent_id=request.agent_id,
+                    )[0].agent_id
+                    if not agent:
+                        raise RuntimeError(f"No agent resolved for step '{step.id}'.")
+                    agent = self.registry.get(agent)
                     if not self.lifecycle.is_active(agent.id):
                         raise ValueError(f"L'agent '{agent.id}' n'est pas actif.")
+
                     step_request = OrchestrationRequest(
                         message=step.prompt,
                         model=request.model,
@@ -492,8 +511,8 @@ class JarvisOrchestrator:
                         user_id=request.user_id,
                         project_id=request.project_id,
                     )
-                    if results:
-                        previous = "\n\n".join(f"[{step_id}]\n{output}" for step_id, output in results)
+                    if completed:
+                        previous = "\n\n".join(f"[{step_id}]\n{output}" for step_id, output in completed)
                         step_request = OrchestrationRequest(
                             **{**step_request.__dict__, "message": step_request.message + "\n\n<jarvis_prior_step_results>\n" + previous + "\n</jarvis_prior_step_results>"}
                         )
@@ -513,11 +532,23 @@ class JarvisOrchestrator:
                     step_result = str(outputs[-1])
                     report = self.verifier.verify(step.id, step_result, step.verification_contains)
                     if not report.passed:
-                        raise RuntimeError(f"La vérification de l'étape '{step.id}' a échoué.")
-                    results.append((step.id, step_result))
+                        if revisions >= request.max_plan_revisions:
+                            raise RuntimeError(f"La vérification de l'étape '{step.id}' a échoué après {revisions} révision(s).")
+                        revisions += 1
+                        plan = self.planner.revise(
+                            plan,
+                            failed_step=step.id,
+                            failure="; ".join(check.name for check in report.checks if check.status.value == "failed") or "verification failed",
+                            completed_results=tuple(completed),
+                        )
+                        pending = list(plan.execution_order())
+                        completed_ids = {step_id for step_id, _ in completed}
+                        pending = [item for item in pending if item.id not in completed_ids]
+                        continue
+                    completed.append((step.id, step_result))
                 if agent is None:
                     raise RuntimeError("Le plan ne contient aucune étape exécutable.")
-                result = "\n\n".join(f"[{step_id}]\n{output}" for step_id, output in results)
+                result = "\n\n".join(f"[{step_id}]\n{output}" for step_id, output in completed)
             else:
                 agent = self.resolve_agent(request)
                 context = self.build_memory_context(request)
