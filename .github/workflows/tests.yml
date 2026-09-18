@@ -43,3 +43,38 @@ jobs:
         run: |
           cd "$GITHUB_WORKSPACE"
           python -m unittest discover -s ./tests -p "test_*.py" -v
+
+  runtime:
+    name: Hermes runtime smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install JARVIS
+        run: python -m pip install -e .
+
+      - name: Install Hermes runtime
+        run: bash scripts/setup_hermes.sh
+
+      - name: Validate runtime readiness
+        run: jarvis-doctor
+
+      - name: Validate Hermes bridge import
+        run: |
+          python - <<'PY'
+          from jarvis.runtime import HermesAdapter
+          readiness = HermesAdapter().readiness()
+          assert readiness["ready"], readiness
+          print("Hermes runtime readiness OK")
+          PY
