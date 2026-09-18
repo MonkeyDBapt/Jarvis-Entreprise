@@ -10,6 +10,8 @@ from typing import Any
 
 from .config import hermes_dir as configured_hermes_dir, uv_executable
 
+from .config import hermes_dir as configured_hermes_dir, uv_executable
+
 
 class HermesAdapter:
     """Invoke Hermes without mixing its dependency environment with JARVIS."""
@@ -21,6 +23,23 @@ class HermesAdapter:
 
     def is_installed(self) -> bool:
         """Return whether the pinned Hermes runtime is installed locally."""
+        return (self.hermes_dir / "run_agent.py").is_file() and self.bridge.is_file()
+
+    def readiness(self) -> dict[str, object]:
+        """Return local runtime readiness without contacting the model provider."""
+        installed = (self.hermes_dir / "run_agent.py").is_file()
+        bridge = self.bridge.is_file()
+        ready = installed and bridge
+        return {
+            "ready": ready,
+            "installed": installed,
+            "bridge": bridge,
+            "hermes_dir": str(self.hermes_dir),
+            "reason": "ready" if ready else "Hermes runtime is not installed or the packaged bridge is unavailable",
+        }
+
+    def is_installed(self) -> bool:
+        """Return whether the Hermes runtime is installed locally."""
         return (self.hermes_dir / "run_agent.py").is_file() and self.bridge.is_file()
 
     def readiness(self) -> dict[str, object]:
