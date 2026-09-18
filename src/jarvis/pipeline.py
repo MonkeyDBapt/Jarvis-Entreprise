@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 from jarvis.agents import create_first_operational_agent
@@ -20,8 +20,12 @@ class ProcessingPipeline:
     orchestrator_factory: Callable[[], JarvisOrchestrator] = JarvisOrchestrator
     memory: OperationalMemory | None = None
     user_context: UserContextMemory | None = None
+    _owns_memory: bool = field(init=False, default=False, repr=False)
+    _owns_user_context: bool = field(init=False, default=False, repr=False)
 
     def __post_init__(self) -> None:
+        self._owns_memory = self.memory is None
+        self._owns_user_context = self.user_context is None
         if self.memory is None:
             memory_path = data_dir() / "memory.sqlite3"
             self.memory = OperationalMemory(SQLiteMemoryStore(memory_path), SQLiteMemoryRetriever(memory_path))
@@ -123,14 +127,13 @@ class ProcessingPipeline:
         return self.memory.session_history(session_id, limit=limit)
 
     def close(self) -> None:
-        if self.memory is not None:
+        if self._owns_memory and self.memory is not None:
             self.memory.close()
-        if self.user_context is not None and (
-            self.memory is None or self.user_context.store is not self.memory.store
-        ):
-            close = getattr(self.user_context, "close", None)
-            if callable(close):
-                close()
+        if self._owns_user_context and self.user_context is not None:
+            if self.memory is None or self.user_context.store is not self.memory.store or not self._owns_memory:
+                close = getattr(self.user_context, "close", None)
+                if callable(close):
+                    close()
 
 
 class _StaticMemoryContextInjector:
