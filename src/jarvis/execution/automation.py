@@ -59,7 +59,7 @@ class AutomationStore:
         self._connection = sqlite3.connect(str(path), check_same_thread=False)
         self._connection.execute("""CREATE TABLE IF NOT EXISTS automation_jobs (
             id TEXT PRIMARY KEY, workflow_json TEXT NOT NULL, subject_id TEXT NOT NULL,
-            agent_id TEXT NOT NULL, trigger TEXT NOT NULL, next_run_at TEXT NOT NULL,
+            agent_id TEXT NOT NULL, trigger TEXT NOT NULL, next_run_at TEXT,
             interval_seconds INTEGER, max_attempts INTEGER NOT NULL, retry_delay_seconds INTEGER NOT NULL,
             status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, metadata_json TEXT NOT NULL)""")
         self._connection.commit()
@@ -86,7 +86,7 @@ class AutomationStore:
             return attempts if changed else None
     def finish(self, result: AutomationResult):
         with self._lock:
-            self._connection.execute("UPDATE automation_jobs SET status=?,next_run_at=?,attempts=? WHERE id=?",(result.status.value,result.next_run_at.astimezone(timezone.utc).isoformat() if result.next_run_at else datetime.now(timezone.utc).isoformat(),result.attempts,result.job_id))
+            self._connection.execute("UPDATE automation_jobs SET status=?,next_run_at=?,attempts=? WHERE id=?",(result.status.value,result.next_run_at.astimezone(timezone.utc).isoformat() if result.next_run_at else None,result.attempts,result.job_id))
             self._connection.commit()
     def pause(self, job_id):
         with self._lock:
