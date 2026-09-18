@@ -10,4 +10,12 @@ from .tool_boundary import (
     make_tool_capability_handler,
 )
 
-__all__ = [\n    "FileSystemIntegration",\n    "GitHubIntegration",\n    "SystemIntegration",\n    "WebIntegration",\n    "ToolIntegrationBoundary",\n    "build_default_tool_registry",\n    "make_tool_capability_handler",\n]
+__all__ = [
+    "FileSystemIntegration",
+    "GitHubIntegration",
+    "SystemIntegration",
+    "WebIntegration",
+    "ToolIntegrationBoundary",
+    "build_default_tool_registry",
+    "make_tool_capability_handler",
+]
