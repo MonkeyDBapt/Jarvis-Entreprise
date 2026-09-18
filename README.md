@@ -1,3 +1,7 @@
+## Bloc 5 — Outils / Intégrations
+
+Le premier lot d'intégrations read-only est protégé par `ToolIntegrationBoundary` et raccordable aux capacités existantes : filesystem sandboxé, GitHub REST read-only, informations système et HTTPS avec allowlist d'hôtes. Les outils ne sont ni automatiquement autorisés ni automatiquement affectés. Voir `docs/bloc-5-outils-integrations.md`.
+
 # JARVIS Enterprise
 
 ## Bloc 4 — Capacités
