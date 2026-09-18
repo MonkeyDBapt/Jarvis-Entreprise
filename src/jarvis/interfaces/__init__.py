@@ -13,6 +13,7 @@ from .cli import INTERFACE_ID as CLI_INTERFACE_ID
 from .cli import build_input, build_parser, build_request, main, run_cli
 from .api import ApiApplication, ApiValidationError, create_server
 from .api import INTERFACE_ID as API_INTERFACE_ID
+from .web import build_parser as build_web_parser, main as web_main
 
 __all__ = [
     "AgentRuntime",
@@ -37,7 +38,9 @@ __all__ = [
     "build_input",
     "build_parser",
     "build_request",
+    "build_web_parser",
     "create_server",
     "main",
     "run_cli",
+    "web_main",
 ]
