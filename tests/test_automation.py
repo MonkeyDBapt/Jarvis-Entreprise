@@ -17,11 +17,11 @@ class AutomationTests(unittest.TestCase):
     def job(self,trigger=TriggerType.ONCE,**kw):
         return AutomationJob("job-1",WorkflowDefinition("workflow-1",(ExecutionStep("step-1","ping"),)),"jarvis-assistant","jarvis-assistant",trigger,datetime.now(timezone.utc)+timedelta(seconds=1),60 if trigger is TriggerType.INTERVAL else None,**kw)
     def test_one_shot(self):
-        o,s,a=self.make(); j=self.job(); s.schedule(j); r=s.run_pending(now=j.next_run_at+timedelta(seconds=1))[0]; self.assertEqual(r.status,JobStatus.SUCCEEDED); self.assertEqual(o.calls,1); self.assertTrue(a.events())
+        o,s=self.make(); a=s.audit; j=self.job(); s.schedule(j); r=s.run_pending(now=j.next_run_at+timedelta(seconds=1))[0]; self.assertEqual(r.status,JobStatus.SUCCEEDED); self.assertEqual(o.calls,1); self.assertTrue(a.events())
     def test_interval(self):
-        o,s,_=self.make(); j=self.job(TriggerType.INTERVAL); s.schedule(j); r=s.run_pending(now=j.next_run_at+timedelta(seconds=1))[0]; self.assertEqual(r.status,JobStatus.ACTIVE); self.assertEqual(r.next_run_at,j.next_run_at+timedelta(seconds=1)+timedelta(seconds=60))
+        o,s=self.make(); j=self.job(TriggerType.INTERVAL); s.schedule(j); r=s.run_pending(now=j.next_run_at+timedelta(seconds=1))[0]; self.assertEqual(r.status,JobStatus.ACTIVE); self.assertEqual(r.next_run_at,j.next_run_at+timedelta(seconds=1)+timedelta(seconds=60))
     def test_retry_bounded(self):
-        o,s,_=self.make(); calls={"n":0}
+        o,s=self.make(); calls={"n":0}
         def flaky(*a,**k):
             calls["n"]+=1; return __import__("jarvis.execution.workflow",fromlist=["ExecutionResult"]).ExecutionResult("workflow-1",False,error="temporary")
         s.executor.execute=flaky; j=self.job(max_attempts=2,retry_delay_seconds=0); s.schedule(j)
