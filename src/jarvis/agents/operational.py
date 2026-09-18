@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from jarvis.capabilities import execute_response
-from jarvis.core import Agent, Capability
+from jarvis.capabilities import BUILTIN_CAPABILITIES, BUILTIN_HANDLERS
+from jarvis.core import Agent
 from jarvis.orchestrator import JarvisOrchestrator
 
 
@@ -24,31 +24,31 @@ class OperationalAgent:
         if not self.orchestrator.lifecycle.is_active(self.definition.id):
             self.orchestrator.lifecycle.activate(self.definition.id)
 
-        if not self.orchestrator.capability_registry.contains("response"):
-            self.orchestrator.capability_registry.register(
-                Capability(
-                    id="response",
-                    name="Response",
-                    description="Execute the first concrete JARVIS response capability.",
+        for capability in BUILTIN_CAPABILITIES:
+            if not self.orchestrator.capability_registry.contains(capability.id):
+                self.orchestrator.capability_registry.register(capability)
+
+            if not self.orchestrator.capability_assignment.has_capability(
+                self.definition.id, capability.id
+            ):
+                self.orchestrator.capability_assignment.assign(
+                    self.definition.id, capability.id
                 )
-            )
 
-        if not self.orchestrator.capability_assignment.has_capability(
-            self.definition.id, "response"
-        ):
-            self.orchestrator.capability_assignment.assign(self.definition.id, "response")
+            if not self.orchestrator.capability_executor.can_execute(
+                self.definition.id, capability.id
+            ):
+                self.orchestrator.register_capability_handler(
+                    capability.id, BUILTIN_HANDLERS[capability.id]
+                )
 
-        if not self.orchestrator.capability_executor.can_execute(
-            self.definition.id, "response"
-        ):
-            self.orchestrator.register_capability_handler("response", execute_response)
-
-        if not self.orchestrator.security_controller.is_allowed(
-            self.definition.id, "execute", "capability:response"
-        ):
-            self.orchestrator.security_controller.allow(
-                self.definition.id, "execute", "capability:response"
-            )
+            resource = capability.permission_resource or f"capability:{capability.id}"
+            if not self.orchestrator.security_controller.is_allowed(
+                self.definition.id, capability.permission_action, resource
+            ):
+                self.orchestrator.security_controller.allow(
+                    self.definition.id, capability.permission_action, resource
+                )
 
     def _registered(self) -> bool:
         try:
@@ -57,13 +57,13 @@ class OperationalAgent:
             return False
         return True
 
-    def execute_capability(self, payload: str) -> str:
-        """Execute the first capability through the full JARVIS control boundary."""
+    def execute_capability(self, payload, capability_id: str = "response"):
+        """Execute one prepared capability through the full JARVIS control boundary."""
         self.prepare()
         return self.orchestrator.execute_capability(
             subject_id=self.definition.id,
             agent_id=self.definition.id,
-            capability_id="response",
+            capability_id=capability_id,
             payload=payload,
         )
 
