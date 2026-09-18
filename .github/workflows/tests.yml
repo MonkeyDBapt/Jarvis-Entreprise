@@ -37,6 +37,7 @@ jobs:
           jarvis --help
           jarvis-session --help
           jarvis-api --help
+          jarvis-doctor --help
 
       - name: Run tests
         run: |
