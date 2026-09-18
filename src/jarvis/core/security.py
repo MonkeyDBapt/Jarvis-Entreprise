@@ -49,9 +49,13 @@ class SecurityControlledExecutor:
 
     def execute(self, subject_id: str, agent_id: str, capability_id: str, payload=None):
         """Authorize the subject, then delegate to the existing capability boundary."""
-        self.controller.authorize(subject_id, "execute", f"capability:{capability_id}")
+        capability = self.executor.capability_registry.get(capability_id)
+        resource = capability.permission_resource or f"capability:{capability_id}"
+        self.controller.authorize(subject_id, capability.permission_action, resource)
         return self.executor.execute(agent_id, capability_id, payload)
 
     def can_execute(self, subject_id: str, agent_id: str, capability_id: str) -> bool:
         """Return whether security and capability assignment both permit execution."""
-        return self.controller.is_allowed(subject_id, "execute", f"capability:{capability_id}") and self.executor.can_execute(agent_id, capability_id)
+        capability = self.executor.capability_registry.get(capability_id)
+        resource = capability.permission_resource or f"capability:{capability_id}"
+        return self.controller.is_allowed(subject_id, capability.permission_action, resource) and self.executor.can_execute(agent_id, capability_id)
