@@ -53,6 +53,11 @@ class Block3InterfaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(second.user_id, "u1")
         self.assertEqual(second.project_id, "p1")
 
+        history = await self.application.get_session_history("s1")
+        self.assertEqual(len(history), 2)
+        self.assertIn("Mon prénom est Bapt", history[0]["content"])
+        self.assertIn("Quel est mon prénom ?", history[1]["content"])
+
     def test_http_surface(self) -> None:
         server = create_server("127.0.0.1", 0, application=self.application)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -65,6 +70,8 @@ class Block3InterfaceTests(unittest.IsolatedAsyncioTestCase):
             html = response.read().decode("utf-8")
             self.assertEqual(html, render())
             self.assertIn("Nouvelle session", html)
+            self.assertIn("/v1/sessions/", html)
+            self.assertIn("restoreSession", html)
             connection.request("GET", "/health")
             response = connection.getresponse()
             self.assertEqual(response.status, 200)

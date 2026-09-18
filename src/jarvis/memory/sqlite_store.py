@@ -1,4 +1,4 @@
-"""SQLite persistence backend for JARVIS Enterprise memory."""
+"""SQLite persistence backend for JARVIS Enterprise."""
 
 from __future__ import annotations
 
@@ -14,12 +14,7 @@ from jarvis.memory.lifecycle import _EXPIRES_AT_KEY, MemoryLifecycleState, is_ex
 
 
 class SQLiteMemoryStore(MemoryStore):
-    """Persistent local memory store backed by SQLite.
-
-    SQLite is used as the initial backend because it is built into Python,
-    persistent, transactional, serverless, and easy to replace through the
-    ``MemoryStore`` contract.
-    """
+    """Persistent local memory store backed by SQLite."""
 
     def __init__(self, path: Union[str, Path] = ".data/memory.sqlite3") -> None:
         self.path = Path(path)
@@ -79,6 +74,38 @@ class SQLiteMemoryStore(MemoryStore):
             metadata=json.loads(row["metadata"]),
         )
 
+    def list_scope(self, scope: str, *, limit: int = 50) -> list[Memory]:
+        """Return active memories for a session in chronological order."""
+        if not scope or not scope.strip():
+            raise ValueError("scope must be a non-empty identifier")
+        if limit < 1:
+            raise ValueError("limit must be greater than zero")
+
+        rows = self._connection.execute(
+            "SELECT id, content, memory_type, scope, metadata FROM memories WHERE scope = ?",
+            (scope,),
+        ).fetchall()
+        now = datetime.now(timezone.utc)
+        memories: list[Memory] = []
+        for row in rows:
+            metadata = json.loads(row["metadata"])
+            state = metadata.get("lifecycle_state", MemoryLifecycleState.ACTIVE.value)
+            if state != MemoryLifecycleState.ACTIVE.value or is_expired(metadata, now=now):
+                continue
+            memories.append(
+                Memory(
+                    id=row["id"],
+                    content=row["content"],
+                    memory_type=MemoryType(row["memory_type"]),
+                    scope=row["scope"],
+                    metadata=metadata,
+                )
+            )
+        memories.sort(
+            key=lambda memory: memory.metadata.get("created_at", ""),
+        )
+        return memories[-limit:]
+
     def delete(self, memory_id: str) -> bool:
         cursor = self._connection.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
         self._connection.commit()
@@ -89,7 +116,6 @@ class SQLiteMemoryStore(MemoryStore):
         return int(row["count"])
 
     def purge_expired(self) -> int:
-        """Delete memories explicitly marked expired or past their expiry date."""
         rows = self._connection.execute("SELECT id, metadata FROM memories").fetchall()
         ids: list[str] = []
         now = datetime.now(timezone.utc)

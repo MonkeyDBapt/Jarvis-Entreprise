@@ -84,6 +84,15 @@ class ApiApplication:
         else:
             self._pipeline_factory = lambda: ProcessingPipeline(INTERFACE_ID)
 
+    async def get_session_history(self, session_id: str, *, limit: int = 50) -> list[dict[str, str]]:
+        if not session_id.strip():
+            raise ApiValidationError("session_id must be a non-empty identifier")
+        pipeline = self._pipeline_factory()
+        try:
+            return pipeline.session_history(session_id, limit=limit)
+        finally:
+            pipeline.close()
+
     async def handle_request(self, payload: dict[str, Any]) -> InterfaceOutput:
         try:
             value = build_input(payload)
