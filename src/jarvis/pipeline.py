@@ -24,28 +24,21 @@ class ProcessingPipeline:
     def __post_init__(self) -> None:
         if self.memory is None:
             memory_path = Path(".data") / "memory.sqlite3"
-            store = SQLiteMemoryStore(memory_path)
-            retriever = SQLiteMemoryRetriever(memory_path)
-            self.memory = OperationalMemory(store, retriever)
+            self.memory = OperationalMemory(SQLiteMemoryStore(memory_path), SQLiteMemoryRetriever(memory_path))
         if self.user_context is None:
             memory_path = Path(".data") / "memory.sqlite3"
-            store = SQLiteMemoryStore(memory_path)
-            retriever = SQLiteMemoryRetriever(memory_path)
-            self.user_context = UserContextMemory(store, retriever)
+            self.user_context = UserContextMemory(SQLiteMemoryStore(memory_path), SQLiteMemoryRetriever(memory_path))
 
     def build_request(self, value: InterfaceInput) -> OrchestrationRequest:
         message = value.payload.get("message")
         if not isinstance(message, str) or not message.strip():
             raise ValueError("message must be a non-empty string")
-
         model = value.payload.get("model", "")
         if not isinstance(model, str):
             raise TypeError("model must be a string")
-
         task_id = value.payload.get("task_id")
         if task_id is not None and not isinstance(task_id, str):
             raise TypeError("task_id must be a string or None")
-
         return OrchestrationRequest(
             message=message,
             model=model,
@@ -61,8 +54,7 @@ class ProcessingPipeline:
         """Run the request through the operational agent, memory, capability and persistence."""
         if value.interface_id != self.interface_id:
             raise ValueError(
-                f"unexpected interface_id: {value.interface_id!r}; "
-                f"expected {self.interface_id!r}"
+                f"unexpected interface_id: {value.interface_id!r}; expected {self.interface_id!r}"
             )
 
         try:
@@ -71,9 +63,7 @@ class ProcessingPipeline:
 
             assert self.memory is not None
             memory_context = self.memory.build_context(
-                request.session_id,
-                request.message,
-                limit=request.memory_limit,
+                request.session_id, request.message, limit=request.memory_limit
             )
 
             user_context = ""
@@ -87,11 +77,7 @@ class ProcessingPipeline:
                 )
             combined_context = "\n".join(part for part in (user_context, memory_context) if part)
 
-            operational_agent = create_first_operational_agent(
-                orchestrator,
-                model=request.model,
-            )
-
+            operational_agent = create_first_operational_agent(orchestrator, model=request.model)
             if combined_context:
                 injector = _StaticMemoryContextInjector(combined_context)
                 if hasattr(orchestrator, "memory_context_injector"):
@@ -104,9 +90,6 @@ class ProcessingPipeline:
                 response = await orchestrator.run(request)
                 response = operational_agent.execute_capability(response)
             else:
-                # Test/dummy orchestrators keep the historical pipeline seam intact:
-                # registration and memory-context injection remain observable without
-                # forcing the production capability boundary onto test doubles.
                 if hasattr(orchestrator, "register_agent"):
                     orchestrator.register_agent(operational_agent.definition)
                 response = await orchestrator.run(request)
@@ -135,6 +118,18 @@ class ProcessingPipeline:
             project_id=value.project_id,
         )
 
+    def session_history(self, session_id: str | None, *, limit: int = 50) -> list[dict[str, str]]:
+        assert self.memory is not None
+        return self.memory.session_history(session_id, limit=limit)
+
+    def close(self) -> None:
+        if self.memory is not None:
+            self.memory.close()
+        if self.user_context is not None and self.user_context.store is not self.memory.store if self.memory else True:
+            close = getattr(self.user_context, "close", None)
+            if callable(close):
+                close()
+
 
 class _StaticMemoryContextInjector:
     """Minimal adapter that exposes already-resolved operational context."""
@@ -144,7 +139,6 @@ class _StaticMemoryContextInjector:
 
     def build_context(self, query: str, *, limit: int = 5):
         from jarvis.interfaces.memory_context import MemoryContext
-
         return MemoryContext(query=query, memories=(), text=self.text)
 
 
