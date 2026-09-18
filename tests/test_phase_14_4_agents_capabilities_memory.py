@@ -85,7 +85,7 @@ class Phase144AgentsCapabilitiesMemoryTests(unittest.TestCase):
                 sent_message = str(hermes.calls[-1]["message"])
                 self.assertIn("<jarvis_memory_context>", sent_message)
                 self.assertIn("capability result recorded successfully", sent_message)
-                self.assertTrue(sent_message.endswith("Quel résultat de capacité a été enregistré pour JARVIS ?"))
+                self.assertTrue(sent_message.endswith("<jarvis_user_message>\nQuel résultat de capacité a été enregistré pour JARVIS ?\n</jarvis_user_message>"))
             finally:
                 retriever.close()
                 store.close()
