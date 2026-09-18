@@ -469,22 +469,13 @@ class JarvisOrchestrator:
                 agent = None
                 while pending:
                     step = pending.pop(0)
-                    unresolved = [dep for dep in step.depends_on if dep not in {step_id for step_id, _ in completed}]
-                    if unresolved:
-                        pending.append(step)
-                        if all(any(dep == done_id for done_id, _ in completed) for dep in step.depends_on):
-                            continue
-                        if all(any(dep == item.id for item in pending) for dep in unresolved):
-                            continue
-                        raise RuntimeError(f"Unresolved dependencies for step '{step.id}': {unresolved}")
-
-                    agent = self.registry.get(step.agent_id) if step.agent_id else self.resource_resolver.resolve(
+                    resolved_step = self.resource_resolver.resolve(
                         ExecutionPlan(plan.goal, plan.analysis, (step,), plan.strategy, plan.metadata),
                         default_agent_id=request.agent_id,
-                    )[0].agent_id
-                    if not agent:
+                    )[0]
+                    if not resolved_step.agent_id:
                         raise RuntimeError(f"No agent resolved for step '{step.id}'.")
-                    agent = self.registry.get(agent)
+                    agent = self.registry.get(resolved_step.agent_id)
                     if not self.lifecycle.is_active(agent.id):
                         raise ValueError(f"L'agent '{agent.id}' n'est pas actif.")
 
