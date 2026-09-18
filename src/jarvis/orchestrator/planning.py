@@ -52,6 +52,7 @@ class ExecutionPlan:
 
 class Planner(Protocol):
     def plan(self, goal: str, *, task: AgentTask | None = None) -> ExecutionPlan: ...
+    def revise(self, plan: ExecutionPlan, *, failed_step: str, failure: str, completed_results: tuple[tuple[str, str], ...] = ()) -> ExecutionPlan: ...
 
 class RuleBasedPlanner:
     def plan(self, goal: str, *, task: AgentTask | None = None) -> ExecutionPlan:
@@ -66,6 +67,9 @@ class RuleBasedPlanner:
             if steps: return ExecutionPlan(goal.strip(), "Plan déclaré explicitement par le contexte de tâche.", tuple(steps), "declared")
         return ExecutionPlan(goal.strip(), "Objectif normalisé en une étape exécutable sûre par défaut.", (PlanStep("step-1", goal.strip(), goal.strip()),))
 
+    def revise(self, plan: ExecutionPlan, *, failed_step: str, failure: str, completed_results: tuple[tuple[str, str], ...] = ()) -> ExecutionPlan:
+        raise ValueError(f"Automatic revision unavailable: step '{failed_step}' failed: {failure}")
+
 class RuntimePlanner:
     def __init__(self, runtime, fallback: Planner | None = None) -> None: self.runtime = runtime; self.fallback = fallback or RuleBasedPlanner()
     def plan(self, goal: str, *, task: AgentTask | None = None) -> ExecutionPlan:
@@ -76,6 +80,35 @@ class RuntimePlanner:
             steps = tuple(PlanStep(str(x["id"]), str(x["objective"]), str(x["prompt"]), tuple(x.get("required_capabilities", ())), tuple(x.get("preferred_capabilities", ())), x.get("agent_id"), x.get("capability_id"), str(x.get("action", "execute")), str(x.get("resource", "orchestration")), tuple(x.get("verification_contains", ())), x.get("role"), x.get("pole_id"), x.get("team_id"), tuple(x.get("depends_on", ()))) for x in payload["steps"])
             return ExecutionPlan(goal.strip(), str(payload.get("analysis", "")), steps, str(payload.get("strategy", "model")))
         except (ValueError, KeyError, TypeError, json.JSONDecodeError): return self.fallback.plan(goal, task=task)
+    def revise(self, plan: ExecutionPlan, *, failed_step: str, failure: str, completed_results: tuple[tuple[str, str], ...] = ()) -> ExecutionPlan:
+        previous = "\n".join(f"[{step_id}] {output}" for step_id, output in completed_results)
+        prompt = (
+            "Return ONLY valid JSON using the same execution-plan schema. "
+            "Revise the plan after an intermediate verification failure. "
+            "Preserve successful completed work, replace the failed step and affected downstream steps, "
+            "and keep the remaining work minimal. Do not execute anything. "
+            f"Original goal: {plan.goal}\nFailed step: {failed_step}\nFailure: {failure}\n"
+            f"Completed results:\n{previous}"
+        )
+        try:
+            raw = self.runtime.chat(prompt)
+            payload = self._parse_json(raw)
+            steps = tuple(
+                PlanStep(
+                    str(x["id"]), str(x["objective"]), str(x["prompt"]),
+                    tuple(x.get("required_capabilities", ())),
+                    tuple(x.get("preferred_capabilities", ())),
+                    x.get("agent_id"), x.get("capability_id"),
+                    str(x.get("action", "execute")), str(x.get("resource", "orchestration")),
+                    tuple(x.get("verification_contains", ())), x.get("role"),
+                    x.get("pole_id"), x.get("team_id"), tuple(x.get("depends_on", ()))
+                )
+                for x in payload["steps"]
+            )
+            return ExecutionPlan(plan.goal, str(payload.get("analysis", "")), steps, str(payload.get("strategy", "revision")))
+        except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+            return self.fallback.revise(plan, failed_step=failed_step, failure=failure, completed_results=completed_results)
+
     @staticmethod
     def _parse_json(raw: str) -> dict:
         text = raw.strip(); text = re.sub(r"^```(?:json)?\s*", "", text); text = re.sub(r"\s*```$", "", text)
