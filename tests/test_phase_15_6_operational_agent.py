@@ -58,7 +58,7 @@ class Phase156OperationalAgentTests(unittest.TestCase):
             output = __import__("asyncio").run(pipeline.process(value))
 
             self.assertTrue(output.success)
-            self.assertEqual(output.payload["response"], "réponse simulée: bonjour")
+            self.assertIn("<jarvis_user_message>\nbonjour\n</jarvis_user_message>", output.payload["response"])
             self.assertEqual(output.session_id, "session-156")
             self.assertIn("Utilisateur: bonjour", memory.build_context("session-156", "bonjour"))
             memory.close()
