@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUNTIME_DIR="$ROOT/.runtime"
 HERMES_DIR="$RUNTIME_DIR/hermes-agent"
-HERMES_VERSION="v0.21.3"
+HERMES_VERSION="v2026.9.14"
 
 command -v git >/dev/null 2>&1 || { echo "Erreur: git est requis."; exit 1; }
 command -v uv >/dev/null 2>&1 || { echo "Erreur: uv est requis. Installe-le avant de relancer ce script."; exit 1; }
