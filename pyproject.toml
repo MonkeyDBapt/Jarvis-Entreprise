@@ -15,6 +15,7 @@ dependencies = [
 jarvis = "jarvis.interfaces.cli:main"
 jarvis-session = "jarvis.interfaces.session:run_session"
 jarvis-api = "jarvis.interfaces.api:main"
+jarvis-web = "jarvis.interfaces.web:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
