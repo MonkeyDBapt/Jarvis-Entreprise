@@ -38,6 +38,10 @@ Ne sont pas activés dans ce bloc :
 
 Ces intégrations pourront être ajoutées séparément derrière des politiques et contrôles spécifiques.
 
+## Configuration d'environnement
+
+Une fabrique `build_tool_environment` permet désormais d'assembler les quatre intégrations dans une frontière unique. Elle enregistre les adaptateurs mais **n'accorde aucune permission** : le sujet doit être explicitement autorisé avant chaque exécution. GitHub peut être limité à une allowlist de dépôts et son token reste uniquement fourni au runtime. Le web exige une allowlist d'hôtes HTTPS.
+
 ## Validation
 
 Les tests couvrent les frontières de sandbox, l'autorisation explicite, l'accès GitHub en lecture seule, le blocage des cibles locales et la taille/limitation des accès.
