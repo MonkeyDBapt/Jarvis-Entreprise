@@ -1,3 +1,10 @@
+## Blocs fonctionnels 3 et 8
+
+### Bloc 3 — Interface utilisateur
+L'interface navigateur locale est intégrée au pipeline opérationnel. Elle fournit une conversation persistante par session, la création de session, l'affichage des échanges, la gestion contrôlée des erreurs et le lancement jarvis-web. Le bind par défaut reste local sur 127.0.0.1.
+
+### Bloc 8 — Orchestration / Raisonnement / Planification
+Le cycle contrôlé est intégré : analyse de l'objectif, planification, décomposition, résolution de ressources, exécution MAF et vérification de chaque étape. La planification est opt-in au niveau de la requête afin de préserver les contrats et scénarios historiques ; l'interface navigateur l'active explicitement. Les permissions, l'autonomie et les contrôles restent autoritaires sur les étapes planifiées.
 ## Bloc 13 — Évolution contrôlée
 
 L'évolution contrôlée réutilise les mécanismes de la Phase 11 et ajoute une approbation explicite pour les évolutions nécessitant une revue. Les changements restent soumis aux contrôles de gouvernance, aux validations et au versionnement/rollback explicite. Voir docs/bloc-13-evolution-controlee.md.
