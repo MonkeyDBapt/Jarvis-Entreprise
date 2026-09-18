@@ -39,6 +39,14 @@ class UserContextMemoryTests(unittest.TestCase):
             self.memory.remember(item)
         self.memory.remember(item, allow_sensitive=True)
 
+    def test_sensitive_context_is_not_retrieved_without_explicit_permission(self) -> None:
+        item = UserContextItem("secret context", UserContextCategory.PROFILE, "user-1", sensitive=True)
+        self.memory.remember(item, allow_sensitive=True)
+        self.assertEqual(self.memory.search("secret", user_id="user-1"), [])
+        self.assertEqual([m.content for m in self.memory.search("secret", user_id="user-1", allow_sensitive=True)], ["secret context"])
+        self.assertEqual(self.memory.build_context("secret", user_id="user-1"), "")
+        self.assertEqual(self.memory.build_context("secret", user_id="user-1", allow_sensitive=True), "[profile] secret context")
+
     def test_user_can_forget_only_own_context(self) -> None:
         memory = self.memory.remember(UserContextItem("préférence", UserContextCategory.PREFERENCE, "user-1"))
         with self.assertRaises(PermissionError):
