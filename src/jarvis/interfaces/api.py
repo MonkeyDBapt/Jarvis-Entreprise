@@ -203,6 +203,26 @@ def create_server(
     return ThreadingHTTPServer((host, port), make_handler(app))
 
 
+def main(argv: list[str] | None = None) -> int:
+    """Run the local JARVIS HTTP API server."""
+    import argparse
+
+    parser = argparse.ArgumentParser(prog="jarvis-api", description="JARVIS Enterprise HTTP API.")
+    parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1).")
+    parser.add_argument("--port", type=int, default=8080, help="TCP port (default: 8080).")
+    args = parser.parse_args(argv)
+
+    server = create_server(args.host, args.port)
+    print(f"JARVIS API listening on http://{args.host}:{args.port}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        server.server_close()
+    return 0
+
+
 __all__ = [
     "ApiApplication",
     "ApiValidationError",
@@ -211,4 +231,5 @@ __all__ = [
     "build_request",
     "create_server",
     "make_handler",
+    "main",
 ]
