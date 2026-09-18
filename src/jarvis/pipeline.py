@@ -51,6 +51,7 @@ class ProcessingPipeline:
             model=model,
             session_id=value.session_id,
             task_id=task_id,
+            planning=True,
         )
 
     async def process(self, value: InterfaceInput) -> InterfaceOutput:
