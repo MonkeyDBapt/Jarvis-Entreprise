@@ -11,7 +11,7 @@ from jarvis.orchestrator import JarvisOrchestrator
 class CapabilityBlockTests(unittest.TestCase):
     def test_builtin_catalog_is_low_risk_and_has_handlers(self) -> None:
         ids = {capability.id for capability in BUILTIN_CAPABILITIES}
-        self.assertEqual(ids, {"response", "calculator", "time_now"})
+        self.assertEqual(ids, {"response", "calculator", "time_now", "unit_convert"})
         self.assertTrue(all(capability.risk_level == "low" for capability in BUILTIN_CAPABILITIES))
         self.assertEqual(ids, set(BUILTIN_HANDLERS))
 
