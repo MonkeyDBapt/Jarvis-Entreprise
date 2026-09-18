@@ -1,4 +1,4 @@
-"""Read-only GitHub REST integration."""
+"""Read-only GitHub REST integration with an explicit repository allowlist."""
 
 from __future__ import annotations
 
@@ -12,14 +12,32 @@ class GitHubIntegration:
     """Read GitHub repository metadata and files through the REST API.
 
     Authentication is optional for public repositories and is read from
-    GITHUB_TOKEN at runtime only; no token is persisted by this integration.
+    JARVIS_GITHUB_TOKEN at runtime only; no token is persisted by this
+    integration. Access can additionally be constrained to an explicit
+    owner/repository allowlist.
     """
 
     API_ROOT = "https://api.github.com"
 
-    def __init__(self, *, token: str | None = None, timeout: float = 10.0) -> None:
+    def __init__(
+        self,
+        *,
+        token: str | None = None,
+        timeout: float = 10.0,
+        allowed_repositories: set[str] | list[str] | None = None,
+    ) -> None:
         self.token = token if token is not None else os.getenv("JARVIS_GITHUB_TOKEN")
         self.timeout = timeout
+        self.allowed_repositories = (
+            frozenset(item.strip().lower() for item in allowed_repositories if item.strip())
+            if allowed_repositories is not None
+            else None
+        )
+
+    def _check_repository(self, owner: str, repo: str) -> None:
+        repository = f"{owner}/{repo}".strip().lower()
+        if self.allowed_repositories is not None and repository not in self.allowed_repositories:
+            raise PermissionError("repository is outside the configured GitHub allowlist")
 
     def _get_json(self, path: str) -> dict:
         if not path.startswith("/repos/") or "#" in path:
@@ -36,9 +54,11 @@ class GitHubIntegration:
             return json.loads(response.read().decode("utf-8"))
 
     def repository(self, owner: str, repo: str) -> dict:
+        self._check_repository(owner, repo)
         return self._get_json(f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}")
 
     def file(self, owner: str, repo: str, path: str, *, ref: str | None = None) -> dict:
+        self._check_repository(owner, repo)
         if not path or path.startswith("/") or any(part == ".." for part in path.split("/")):
             raise ValueError("invalid repository file path")
         endpoint = (
