@@ -27,5 +27,5 @@ class AutomationTests(unittest.TestCase):
         s.executor.execute=flaky; j=self.job(max_attempts=2,retry_delay_seconds=0); s.schedule(j)
         r=s.run_pending(now=j.next_run_at+timedelta(seconds=1))[0]; r2=s.run_pending(now=r.next_run_at+timedelta(seconds=1))[0]; self.assertEqual(calls["n"],2); self.assertEqual(r2.status,JobStatus.FAILED)
     def test_pause(self):
-        o,s,_=self.make(); j=self.job(); s.schedule(j); s.pause(j.id); self.assertEqual(s.run_pending(now=j.next_run_at+timedelta(seconds=1)),[]); self.assertEqual(o.calls,0)
+        o,s=self.make(); j=self.job(); s.schedule(j); s.pause(j.id); self.assertEqual(s.run_pending(now=j.next_run_at+timedelta(seconds=1)),[]); self.assertEqual(o.calls,0)
 if __name__=="__main__": unittest.main()
