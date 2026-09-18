@@ -3,3 +3,5 @@
 from .hermes_adapter import HermesAdapter
 
 __all__ = ["HermesAdapter"]
+
+from .config import bind_host, bind_port, data_dir, hermes_dir, uv_executable
