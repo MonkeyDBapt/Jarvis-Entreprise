@@ -4,10 +4,14 @@ from .context_injector import RetrieverMemoryContextInjector
 from .operational import OperationalMemory
 from .sqlite_retriever import SQLiteMemoryRetriever
 from .sqlite_store import SQLiteMemoryStore
+from .user_context import UserContextCategory, UserContextItem, UserContextMemory
 
 __all__ = [
     "OperationalMemory",
     "RetrieverMemoryContextInjector",
     "SQLiteMemoryRetriever",
     "SQLiteMemoryStore",
+    "UserContextCategory",
+    "UserContextItem",
+    "UserContextMemory",
 ]
