@@ -1,5 +1,11 @@
 # JARVIS Enterprise
 
+## Bloc 4 — Capacités
+
+Le socle de capacités est maintenant enrichi de trois capacités concrètes à faible risque : `response`, `calculator` et `time_now`. Elles sont enregistrées, affectées à l'agent opérationnel et exécutées derrière le contrôle de sécurité et de permissions. Les capacités à fort impact restent volontairement derrière des garde-fous et intégrations spécialisées.
+
+Voir [`docs/bloc-4-capacites.md`](docs/bloc-4-capacites.md).
+
 ## Phase 15 — Premier JARVIS opérationnel
 
 | Étape | Domaine | Statut |
