@@ -77,6 +77,14 @@ class ApiInterfaceTests(unittest.TestCase):
             health = json.loads(response.read())
             self.assertEqual(health["status"], "ok")
 
+            connection.request("GET", "/ready")
+            response = connection.getresponse()
+            self.assertIn(response.status, (200, 503))
+            readiness = json.loads(response.read())
+            self.assertIn(readiness["status"], ("ready", "not_ready"))
+            self.assertIn("runtime", readiness)
+
+
             body = json.dumps({"message": "Bonjour", "request_id": "r3"})
             connection.request("POST", "/v1/requests", body=body, headers={"Content-Type": "application/json"})
             response = connection.getresponse()
