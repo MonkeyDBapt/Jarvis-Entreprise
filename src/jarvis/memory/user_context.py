@@ -75,7 +75,16 @@ class UserContextMemory:
             raise PermissionError("Cette mémoire utilisateur n'appartient pas à l'utilisateur indiqué.")
         return self.store.delete(memory_id)
 
-    def search(\n        self,\n        query: str,\n        *,\n        user_id: str,\n        project_id: str | None = None,\n        limit: int = 5,\n        categories: Iterable[UserContextCategory] | None = None,\n        allow_sensitive: bool = False,\n    ) -> list[Memory]:
+    def search(
+        self,
+        query: str,
+        *,
+        user_id: str,
+        project_id: str | None = None,
+        limit: int = 5,
+        categories: Iterable[UserContextCategory] | None = None,
+        allow_sensitive: bool = False,
+    ) -> list[Memory]:
         if limit < 1:
             raise ValueError("La limite de contexte utilisateur doit être supérieure à zéro.")
         scopes = [self._scope(user_id, project_id)]
@@ -92,6 +101,8 @@ class UserContextMemory:
                     continue
                 if memory.metadata.get("context_domain") != "user":
                     continue
+                if memory.metadata.get("sensitive", False) and not allow_sensitive:
+                    continue
                 if allowed is not None and memory.metadata.get("category") not in allowed:
                     continue
                 seen.add(memory.id)
@@ -99,10 +110,25 @@ class UserContextMemory:
         collected.sort(key=lambda result: (-result.score, result.memory.id))
         return [result.memory for result in collected[:limit]]
 
-    def build_context(\n        self,\n        query: str,\n        *,\n        user_id: str,\n        project_id: str | None = None,\n        limit: int = 5,\n        max_characters: int = 4000,\n        allow_sensitive: bool = False,\n    ) -> str:
+    def build_context(
+        self,
+        query: str,
+        *,
+        user_id: str,
+        project_id: str | None = None,
+        limit: int = 5,
+        max_characters: int = 4000,
+        allow_sensitive: bool = False,
+    ) -> str:
         if max_characters < 1:
             raise ValueError("La taille maximale du contexte utilisateur doit être supérieure à zéro.")
-        memories = self.search(\n            query,\n            user_id=user_id,\n            project_id=project_id,\n            limit=limit,\n            allow_sensitive=allow_sensitive,\n        )
+        memories = self.search(
+            query,
+            user_id=user_id,
+            project_id=project_id,
+            limit=limit,
+            allow_sensitive=allow_sensitive,
+        )
         lines: list[str] = []
         for memory in memories:
             category = memory.metadata.get("category", "unknown")

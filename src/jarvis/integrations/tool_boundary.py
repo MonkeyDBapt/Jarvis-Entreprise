@@ -69,6 +69,11 @@ class ToolIntegrationBoundary:
             raise ValueError(f"an adapter already exists for '{tool_id}'")
         self._adapters[tool_id] = adapter
 
+    def has_adapter(self, tool_id: str) -> bool:
+        """Return whether a registered tool has a concrete adapter."""
+        self.registry.get(tool_id)
+        return tool_id in self._adapters
+
     def execute(self, subject_id: str, tool_id: str, payload: Any = None) -> Any:
         tool = self.registry.get(tool_id)
         action = str(tool.configuration.get("permission_action", "execute"))

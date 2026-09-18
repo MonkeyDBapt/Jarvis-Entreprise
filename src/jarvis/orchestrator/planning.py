@@ -4,6 +4,7 @@ import json, re
 from dataclasses import dataclass, field
 from typing import Protocol
 from jarvis.agents import AgentCoordinator, AgentTask
+from jarvis.core import AgentSelectionCriteria
 
 @dataclass(frozen=True, slots=True)
 class PlanStep:
@@ -73,6 +74,8 @@ class RuleBasedPlanner:
 class RuntimePlanner:
     def __init__(self, runtime, fallback: Planner | None = None) -> None: self.runtime = runtime; self.fallback = fallback or RuleBasedPlanner()
     def plan(self, goal: str, *, task: AgentTask | None = None) -> ExecutionPlan:
+        if task is not None and task.metadata.get("steps"):
+            return self.fallback.plan(goal, task=task)
         context = "" if task is None else f"\nRequired capabilities: {list(task.required_capabilities)}\nPreferred capabilities: {list(task.preferred_capabilities)}"
         prompt = "Return ONLY valid JSON. Schema: {analysis:string,strategy:string,steps:[{id,objective,prompt,required_capabilities:[string],preferred_capabilities:[string],capability_id:string|null,action:string,resource:string,verification_contains:[string],role:string|null,pole_id:string|null,team_id:string|null}]}. Assign each step to the most appropriate organizational resource using capabilities, role, pole or team when useful. Do not execute anything. Goal: " + goal.strip() + context
         try:
@@ -129,7 +132,14 @@ class ResourceResolver:
                 selected = self.coordinator.assignment.registry.get(selected_id)
                 if not self.coordinator.lifecycle.is_active(selected.id):
                     raise LookupError(f"Agent '{selected.id}' is not active for step '{step.id}'.")
-                candidates = self.coordinator.assignment.select(task)
+                candidates = self.coordinator.assignment.select(
+                AgentSelectionCriteria(
+                    role=task.role,
+                    capabilities=task.required_capabilities,
+                    pole_id=task.pole_id,
+                    team_id=task.team_id,
+                )
+            )
                 if selected.id not in {candidate.id for candidate in candidates}:
                     raise LookupError(f"Agent '{selected.id}' does not satisfy resources for step '{step.id}'.")
             else:

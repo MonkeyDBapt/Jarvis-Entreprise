@@ -59,6 +59,7 @@ class AdvancedPlanningTests(unittest.TestCase):
         agent = Agent(id="agent-a", name="A", role="worker", capabilities=("build",))
         registry.register(agent)
         lifecycle.register(agent.id)
+        lifecycle.activate(agent.id)
         resolver = ResourceResolver(AgentCoordinator(assignment, lifecycle))
         plan = ExecutionPlan(
             "goal",

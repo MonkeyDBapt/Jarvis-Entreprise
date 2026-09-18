@@ -67,7 +67,7 @@ from jarvis.observability import (
     TraceStatus,
 )
 from jarvis.runtime import HermesAdapter
-from .planning import ResourceResolver, RuntimePlanner
+from .planning import ExecutionPlan, ResourceResolver, RuntimePlanner
 from .verification import OrchestrationVerifier
 
 
@@ -98,6 +98,10 @@ class OrchestrationRequest:
     project_id: str | None = None
     planning: bool = False
     max_plan_revisions: int = 1
+    autonomy_evidence: CompetenceEvidence | None = None
+    autonomy_context: AutonomyContext | None = None
+    autonomy_configured_max: int | None = None
+    autonomy_thresholds: AutonomyThresholds | None = None
 
 
 @dataclass(frozen=True)

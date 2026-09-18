@@ -9,6 +9,8 @@ from urllib.request import Request, urlopen
 
 
 class GitHubIntegration:
+    tool_id = "github_read"
+
     """Read GitHub repository metadata and files through the REST API.
 
     Authentication is optional for public repositories and is read from
