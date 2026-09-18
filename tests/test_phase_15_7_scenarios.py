@@ -49,7 +49,7 @@ class Phase157UserScenariosTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertTrue(result.success)
-        self.assertEqual(result.payload["response"], "Réponse JARVIS: Bonjour JARVIS")
+        self.assertIn("<jarvis_user_message>\nBonjour JARVIS\n</jarvis_user_message>", result.payload["response"])
         self.assertEqual(len(self.runtime.calls), 1)
         self.assertEqual(self.runtime.calls[0]["model"], "test-model")
 
