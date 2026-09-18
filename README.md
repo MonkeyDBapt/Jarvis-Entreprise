@@ -1,5 +1,10 @@
 # JARVIS Enterprise
 
+## Bloc 7 — Mémoire utilisateur / Contexte
+
+La mémoire utilisateur est séparée de la mémoire opérationnelle et structurée par utilisateur, projet et catégorie (`profile`, `preference`, `project`, `conversation`). Les entrées sont explicites, contrôlables et limitées en contexte ; les contenus sensibles nécessitent une autorisation explicite. Voir docs/bloc-7-memoire-utilisateur-contexte.md.
+
+
 ## Bloc 6 — Agents / Organisation
 
 L'infrastructure d'agents est maintenant organisée autour d'une résolution d'objectifs : AgentTask décrit les besoins, AgentCoordinator sélectionne un agent actif adapté à partir des capacités requises/préférées et du contexte organisationnel, puis JarvisOrchestrator exécute la demande. Aucun agent spécialisé n'est créé artificiellement. Voir docs/bloc-6-agents-organisation.md.
@@ -32,6 +37,8 @@ La 15.6 introduit jarvis-assistant comme premier agent opérationnel explicite. 
 The repository validates package installation and the complete unittest suite through GitHub Actions on Python 3.10, 3.11, 3.12, 3.13 and 3.14.
 
 ## Current status
+
+Bloc 7 — Mémoire utilisateur / Contexte : implémentation consolidée ; validation CI multi-version à confirmer.
 
 Bloc 6 — Agents / Organisation : implémentation en cours de validation CI.
 
