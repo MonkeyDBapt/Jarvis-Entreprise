@@ -135,7 +135,26 @@ _HTML = r'''<!doctype html>
     status.textContent = 'Nouvelle session.';
   }
 
+  async function restoreSession() {
+    try {
+      const result = await fetch('/v1/sessions/' + encodeURIComponent(sessionId) + '/messages');
+      if (!result.ok) return;
+      const data = await result.json();
+      for (const item of (data.messages || [])) {
+        const parts = String(item.content || '').split('\\nJARVIS: ');
+        if (parts.length >= 2) {
+          addMessage(parts[0].replace(/^Utilisateur: /, ''), 'user');
+          addMessage(parts.slice(1).join('\\nJARVIS: '), 'assistant');
+        }
+      }
+      if ((data.messages || []).length) status.textContent = 'Session restaurée.';
+    } catch (_) {
+      // The conversation remains usable even if restoration is unavailable.
+    }
+  }
+
   refreshSessionLabel();
+  restoreSession();
 
   newSession.addEventListener('click', () => {
     sessionId = newId();
