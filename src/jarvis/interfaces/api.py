@@ -12,6 +12,7 @@ from uuid import uuid4
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.interfaces.ui import content_bytes
 from jarvis.pipeline import ProcessingPipeline
+from jarvis.runtime import HermesAdapter, bind_host, bind_port
 
 INTERFACE_ID = "api"
 
@@ -178,6 +179,11 @@ def make_handler(application: ApiApplication):
             if self.path == "/health":
                 self._send_json(HTTPStatus.OK, {"status": "ok", "interface": INTERFACE_ID})
                 return
+            if self.path == "/ready":
+                readiness = HermesAdapter().readiness()
+                status = HTTPStatus.OK if readiness["ready"] else HTTPStatus.SERVICE_UNAVAILABLE
+                self._send_json(status, {"status": "ready" if readiness["ready"] else "not_ready", "interface": INTERFACE_ID, "runtime": readiness})
+                return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
         def do_POST(self) -> None:  # noqa: N802
@@ -208,14 +214,16 @@ def make_handler(application: ApiApplication):
 
 
 def create_server(
-    host: str = "127.0.0.1",
-    port: int = 8080,
+    host: str | None = None,
+    port: int | None = None,
     *,
     application: ApiApplication | None = None,
 ) -> ThreadingHTTPServer:
     """Create a local HTTP server for the JARVIS browser/API interface."""
     app = application or ApiApplication()
-    return ThreadingHTTPServer((host, port), make_handler(app))
+    resolved_host = bind_host() if host is None else host
+    resolved_port = bind_port() if port is None else port
+    return ThreadingHTTPServer((resolved_host, resolved_port), make_handler(app))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -223,8 +231,8 @@ def main(argv: list[str] | None = None) -> int:
     import argparse
 
     parser = argparse.ArgumentParser(prog="jarvis-api", description="JARVIS Enterprise HTTP API.")
-    parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1).")
-    parser.add_argument("--port", type=int, default=8080, help="TCP port (default: 8080).")
+    parser.add_argument("--host", default=bind_host(), help="Bind address (default: 127.0.0.1).")
+    parser.add_argument("--port", type=int, default=bind_port(), help="TCP port (default: 8080).")
     args = parser.parse_args(argv)
 
     server = create_server(args.host, args.port)
