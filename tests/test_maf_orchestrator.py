@@ -51,7 +51,8 @@ class MafOrchestratorTests(unittest.TestCase):
 
         result = asyncio.run(orchestrator.run(request))
 
-        self.assertEqual(result, "Hermes: test MAF")
+        self.assertTrue(result.startswith("Hermes: <jarvis_identity_policy>"))
+        self.assertIn("<jarvis_user_message>\ntest MAF\n</jarvis_user_message>", result)
         self.assertEqual(len(hermes.calls), 1)
         self.assertEqual(hermes.calls[0]["model"], "test-model")
         self.assertEqual(hermes.calls[0]["session_id"], "session-1")
