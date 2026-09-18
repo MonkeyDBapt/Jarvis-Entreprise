@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
@@ -54,7 +54,6 @@ class ProcessingPipeline:
             correlation_id=value.correlation_id,
             user_id=value.user_id,
             project_id=value.project_id,
-            planning=True,
         )
 
     async def process(self, value: InterfaceInput) -> InterfaceOutput:
@@ -66,7 +65,7 @@ class ProcessingPipeline:
             )
 
         try:
-            request = self.build_request(value)
+            request = replace(self.build_request(value), planning=True)
             orchestrator = self.orchestrator_factory()
 
             assert self.memory is not None
