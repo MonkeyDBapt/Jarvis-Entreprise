@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Callable
 
 from jarvis.agents import create_first_operational_agent
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextMemory
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
+from jarvis.runtime import data_dir
 
 
 @dataclass(slots=True)
@@ -23,10 +23,10 @@ class ProcessingPipeline:
 
     def __post_init__(self) -> None:
         if self.memory is None:
-            memory_path = Path(".data") / "memory.sqlite3"
+            memory_path = data_dir() / "memory.sqlite3"
             self.memory = OperationalMemory(SQLiteMemoryStore(memory_path), SQLiteMemoryRetriever(memory_path))
         if self.user_context is None:
-            memory_path = Path(".data") / "memory.sqlite3"
+            memory_path = data_dir() / "memory.sqlite3"
             self.user_context = UserContextMemory(SQLiteMemoryStore(memory_path), SQLiteMemoryRetriever(memory_path))
 
     def build_request(self, value: InterfaceInput) -> OrchestrationRequest:
