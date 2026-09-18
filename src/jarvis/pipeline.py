@@ -125,7 +125,9 @@ class ProcessingPipeline:
     def close(self) -> None:
         if self.memory is not None:
             self.memory.close()
-        if self.user_context is not None and self.user_context.store is not self.memory.store if self.memory else True:
+        if self.user_context is not None and (
+            self.memory is None or self.user_context.store is not self.memory.store
+        ):
             close = getattr(self.user_context, "close", None)
             if callable(close):
                 close()
