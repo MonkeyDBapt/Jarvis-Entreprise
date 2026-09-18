@@ -1,3 +1,7 @@
+## Bloc 13 — Évolution contrôlée
+
+L'évolution contrôlée réutilise les mécanismes de la Phase 11 et ajoute une approbation explicite pour les évolutions nécessitant une revue. Les changements restent soumis aux contrôles de gouvernance, aux validations et au versionnement/rollback explicite. Voir docs/bloc-13-evolution-controlee.md.
+
 # JARVIS Enterprise
 
 ## Bloc 9 — Autonomie adaptative
