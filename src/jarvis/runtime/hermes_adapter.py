@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .config import hermes_dir as configured_hermes_dir, uv_executable
+from .config import hermes_dir as configured_hermes_dir, uv_executable as configured_uv_executable
 
 from .config import hermes_dir as configured_hermes_dir, uv_executable
 
@@ -19,7 +19,7 @@ class HermesAdapter:
     def __init__(self, hermes_dir: str | Path | None = None, uv_executable: str = "uv") -> None:
         self.hermes_dir = Path(hermes_dir or configured_hermes_dir()).resolve()
         self.bridge = Path(__file__).with_name("hermes_bridge.py")
-        self.uv_executable = uv_executable()
+        self.uv_executable = uv_executable or configured_uv_executable()
 
     def is_installed(self) -> bool:
         """Return whether the pinned Hermes runtime is installed locally."""
