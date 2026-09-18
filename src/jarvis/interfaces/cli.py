@@ -57,7 +57,11 @@ async def run_cli(value: InterfaceInput) -> InterfaceOutput:
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     value = build_input(args)
-    output = asyncio.run(run_cli(value))
+    try:
+        output = asyncio.run(run_cli(value))
+    except Exception as exc:
+        print(f"JARVIS error: {exc}", flush=True)
+        return 1
     if output.success:
         print(output.payload["response"])
         return 0
