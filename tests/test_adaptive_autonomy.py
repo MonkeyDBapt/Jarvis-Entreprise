@@ -10,6 +10,7 @@ from jarvis.core.adaptive_autonomy import (
 from jarvis.core.autonomy import AutonomyLevel
 from jarvis.core.authorization import AuthorizationDecision, AuthorizationRequest
 from jarvis.core.permission import Permission
+from jarvis.core.control import ControlEvaluator, ControlOutcome
 
 
 def authorization(allowed: bool = True) -> AuthorizationDecision:
@@ -87,6 +88,31 @@ class AdaptiveAutonomyTests(unittest.TestCase):
         )
         self.assertEqual(result.policy.level, AutonomyLevel.NONE)
         self.assertFalse(result.authorized)
+
+    def test_control_gate_consumes_adaptive_policy(self) -> None:
+        result = self.evaluator.evaluate(
+            authorization(),
+            CompetenceEvidence("agent-1", "search", 3, 3, 0, 3),
+            self.context,
+        )
+        decision = ControlEvaluator.evaluate_adaptive(
+            authorization(),
+            CompetenceEvidence("agent-1", "search", 3, 3, 0, 3),
+            self.context,
+            thresholds=self.evaluator.thresholds,
+        )
+        self.assertEqual(result.policy.level, AutonomyLevel.BOUNDED)
+        self.assertEqual(decision.outcome, ControlOutcome.AUTONOMOUS)
+
+    def test_explicit_human_approval_survives_high_competence(self) -> None:
+        decision = ControlEvaluator.evaluate_adaptive(
+            authorization(),
+            CompetenceEvidence("agent-1", "search", 50, 50, 0, 50),
+            AutonomyContext(require_human_approval=True),
+            thresholds=self.evaluator.thresholds,
+        )
+        self.assertEqual(decision.outcome, ControlOutcome.SUPERVISED)
+        self.assertTrue(decision.requires_human_control)
 
     def test_configured_maximum_caps_autonomy(self) -> None:
         result = self.evaluator.evaluate(
