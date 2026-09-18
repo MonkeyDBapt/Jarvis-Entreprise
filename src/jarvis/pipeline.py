@@ -8,7 +8,7 @@ from typing import Callable
 
 from jarvis.agents import create_first_operational_agent
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
-from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemoryStore
+from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextMemory
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
 
 
