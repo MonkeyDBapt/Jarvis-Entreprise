@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, Iterable
 
+from .governance import EvolutionApproval, is_valid_for_plan
 from .strategy import EvolutionDecision, EvolutionDecisionRecord
 
 
@@ -59,6 +60,7 @@ class EvolutionExecutor:
         execution_id: str,
         control_check: Callable[[], bool],
         validations: Iterable[Callable[[], bool]],
+        approval: EvolutionApproval | None = None,
         apply: Callable[[], None],
     ) -> EvolutionExecutionResult:
         """Execute once when explicitly allowed; otherwise remain inert.
@@ -67,7 +69,18 @@ class EvolutionExecutor:
         governance layer. This executor never grants authority, bypasses
         governance, retries an application, or performs implicit rollback.
         """
-        if record.decision is not EvolutionDecision.PROCEED:
+        if record.decision is EvolutionDecision.REVIEW_REQUIRED and not is_valid_for_plan(approval, record.plan_id):
+            return EvolutionExecutionResult(
+                execution_id=execution_id,
+                decision_id=record.id,
+                plan_id=record.plan_id,
+                status=EvolutionExecutionStatus.BLOCKED,
+                applied=False,
+                validations_passed=False,
+                reason="Une approbation explicite et liée au plan est requise pour cette évolution.",
+            )
+
+        if record.decision not in (EvolutionDecision.PROCEED, EvolutionDecision.REVIEW_REQUIRED):
             return EvolutionExecutionResult(
                 execution_id=execution_id,
                 decision_id=record.id,
