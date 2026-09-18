@@ -131,7 +131,7 @@ class AutomationScheduler:
         while not event.is_set():
             self.run_pending(); event.wait(poll_interval)
     def stop(self): self._stop.set()
-    def _audit(self,event_type,action,job,*,outcome=None,reason=None,metadata=None,job_id=None):
+    def _audit(self,event_type,action,job=None,*,outcome=None,reason=None,metadata=None,job_id=None):
         actual=job.id if isinstance(job,AutomationJob) else job_id or job
         self.audit.record(AuditEvent.new(event_type,action,"automation",actor_id=job.subject_id if isinstance(job,AutomationJob) else None,agent_id=job.agent_id if isinstance(job,AutomationJob) else None,task_id=job.workflow.id if isinstance(job,AutomationJob) else None,correlation_id=actual,outcome=outcome,reason=reason,metadata=metadata))
 __all__=["AutomationJob","AutomationResult","AutomationScheduler","AutomationStore","JobStatus","TriggerType"]
