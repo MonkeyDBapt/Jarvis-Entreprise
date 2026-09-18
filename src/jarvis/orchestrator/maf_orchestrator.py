@@ -116,7 +116,12 @@ class HermesExecutor(Executor):
         request: ResolvedAgentRequest,
         ctx: WorkflowContext[str],
     ) -> None:
-        message = PersonalityManager().compose_message(\n            request.request.message,\n            session_id=request.request.session_id,\n            user_id=request.request.user_id,\n            project_id=request.request.project_id,\n        )
+        message = PersonalityManager().compose_message(
+            request.request.message,
+            session_id=request.request.session_id,
+            user_id=request.request.user_id,
+            project_id=request.request.project_id,
+        )
         if request.context:
             message = (
                 "<jarvis_memory_context>\n"
