@@ -51,7 +51,10 @@ async def run_cli(value: InterfaceInput) -> InterfaceOutput:
         value.interface_id,
         orchestrator_factory=JarvisOrchestrator,
     )
-    return await pipeline.process(value)
+    try:
+        return await pipeline.process(value)
+    finally:
+        pipeline.close()
 
 
 def main(argv: Sequence[str] | None = None) -> int:
