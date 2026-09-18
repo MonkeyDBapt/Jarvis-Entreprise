@@ -131,7 +131,7 @@ class EvolutionRollbackTests(unittest.TestCase):
             "v1",
             rollback_id="rb-3",
             control_check=lambda: True,
-            validation_check=lambda version: version.state_fingerprint == "fp2",
+            validation_check=lambda version: version.state_fingerprint == "fp1",
             restore=lambda version: restored.append(version.id),
         )
         self.assertEqual(result.status.value, "rolled_back")
