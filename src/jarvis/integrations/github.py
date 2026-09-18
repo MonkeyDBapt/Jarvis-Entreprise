@@ -18,7 +18,7 @@ class GitHubIntegration:
     API_ROOT = "https://api.github.com"
 
     def __init__(self, *, token: str | None = None, timeout: float = 10.0) -> None:
-        self.token = token if token is not None else os.getenv("GITHUB_TOKEN")
+        self.token = token if token is not None else os.getenv("JARVIS_GITHUB_TOKEN")
         self.timeout = timeout
 
     def _get_json(self, path: str) -> dict:
