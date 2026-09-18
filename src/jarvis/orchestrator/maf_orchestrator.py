@@ -454,7 +454,7 @@ class JarvisOrchestrator:
                     required_capabilities=tuple(request.selection.capabilities) if request.selection else (),
                 )
                 plan = self.planner.plan(request.message, task=task)
-                steps = self.resource_resolver.resolve(plan)
+                steps = self.resource_resolver.resolve(plan, default_agent_id=request.agent_id)
                 results: list[str] = []
                 for step in steps:
                     agent = self.registry.get(step.agent_id) if step.agent_id else self.resolve_agent(request)
