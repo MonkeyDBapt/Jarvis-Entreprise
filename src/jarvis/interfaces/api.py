@@ -11,7 +11,6 @@ from uuid import uuid4
 
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.interfaces.ui import content_bytes
-from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
 from jarvis.pipeline import ProcessingPipeline
 
 INTERFACE_ID = "api"
@@ -24,18 +23,22 @@ class ApiValidationError(ValueError):
 def build_input(payload: dict[str, Any]) -> InterfaceInput:
     if not isinstance(payload, dict):
         raise ApiValidationError("request body must be a JSON object")
+
     message = payload.get("message")
     if not isinstance(message, str) or not message.strip():
         raise ApiValidationError("message must be a non-empty string")
+
     metadata = payload.get("metadata", {})
     if not isinstance(metadata, dict):
         raise ApiValidationError("metadata must be a JSON object")
+
     return InterfaceInput(
         interface_id=INTERFACE_ID,
         payload={
             "message": message,
             "model": payload.get("model", ""),
             "task_id": payload.get("task_id"),
+            "planning": payload.get("planning", False),
         },
         request_id=str(payload.get("request_id")) if payload.get("request_id") else str(uuid4()),
         correlation_id=payload.get("correlation_id"),
@@ -46,7 +49,10 @@ def build_input(payload: dict[str, Any]) -> InterfaceInput:
     )
 
 
-def build_request(value: InterfaceInput) -> OrchestrationRequest:
+def build_request(value: InterfaceInput):
+    """Compatibility helper retained for the historical API contract."""
+    from jarvis.orchestrator import OrchestrationRequest
+
     return OrchestrationRequest(
         message=str(value.payload["message"]),
         model=str(value.payload.get("model", "")),
@@ -57,28 +63,62 @@ def build_request(value: InterfaceInput) -> OrchestrationRequest:
 
 
 class ApiApplication:
-    """Transport-neutral API application boundary."""
+    """HTTP application boundary converging on the operational pipeline."""
 
-    def __init__(self, orchestrator_factory: Callable[[], JarvisOrchestrator] | None = None) -> None:
-        self._orchestrator_factory = orchestrator_factory or JarvisOrchestrator
+    def __init__(
+        self,
+        orchestrator_factory: Callable[[], Any] | None = None,
+        *,
+        pipeline_factory: Callable[[], ProcessingPipeline] | None = None,
+    ) -> None:
+        if pipeline_factory is not None and orchestrator_factory is not None:
+            raise ValueError("provide pipeline_factory or orchestrator_factory, not both")
+
+        if pipeline_factory is not None:
+            self._pipeline_factory = pipeline_factory
+        elif orchestrator_factory is not None:
+            self._pipeline_factory = lambda: ProcessingPipeline(
+                INTERFACE_ID,
+                orchestrator_factory=orchestrator_factory,
+            )
+        else:
+            self._pipeline_factory = lambda: ProcessingPipeline(INTERFACE_ID)
 
     async def handle_request(self, payload: dict[str, Any]) -> InterfaceOutput:
         try:
             value = build_input(payload)
-            pipeline = ProcessingPipeline(INTERFACE_ID, orchestrator_factory=self._orchestrator_factory)
-            return await pipeline.process(value)
+            pipeline = self._pipeline_factory()
+            output = await pipeline.process(value)
         except (ApiValidationError, TypeError, ValueError) as exc:
             request_id = payload.get("request_id") if isinstance(payload, dict) else None
-            return InterfaceOutput(interface_id=INTERFACE_ID, request_id=request_id, payload={}, success=False, error=str(exc))
+            return InterfaceOutput(
+                interface_id=INTERFACE_ID,
+                request_id=request_id,
+                payload={},
+                success=False,
+                error=str(exc),
+            )
         except Exception as exc:
             request_id = payload.get("request_id") if isinstance(payload, dict) else None
-            return InterfaceOutput(interface_id=INTERFACE_ID, request_id=request_id, payload={}, success=False, error=f"JARVIS execution error: {exc}")
+            return InterfaceOutput(
+                interface_id=INTERFACE_ID,
+                request_id=request_id,
+                payload={},
+                success=False,
+                error=f"JARVIS execution error: {exc}",
+            )
+
         return InterfaceOutput(
             interface_id=INTERFACE_ID,
-            request_id=value.request_id,
-            correlation_id=value.correlation_id,
-            session_id=value.session_id,
-            payload={"response": response},
+            request_id=output.request_id or value.request_id,
+            correlation_id=output.correlation_id,
+            session_id=output.session_id,
+            user_id=output.user_id,
+            project_id=output.project_id,
+            payload=dict(output.payload),
+            success=output.success,
+            error=output.error,
+            metadata=output.metadata,
         )
 
 
@@ -102,6 +142,7 @@ def _output_dict(output: InterfaceOutput) -> dict[str, Any]:
 
 def make_handler(application: ApiApplication):
     """Create an HTTP handler bound to one API application instance."""
+
     class ApiHandler(BaseHTTPRequestHandler):
         server_version = "JARVIS-Enterprise-API/1.0"
 
@@ -131,25 +172,39 @@ def make_handler(application: ApiApplication):
             if self.path != "/v1/requests":
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
                 return
+
             try:
                 length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0:
+                    raise ValueError("request body is empty")
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
             except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"invalid JSON request: {exc}"})
+                self._send_json(
+                    HTTPStatus.BAD_REQUEST,
+                    {"error": f"invalid JSON request: {exc}"},
+                )
                 return
+
             output = asyncio.run(application.handle_request(payload))
             status = HTTPStatus.OK if output.success else HTTPStatus.BAD_REQUEST
             self._send_json(status, _output_dict(output))
 
         def log_message(self, format: str, *args: Any) -> None:
             return
+
     return ApiHandler
 
 
-def create_server(host: str = "127.0.0.1", port: int = 8080, *, application: ApiApplication | None = None) -> ThreadingHTTPServer:
-    """Create a local HTTP server for the JARVIS API interface."""
+def create_server(
+    host: str = "127.0.0.1",
+    port: int = 8080,
+    *,
+    application: ApiApplication | None = None,
+) -> ThreadingHTTPServer:
+    """Create a local HTTP server for the JARVIS browser/API interface."""
     app = application or ApiApplication()
     return ThreadingHTTPServer((host, port), make_handler(app))
+
 
 def main(argv: list[str] | None = None) -> int:
     """Run the local JARVIS HTTP API server."""
@@ -168,10 +223,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     finally:
         server.server_close()
+    return 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
-
-
-__all__ = ["ApiApplication", "ApiValidationError", "INTERFACE_ID", "build_input", "build_request", "create_server", "main", "make_handler"]
+__all__ = [
+    "ApiApplication",
+    "ApiValidationError",
+    "INTERFACE_ID",
+    "build_input",
+    "build_request",
+    "create_server",
+    "make_handler",
+    "main",
+]

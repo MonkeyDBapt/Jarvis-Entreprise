@@ -64,6 +64,8 @@ from jarvis.observability import (
     TraceStatus,
 )
 from jarvis.runtime import HermesAdapter
+from .planning import ResourceResolver, RuntimePlanner
+from .verification import OrchestrationVerifier
 
 
 @dataclass(frozen=True)
@@ -91,6 +93,7 @@ class OrchestrationRequest:
     trace_id: str | None = None
     user_id: str | None = None
     project_id: str | None = None
+    planning: bool = False
 
 
 @dataclass(frozen=True)
@@ -169,6 +172,8 @@ class JarvisOrchestrator:
         trace_recorder: TraceRecorder | None = None,
         audit_recorder: AuditRecorder | None = None,
         health_registry: HealthRegistry | None = None,
+        planner=None,
+        verifier=None,
     ) -> None:
         self.registry = registry or AgentRegistry()
         self.organization = OrganizationManager(
@@ -218,6 +223,9 @@ class JarvisOrchestrator:
         self._register_health_checks()
 
         self.hermes_executor = HermesExecutor(runtime)
+        self.planner = planner or RuntimePlanner(self.hermes_executor.runtime)
+        self.resource_resolver = ResourceResolver(self.coordinator)
+        self.verifier = verifier or OrchestrationVerifier()
         self.workflow = WorkflowBuilder(start_executor=self.hermes_executor).build()
 
     def _register_observability_metrics(self) -> None:
@@ -448,21 +456,79 @@ class JarvisOrchestrator:
         )
         try:
             self._enforce_control(request)
-            agent = self.resolve_agent(request)
-            context = self.build_memory_context(request)
-            resolved_model = self.resolve_model(request, agent)
-            response = await self.workflow.run(
-                ResolvedAgentRequest(
-                    request=request,
-                    agent=agent,
-                    context=context,
-                    resolved_model=resolved_model,
+            if request.planning:
+                task = request.task or AgentTask(
+                    task_id=request.task_id or f"task:{trace_context.trace_id}",
+                    required_capabilities=tuple(request.selection.capabilities) if request.selection else (),
                 )
-            )
-            outputs = response.get_outputs()
-            if not outputs:
-                raise RuntimeError("Le workflow M.A.F. n'a produit aucune sortie.")
-            result = str(outputs[-1])
+                plan = self.planner.plan(request.message, task=task)
+                steps = self.resource_resolver.resolve(plan, default_agent_id=request.agent_id)
+                results: list[str] = []
+                agent = None
+                for step in steps:
+                    agent = self.registry.get(step.agent_id) if step.agent_id else self.resolve_agent(request)
+                    if not self.lifecycle.is_active(agent.id):
+                        raise ValueError(f"L'agent '{agent.id}' n'est pas actif.")
+                    step_request = OrchestrationRequest(
+                        message=step.prompt,
+                        model=request.model,
+                        session_id=request.session_id,
+                        task_id=request.task_id,
+                        max_iterations=request.max_iterations,
+                        timeout=request.timeout,
+                        agent_id=agent.id,
+                        selection=request.selection,
+                        task=request.task,
+                        memory_limit=request.memory_limit,
+                        model_usage=request.model_usage,
+                        model_controls=request.model_controls,
+                        subject_id=request.subject_id,
+                        action=request.action,
+                        resource=request.resource,
+                        authorization_scope=request.authorization_scope,
+                        autonomy_policy=request.autonomy_policy,
+                        correlation_id=request.correlation_id,
+                        trace_id=request.trace_id,
+                        user_id=request.user_id,
+                        project_id=request.project_id,
+                    )
+                    context = self.build_memory_context(step_request)
+                    resolved_model = self.resolve_model(step_request, agent)
+                    response = await self.workflow.run(
+                        ResolvedAgentRequest(
+                            request=step_request,
+                            agent=agent,
+                            context=context,
+                            resolved_model=resolved_model,
+                        )
+                    )
+                    outputs = response.get_outputs()
+                    if not outputs:
+                        raise RuntimeError(f"Le workflow M.A.F. n'a produit aucune sortie pour {step.id}.")
+                    step_result = str(outputs[-1])
+                    report = self.verifier.verify(step.id, step_result, step.verification_contains)
+                    if not report.passed:
+                        raise RuntimeError(f"La vérification de l'étape '{step.id}' a échoué.")
+                    results.append(step_result)
+                if agent is None:
+                    raise RuntimeError("Le plan ne contient aucune étape exécutable.")
+                result = results[-1]
+            else:
+                agent = self.resolve_agent(request)
+                context = self.build_memory_context(request)
+                resolved_model = self.resolve_model(request, agent)
+                response = await self.workflow.run(
+                    ResolvedAgentRequest(
+                        request=request,
+                        agent=agent,
+                        context=context,
+                        resolved_model=resolved_model,
+                    )
+                )
+                outputs = response.get_outputs()
+                if not outputs:
+                    raise RuntimeError("Le workflow M.A.F. n'a produit aucune sortie.")
+                result = str(outputs[-1])
             self.metric_registry.increment("jarvis.orchestrator.successes")
             self.audit_recorder.record(
                 AuditEvent.new(
