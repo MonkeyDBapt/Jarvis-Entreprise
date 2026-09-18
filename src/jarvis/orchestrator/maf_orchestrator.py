@@ -172,6 +172,8 @@ class JarvisOrchestrator:
         trace_recorder: TraceRecorder | None = None,
         audit_recorder: AuditRecorder | None = None,
         health_registry: HealthRegistry | None = None,
+        planner=None,
+        verifier=None,
     ) -> None:
         self.registry = registry or AgentRegistry()
         self.organization = OrganizationManager(
