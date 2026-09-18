@@ -117,9 +117,18 @@ class EvolutionRollbackTests(unittest.TestCase):
                 state_fingerprint="fp2",
             )
         )
+        self.assertTrue(
+            registry.promote(
+                "v2",
+                control_check=lambda: True,
+                validation_check=lambda version: version.state_fingerprint == "fp1",
+            )
+        )
+        self.assertEqual(registry.current.id, "v2")
+
         restored = []
         result = registry.rollback(
-            "v2",
+            "v1",
             rollback_id="rb-3",
             control_check=lambda: True,
             validation_check=lambda version: version.state_fingerprint == "fp2",
@@ -127,8 +136,8 @@ class EvolutionRollbackTests(unittest.TestCase):
         )
         self.assertEqual(result.status.value, "rolled_back")
         self.assertTrue(result.applied)
-        self.assertEqual(restored, ["v2"])
-        self.assertEqual(registry.current.id, "v2")
+        self.assertEqual(restored, ["v1"])
+        self.assertEqual(registry.current.id, "v1")
 
 
 if __name__ == "__main__":
