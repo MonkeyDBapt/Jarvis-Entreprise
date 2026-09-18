@@ -8,7 +8,7 @@ from typing import Callable
 
 from jarvis.agents import create_first_operational_agent
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
-from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemoryStore
+from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextMemory
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
 
 
@@ -19,6 +19,7 @@ class ProcessingPipeline:
     interface_id: str
     orchestrator_factory: Callable[[], JarvisOrchestrator] = JarvisOrchestrator
     memory: OperationalMemory | None = None
+    user_context: UserContextMemory | None = None
 
     def __post_init__(self) -> None:
         if self.memory is None:
@@ -26,6 +27,11 @@ class ProcessingPipeline:
             store = SQLiteMemoryStore(memory_path)
             retriever = SQLiteMemoryRetriever(memory_path)
             self.memory = OperationalMemory(store, retriever)
+        if self.user_context is None:
+            memory_path = Path(".data") / "memory.sqlite3"
+            store = SQLiteMemoryStore(memory_path)
+            retriever = SQLiteMemoryRetriever(memory_path)
+            self.user_context = UserContextMemory(store, retriever)
 
     def build_request(self, value: InterfaceInput) -> OrchestrationRequest:
         message = value.payload.get("message")
@@ -66,13 +72,24 @@ class ProcessingPipeline:
                 limit=request.memory_limit,
             )
 
+            user_context = ""
+            if value.user_id:
+                assert self.user_context is not None
+                user_context = self.user_context.build_context(
+                    request.message,
+                    user_id=value.user_id,
+                    project_id=value.project_id,
+                    limit=request.memory_limit,
+                )
+            combined_context = "\n".join(part for part in (user_context, memory_context) if part)
+
             operational_agent = create_first_operational_agent(
                 orchestrator,
                 model=request.model,
             )
 
-            if memory_context:
-                injector = _StaticMemoryContextInjector(memory_context)
+            if combined_context:
+                injector = _StaticMemoryContextInjector(combined_context)
                 if hasattr(orchestrator, "memory_context_injector"):
                     orchestrator.memory_context_injector = injector
                 elif isinstance(orchestrator, JarvisOrchestrator):
@@ -97,6 +114,8 @@ class ProcessingPipeline:
                 request_id=value.request_id,
                 correlation_id=value.correlation_id,
                 session_id=value.session_id,
+                user_id=value.user_id,
+                project_id=value.project_id,
                 success=False,
                 error=str(exc),
             )
@@ -107,6 +126,8 @@ class ProcessingPipeline:
             request_id=value.request_id,
             correlation_id=value.correlation_id,
             session_id=value.session_id,
+            user_id=value.user_id,
+            project_id=value.project_id,
         )
 
 

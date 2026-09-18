@@ -22,6 +22,8 @@ class InterfaceInput:
     request_id: str = field(default_factory=lambda: str(uuid4()))
     correlation_id: str | None = None
     session_id: str | None = None
+    user_id: str | None = None
+    project_id: str | None = None
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -35,6 +37,10 @@ class InterfaceInput:
             _validate_id(self.correlation_id, "correlation_id")
         if self.session_id is not None:
             _validate_id(self.session_id, "session_id")
+        if self.user_id is not None:
+            _validate_id(self.user_id, "user_id")
+        if self.project_id is not None:
+            _validate_id(self.project_id, "project_id")
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +54,8 @@ class InterfaceOutput:
     request_id: str | None = None
     correlation_id: str | None = None
     session_id: str | None = None
+    user_id: str | None = None
+    project_id: str | None = None
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -62,6 +70,10 @@ class InterfaceOutput:
             _validate_id(self.correlation_id, "correlation_id")
         if self.session_id is not None:
             _validate_id(self.session_id, "session_id")
+        if self.user_id is not None:
+            _validate_id(self.user_id, "user_id")
+        if self.project_id is not None:
+            _validate_id(self.project_id, "project_id")
         if self.error is not None and not isinstance(self.error, str):
             raise TypeError("error must be a string or None")
         if self.success and self.error is not None:
