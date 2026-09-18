@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 
@@ -21,7 +22,7 @@ class GitHubIntegration:
         self.timeout = timeout
 
     def _get_json(self, path: str) -> dict:
-        if not path.startswith("/repos/") or "?" in path or "#" in path:
+        if not path.startswith("/repos/") or "#" in path:
             raise ValueError("only canonical repository REST paths are allowed")
         request = Request(
             self.API_ROOT + path,
@@ -35,10 +36,15 @@ class GitHubIntegration:
             return json.loads(response.read().decode("utf-8"))
 
     def repository(self, owner: str, repo: str) -> dict:
-        return self._get_json(f"/repos/{owner}/{repo}")
+        return self._get_json(f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}")
 
     def file(self, owner: str, repo: str, path: str, *, ref: str | None = None) -> dict:
-        if not path or path.startswith("/") or ".." in path.split("/"):
+        if not path or path.startswith("/") or any(part == ".." for part in path.split("/")):
             raise ValueError("invalid repository file path")
-        suffix = f"?ref={ref}" if ref else ""
-        return self._get_json(f"/repos/{owner}/{repo}/contents/{path}{suffix}")
+        endpoint = (
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
+            f"/contents/{quote(path, safe='/')}"
+        )
+        if ref is not None:
+            endpoint += f"?ref={quote(ref, safe='')}"
+        return self._get_json(endpoint)
