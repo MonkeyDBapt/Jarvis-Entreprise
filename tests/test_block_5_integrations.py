@@ -62,6 +62,18 @@ class Block5IntegrationTests(unittest.TestCase):
         self.assertEqual(request.full_url, "https://api.github.com/repos/MonkeyDBapt/Jarvis-Entreprise")
         self.assertEqual(request.get_header("Authorization"), "Bearer secret")
 
+    @patch("jarvis.integrations.github.urlopen")
+    def test_github_file_ref_is_supported_without_unvalidated_query_input(self, mocked_urlopen):
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): return None
+            def read(self): return b'{"name":"README.md"}'
+
+        mocked_urlopen.return_value = Response()
+        GitHubIntegration().file("MonkeyDBapt", "Jarvis-Entreprise", "README.md", ref="main")
+        request = mocked_urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, "https://api.github.com/repos/MonkeyDBapt/Jarvis-Entreprise/contents/README.md?ref=main")
+
 
 if __name__ == "__main__":
     unittest.main()
