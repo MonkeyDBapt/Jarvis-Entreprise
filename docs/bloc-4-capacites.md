@@ -31,6 +31,7 @@ Les capacités à fort rayon d'action — système de fichiers, shell, navigateu
 | `response` | faible | restituer une réponse produite |
 | `calculator` | faible | calcul arithmétique borné sans exécution de code |
 | `time_now` | faible | fournir l'heure UTC actuelle |
+| `unit_convert` | faible | convertir des longueurs, masses et températures bornées |
 
 ## Sécurité
 
