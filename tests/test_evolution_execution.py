@@ -48,7 +48,7 @@ class EvolutionExecutionTests(unittest.TestCase):
             self.make_record(),
             execution_id="execution-1",
             control_check=lambda: True,
-            validations=(lambda: True, lambda: True),
+            validations=(lambda: True,),
             apply=lambda: calls.append("applied"),
         )
         self.assertEqual(result.status, EvolutionExecutionStatus.EXECUTED)
