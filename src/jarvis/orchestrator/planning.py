@@ -1,0 +1,77 @@
+"""Goal analysis, planning and resource-resolution contracts for JARVIS."""
+from __future__ import annotations
+import json, re
+from dataclasses import dataclass, field
+from typing import Protocol
+from jarvis.agents import AgentCoordinator, AgentTask
+
+@dataclass(frozen=True, slots=True)
+class PlanStep:
+    id: str
+    objective: str
+    prompt: str
+    required_capabilities: tuple[str, ...] = ()
+    preferred_capabilities: tuple[str, ...] = ()
+    agent_id: str | None = None
+    capability_id: str | None = None
+    action: str = "execute"
+    resource: str = "orchestration"
+    verification_contains: tuple[str, ...] = ()
+
+@dataclass(frozen=True, slots=True)
+class ExecutionPlan:
+    goal: str
+    analysis: str
+    steps: tuple[PlanStep, ...]
+    strategy: str = "single-pass"
+    metadata: dict[str, object] = field(default_factory=dict)
+    def __post_init__(self) -> None:
+        if not self.goal.strip() or not self.steps: raise ValueError("plan requires a non-empty goal and at least one step")
+        if len({step.id for step in self.steps}) != len(self.steps): raise ValueError("plan step ids must be unique")
+
+class Planner(Protocol):
+    def plan(self, goal: str, *, task: AgentTask | None = None) -> ExecutionPlan: ...
+
+class RuleBasedPlanner:
+    def plan(self, goal: str, *, task: AgentTask | None = None) -> ExecutionPlan:
+        declared = task.metadata.get("steps") if task is not None else None
+        if isinstance(declared, (list, tuple)) and declared:
+            steps = []
+            for index, item in enumerate(declared, 1):
+                if isinstance(item, str) and item.strip(): steps.append(PlanStep(f"step-{index}", item.strip(), item.strip()))
+                elif isinstance(item, dict):
+                    objective = str(item.get("objective", "")).strip(); prompt = str(item.get("prompt", objective)).strip()
+                    if objective and prompt: steps.append(PlanStep(str(item.get("id", f"step-{index}")), objective, prompt, tuple(item.get("required_capabilities", ())), tuple(item.get("preferred_capabilities", ())), item.get("agent_id"), item.get("capability_id"), str(item.get("action", "execute")), str(item.get("resource", "orchestration")), tuple(item.get("verification_contains", ()))))
+            if steps: return ExecutionPlan(goal.strip(), "Plan déclaré explicitement par le contexte de tâche.", tuple(steps), "declared")
+        return ExecutionPlan(goal.strip(), "Objectif normalisé en une étape exécutable sûre par défaut.", (PlanStep("step-1", goal.strip(), goal.strip()),))
+
+class RuntimePlanner:
+    def __init__(self, runtime, fallback: Planner | None = None) -> None: self.runtime = runtime; self.fallback = fallback or RuleBasedPlanner()
+    def plan(self, goal: str, *, task: AgentTask | None = None) -> ExecutionPlan:
+        context = "" if task is None else f"\nRequired capabilities: {list(task.required_capabilities)}\nPreferred capabilities: {list(task.preferred_capabilities)}"
+        prompt = "Return ONLY valid JSON. Schema: {analysis:string,strategy:string,steps:[{id,objective,prompt,required_capabilities:[string],preferred_capabilities:[string],capability_id:string|null,action:string,resource:string,verification_contains:[string]}]}. Do not execute anything. Goal: " + goal.strip() + context
+        try:
+            payload = self._parse_json(self.runtime.chat(prompt, task_id=task.task_id if task else None))
+            steps = tuple(PlanStep(str(x["id"]), str(x["objective"]), str(x["prompt"]), tuple(x.get("required_capabilities", ())), tuple(x.get("preferred_capabilities", ())), x.get("agent_id"), x.get("capability_id"), str(x.get("action", "execute")), str(x.get("resource", "orchestration")), tuple(x.get("verification_contains", ()))) for x in payload["steps"])
+            return ExecutionPlan(goal.strip(), str(payload.get("analysis", "")), steps, str(payload.get("strategy", "model")))
+        except (ValueError, KeyError, TypeError, json.JSONDecodeError): return self.fallback.plan(goal, task=task)
+    @staticmethod
+    def _parse_json(raw: str) -> dict:
+        text = raw.strip(); text = re.sub(r"^```(?:json)?\s*", "", text); text = re.sub(r"\s*```$", "", text)
+        start, end = text.find("{"), text.rfind("}")
+        if start < 0 or end <= start: raise ValueError("planner returned no JSON object")
+        payload = json.loads(text[start:end + 1])
+        if not isinstance(payload, dict) or not isinstance(payload.get("steps"), list) or not payload["steps"]: raise ValueError("planner returned an invalid plan")
+        return payload
+
+class ResourceResolver:
+    def __init__(self, coordinator: AgentCoordinator) -> None: self.coordinator = coordinator
+    def resolve(self, plan: ExecutionPlan, *, default_agent_id: str | None = None) -> tuple[PlanStep, ...]:
+        resolved = []
+        for step in plan.steps:
+            if step.agent_id or default_agent_id:
+                resolved.append(PlanStep(step.id, step.objective, step.prompt, step.required_capabilities, step.preferred_capabilities, step.agent_id or default_agent_id, step.capability_id, step.action, step.resource, step.verification_contains))
+                continue
+            agent = self.coordinator.coordinate(AgentTask(task_id=f"{plan.goal[:32]}:{step.id}", required_capabilities=step.required_capabilities, preferred_capabilities=step.preferred_capabilities))
+            resolved.append(PlanStep(step.id, step.objective, step.prompt, step.required_capabilities, step.preferred_capabilities, agent.id, step.capability_id, step.action, step.resource, step.verification_contains))
+        return tuple(resolved)
