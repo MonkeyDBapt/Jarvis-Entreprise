@@ -1,5 +1,13 @@
 """JARVIS Enterprise core domain."""
 
+from .adaptive_autonomy import (
+    AdaptiveAutonomyEvaluator,
+    AdaptiveAutonomyResult,
+    AutonomyContext,
+    AutonomyThresholds,
+    CompetenceEvidence,
+    RiskLevel,
+)
 from .agent_assignment import AgentAssignmentManager, AgentSelectionCriteria
 from .agent_lifecycle import AgentLifecycleManager, AgentLifecycleState
 from .agent_registry import AgentRegistry
@@ -27,6 +35,8 @@ from .brick_integration import SpecializedBrickIntegration
 from .brick_control import SpecializedBrickControl
 
 __all__ = [
+    "AdaptiveAutonomyEvaluator",
+    "AdaptiveAutonomyResult",
     "Agent",
     "AgentAssignmentManager",
     "AgentLifecycleManager",
@@ -36,14 +46,17 @@ __all__ = [
     "AuthorizationDecision",
     "AuthorizationEvaluator",
     "AuthorizationRequest",
+    "AutonomyContext",
     "AutonomyEvaluator",
     "AutonomyLevel",
     "AutonomyPolicy",
+    "AutonomyThresholds",
     "Capability",
     "CapabilityAssignmentManager",
     "CapabilityExecutor",
     "CapabilityHandler",
     "CapabilityRegistry",
+    "CompetenceEvidence",
     "ControlDecision",
     "ControlEvaluator",
     "ControlOutcome",
@@ -57,6 +70,7 @@ __all__ = [
     "PermissionAssignmentRegistry",
     "PermissionRegistry",
     "Pole",
+    "RiskLevel",
     "SecurityController",
     "SecurityControlledExecutor",
     "SecurityRule",
