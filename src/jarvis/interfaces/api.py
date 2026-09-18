@@ -94,10 +94,23 @@ class ApiApplication:
             pipeline.close()
 
     async def handle_request(self, payload: dict[str, Any]) -> InterfaceOutput:
+        pipeline = None
         try:
             value = build_input(payload)
             pipeline = self._pipeline_factory()
             output = await pipeline.process(value)
+            return InterfaceOutput(
+                interface_id=INTERFACE_ID,
+                request_id=output.request_id or value.request_id,
+                correlation_id=output.correlation_id,
+                session_id=output.session_id,
+                user_id=output.user_id,
+                project_id=output.project_id,
+                payload=dict(output.payload),
+                success=output.success,
+                error=output.error,
+                metadata=output.metadata,
+            )
         except (ApiValidationError, TypeError, ValueError) as exc:
             request_id = payload.get("request_id") if isinstance(payload, dict) else None
             return InterfaceOutput(
@@ -116,19 +129,9 @@ class ApiApplication:
                 success=False,
                 error=f"JARVIS execution error: {exc}",
             )
-
-        return InterfaceOutput(
-            interface_id=INTERFACE_ID,
-            request_id=output.request_id or value.request_id,
-            correlation_id=output.correlation_id,
-            session_id=output.session_id,
-            user_id=output.user_id,
-            project_id=output.project_id,
-            payload=dict(output.payload),
-            success=output.success,
-            error=output.error,
-            metadata=output.metadata,
-        )
+        finally:
+            if pipeline is not None:
+                pipeline.close()
 
 
 def _json_bytes(value: dict[str, Any]) -> bytes:
