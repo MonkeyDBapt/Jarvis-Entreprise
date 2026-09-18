@@ -20,10 +20,12 @@ class UserContextMemoryTests(unittest.TestCase):
 
     def test_context_is_scoped_to_user_and_project(self) -> None:
         self.memory.remember(UserContextItem("Python", UserContextCategory.PREFERENCE, "user-1", project_id="p1"))
+        self.memory.remember(UserContextItem("Réponses courtes", UserContextCategory.PREFERENCE, "user-1"))
         self.memory.remember(UserContextItem("Minecraft", UserContextCategory.PROJECT, "user-2", project_id="p1"))
         self.assertEqual([m.content for m in self.memory.search("Python", user_id="user-1", project_id="p1")], ["Python"])
         self.assertEqual(self.memory.search("Python", user_id="user-2", project_id="p1"), [])
         self.assertEqual(self.memory.search("Python", user_id="user-1", project_id="p2"), [])
+        self.assertEqual([m.content for m in self.memory.search("Réponses", user_id="user-1", project_id="p2")], ["Réponses courtes"])
 
     def test_categories_and_context_are_explicit(self) -> None:
         self.memory.remember(UserContextItem("Préfère les réponses courtes", UserContextCategory.PREFERENCE, "user-1"))
