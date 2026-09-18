@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 
 from jarvis.interfaces.api import create_server
+from jarvis.runtime import bind_host, bind_port
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -12,8 +13,8 @@ def build_parser() -> argparse.ArgumentParser:
         prog="jarvis-web",
         description="Serve the JARVIS Enterprise browser interface.",
     )
-    parser.add_argument("--host", default="127.0.0.1", help="Host to bind.")
-    parser.add_argument("--port", type=int, default=8080, help="TCP port to bind.")
+    parser.add_argument("--host", default=bind_host(), help="Host to bind.")
+    parser.add_argument("--port", type=int, default=bind_port(), help="TCP port to bind.")
     return parser
 
 
