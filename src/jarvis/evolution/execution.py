@@ -103,7 +103,8 @@ class EvolutionExecutor:
             )
 
         validation_results = tuple(validation() for validation in validations)
-        if not validation_results or not all(validation_results):
+        required_validation_count = len(record.strategy.required_validations)
+        if len(validation_results) != required_validation_count or not validation_results or not all(validation_results):
             return EvolutionExecutionResult(
                 execution_id=execution_id,
                 decision_id=record.id,
