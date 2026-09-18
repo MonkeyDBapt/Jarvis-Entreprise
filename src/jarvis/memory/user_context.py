@@ -130,13 +130,11 @@ class UserContextMemory:
         lines: list[str] = []
         for memory in memories:
             category = memory.metadata.get("category", "unknown")
-            candidate = "
-".join(lines + [f"[{category}] {memory.content}"])
+            candidate = "\n".join(lines + [f"[{category}] {memory.content}"])
             if len(candidate) > max_characters:
                 break
             lines.append(f"[{category}] {memory.content}")
-        return "
-".join(lines)
+        return "\n".join(lines)
 
 
 __all__ = ["UserContextCategory", "UserContextItem", "UserContextMemory"]
