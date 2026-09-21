@@ -51,7 +51,7 @@ class ProcessingPipeline:
             correlation_id=value.correlation_id,
             user_id=value.user_id,
             project_id=value.project_id,
-            planning=bool(value.payload.get("planning", False)),
+            planning=value.payload.get("planning") if "planning" in value.payload else None,
         )
 
     async def process(self, value: InterfaceInput) -> InterfaceOutput:
