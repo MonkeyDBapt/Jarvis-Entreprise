@@ -67,6 +67,7 @@ from jarvis.observability import (
     TraceStatus,
 )
 from jarvis.runtime import HermesAdapter
+from .decision import DecisionEngine, DecisionMode
 from .planning import ExecutionPlan, ResourceResolver, RuntimePlanner
 from .verification import OrchestrationVerifier
 
@@ -96,7 +97,7 @@ class OrchestrationRequest:
     trace_id: str | None = None
     user_id: str | None = None
     project_id: str | None = None
-    planning: bool = False
+    planning: bool | None = None
     max_plan_revisions: int = 1
     autonomy_evidence: CompetenceEvidence | None = None
     autonomy_context: AutonomyContext | None = None
@@ -232,6 +233,7 @@ class JarvisOrchestrator:
 
         self.hermes_executor = HermesExecutor(runtime)
         self.planner = planner or RuntimePlanner(self.hermes_executor.runtime)
+        self.decision_engine = DecisionEngine()
         self.resource_resolver = ResourceResolver(self.coordinator)
         self.verifier = verifier or OrchestrationVerifier()
         self.workflow = WorkflowBuilder(start_executor=self.hermes_executor).build()
@@ -488,7 +490,12 @@ class JarvisOrchestrator:
         )
         try:
             self._enforce_control(request)
-            if request.planning:
+            decision = self.decision_engine.decide(
+                request.message,
+                explicit=request.planning,
+                task=request.task,
+            )
+            if decision.mode is DecisionMode.PLAN:
                 task = request.task or AgentTask(
                     task_id=request.task_id or f"task:{trace_context.trace_id}",
                     required_capabilities=tuple(request.selection.capabilities) if request.selection else (),
