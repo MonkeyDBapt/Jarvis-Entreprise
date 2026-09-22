@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import Enum
 
 from .planning import ExecutionPlan
 from jarvis.agents import AgentTask
 
 
-class DecisionMode(StrEnum):
+class DecisionMode(str, Enum):
     """Execution mode selected before orchestration."""
 
     DIRECT = "direct"
