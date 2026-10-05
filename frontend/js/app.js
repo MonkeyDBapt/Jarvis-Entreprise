@@ -83,6 +83,36 @@ async function checkRuntime() {
     }
 }
 
+async function loadSessions() {
+    try {
+        const response = await fetch("/v1/sessions");
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+        const data = await response.json();
+        const sessions = Array.isArray(data.sessions) ? data.sessions : [];
+        const sessionList = document.getElementById("session-list");
+        sessionList.innerHTML = "";
+
+        for (const session of sessions) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "session-item";
+            button.textContent = session.session_id;
+            button.title = session.created_at || session.session_id;
+            button.addEventListener("click", () => {
+                sessionId = session.session_id;
+                localStorage.setItem(SESSION_STORAGE_KEY, sessionId);
+                updateSessionLabel();
+                restoreSession();
+loadSessions();
+            });
+            sessionList.appendChild(button);
+        }
+    } catch (error) {
+        showError(`Impossible de charger les sessions : ${error.message}`);
+    }
+}
+
 async function restoreSession() {
     try {
         const response = await fetch(
@@ -122,8 +152,7 @@ async function sendMessage(message) {
         },
         body: JSON.stringify({
             message,
-            session_id: sessionId,
-            planning: true
+            session_id: sessionId
         })
     });
 
@@ -199,6 +228,8 @@ newSessionButton.addEventListener("click", () => {
         "assistant",
         "Nouvelle session créée. JARVIS est prêt."
     );
+
+    loadSessions();
 });
 
 settingsButton.addEventListener("click", () => {
