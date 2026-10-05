@@ -106,6 +106,13 @@ class ApiApplication:
         finally:
             pipeline.close()
 
+    async def list_sessions(self, *, limit: int = 50) -> list[dict[str, str]]:
+        pipeline = self._pipeline_factory()
+        try:
+            return pipeline.sessions(limit=limit)
+        finally:
+            pipeline.close()
+
     async def handle_request(
         self,
         payload: dict[str, Any],
@@ -139,6 +146,7 @@ class ApiApplication:
                 payload={},
                 success=False,
                 error=str(exc),
+                metadata={"error_type": "validation"},
             )
 
         except Exception as exc:
@@ -150,6 +158,10 @@ class ApiApplication:
                 payload={},
                 success=False,
                 error=f"JARVIS execution error: {exc}",
+                metadata={
+                    "error_type": "runtime",
+                    "exception_type": type(exc).__name__,
+                },
             )
 
         finally:
@@ -324,6 +336,22 @@ def make_handler(application: ApiApplication):
                 )
                 return
 
+            if path == "/v1/sessions":
+                try:
+                    sessions = asyncio.run(application.list_sessions())
+                except Exception as exc:
+                    self._send_json(
+                        HTTPStatus.INTERNAL_SERVER_ERROR,
+                        {"error": f"JARVIS session listing error: {exc}"},
+                    )
+                    return
+
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"sessions": sessions},
+                )
+                return
+
             prefix = "/v1/sessions/"
             suffix = "/messages"
 
@@ -409,11 +437,12 @@ def make_handler(application: ApiApplication):
                 application.handle_request(payload)
             )
 
-            status = (
-                HTTPStatus.OK
-                if output.success
-                else HTTPStatus.BAD_REQUEST
-            )
+            if output.success:
+                status = HTTPStatus.OK
+            elif output.metadata.get("error_type") == "validation":
+                status = HTTPStatus.BAD_REQUEST
+            else:
+                status = HTTPStatus.INTERNAL_SERVER_ERROR
 
             self._send_json(
                 status,
