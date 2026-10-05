@@ -104,7 +104,6 @@ async function loadSessions() {
                 localStorage.setItem(SESSION_STORAGE_KEY, sessionId);
                 updateSessionLabel();
                 restoreSession();
-loadSessions();
             });
             sessionList.appendChild(button);
         }
@@ -201,6 +200,7 @@ const reply =
     "JARVIS a terminé le traitement.";
 
 addMessage("assistant", String(reply));
+        await loadSessions();
     } catch (error) {
         showError(`Erreur lors de la requête : ${error.message}`);
     } finally {
@@ -239,3 +239,4 @@ settingsButton.addEventListener("click", () => {
 updateSessionLabel();
 checkRuntime();
 restoreSession();
+loadSessions();
