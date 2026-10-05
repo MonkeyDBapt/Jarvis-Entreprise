@@ -45,7 +45,7 @@ def build_input(payload: dict[str, Any]) -> InterfaceInput:
             "message": message,
             "model": payload.get("model", ""),
             "task_id": payload.get("task_id"),
-            "planning": payload.get("planning", False),
+            "planning": payload.get("planning"),
         },
         request_id=str(payload.get("request_id")) if payload.get("request_id") else str(uuid4()),
         correlation_id=payload.get("correlation_id"),
