@@ -48,17 +48,45 @@ class OperationalMemory:
         self.store.save(memory)
         return memory
 
+    def sessions(self, *, limit: int = 50) -> list[dict[str, str]]:
+        """Return persisted conversation sessions when the backend exposes scopes."""
+        list_scopes = getattr(self.store, "list_scopes", None)
+        if not callable(list_scopes):
+            return []
+        return list_scopes(limit=limit)
+
     def session_history(self, session_id: str | None, *, limit: int = 50) -> list[dict[str, str]]:
         """Return persisted exchanges in display order when the backend supports it."""
         scope = session_id or "__anonymous__"
         list_scope = getattr(self.store, "list_scope", None)
         if not callable(list_scope):
             return []
-        return [
-            {"content": memory.content, "created_at": str(memory.metadata.get("created_at", ""))}
-            for memory in list_scope(scope, limit=limit)
-            if memory.metadata.get("source") == "phase-15.5"
-        ]
+        messages: list[dict[str, str]] = []
+        for memory in list_scope(scope, limit=limit):
+            if memory.metadata.get("source") != "phase-15.5":
+                continue
+            content = memory.content
+            user_marker = "Utilisateur: "
+            assistant_marker = "\nJARVIS: "
+            if user_marker in content and assistant_marker in content:
+                user_text, assistant_text = content.split(assistant_marker, 1)
+                messages.append({
+                    "role": "user",
+                    "content": user_text.removeprefix(user_marker),
+                    "created_at": str(memory.metadata.get("created_at", "")),
+                })
+                messages.append({
+                    "role": "assistant",
+                    "content": assistant_text,
+                    "created_at": str(memory.metadata.get("created_at", "")),
+                })
+            else:
+                messages.append({
+                    "role": "assistant",
+                    "content": content,
+                    "created_at": str(memory.metadata.get("created_at", "")),
+                })
+        return messages
 
     def close(self) -> None:
         close_store = getattr(self.store, "close", None)
