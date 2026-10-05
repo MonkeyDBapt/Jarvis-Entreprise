@@ -74,6 +74,31 @@ class SQLiteMemoryStore(MemoryStore):
             metadata=json.loads(row["metadata"]),
         )
 
+    def list_scopes(self, *, limit: int = 50) -> list[dict[str, str]]:
+        """Return persisted conversation scopes for the session sidebar."""
+        if limit < 1:
+            raise ValueError("limit must be greater than zero")
+
+        rows = self._connection.execute(
+            """
+            SELECT scope, MAX(json_extract(metadata, '$.created_at')) AS created_at
+            FROM memories
+            WHERE scope != '__anonymous__'
+              AND json_extract(metadata, '$.source') = 'phase-15.5'
+            GROUP BY scope
+            ORDER BY created_at DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+        return [
+            {
+                "session_id": row["scope"],
+                "created_at": str(row["created_at"] or ""),
+            }
+            for row in rows
+        ]
+
     def list_scope(self, scope: str, *, limit: int = 50) -> list[Memory]:
         """Return active memories for a session in chronological order."""
         if not scope or not scope.strip():
