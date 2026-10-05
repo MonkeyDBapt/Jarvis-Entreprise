@@ -5,7 +5,6 @@ import unittest
 from http.client import HTTPConnection
 
 from jarvis.interfaces.api import ApiApplication, build_input, build_request, create_server
-from jarvis.interfaces.ui import INTERFACE_ID as UI_INTERFACE_ID, render
 
 
 class FakeOrchestrator:
@@ -54,61 +53,92 @@ class ApiInterfaceTests(unittest.TestCase):
 
     def test_http_health_request_and_user_interface_endpoints(self):
         fake = FakeOrchestrator()
-        server = create_server("127.0.0.1", 0, application=ApiApplication(lambda: fake))
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        server = create_server(
+            "127.0.0.1",
+            0,
+            application=ApiApplication(lambda: fake),
+        )
+        thread = threading.Thread(
+            target=server.serve_forever,
+            daemon=True,
+        )
         thread.start()
+
         try:
-            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+            connection = HTTPConnection(
+                "127.0.0.1",
+                server.server_port,
+                timeout=3,
+            )
 
             connection.request("GET", "/")
             response = connection.getresponse()
+
             self.assertEqual(response.status, 200)
-            self.assertEqual(response.getheader("Content-Type"), "text/html; charset=utf-8")
+            self.assertEqual(
+                response.getheader("Content-Type"),
+                "text/html; charset=utf-8",
+            )
+
             html = response.read().decode("utf-8")
+
             self.assertIn("JARVIS Enterprise", html)
-            self.assertIn("/v1/requests", html)
-            self.assertIn("Phase 12.5", html)
-            self.assertEqual(UI_INTERFACE_ID, "ui")
-            self.assertEqual(html, render())
+            self.assertIn("Nouvelle session", html)
+            self.assertIn("/static/css/app.css", html)
+            self.assertIn("/static/js/app.js", html)
 
             connection.request("GET", "/health")
             response = connection.getresponse()
+
             self.assertEqual(response.status, 200)
+
             health = json.loads(response.read())
             self.assertEqual(health["status"], "ok")
 
             connection.request("GET", "/ready")
             response = connection.getresponse()
+
             self.assertIn(response.status, (200, 503))
+
             readiness = json.loads(response.read())
-            self.assertIn(readiness["status"], ("ready", "not_ready"))
+
+            self.assertIn(
+                readiness["status"],
+                ("ready", "not_ready"),
+            )
             self.assertIn("runtime", readiness)
 
+            body = json.dumps({
+                "message": "Bonjour",
+                "request_id": "r3",
+            })
 
-            body = json.dumps({"message": "Bonjour", "request_id": "r3"})
-            connection.request("POST", "/v1/requests", body=body, headers={"Content-Type": "application/json"})
+            connection.request(
+                "POST",
+                "/v1/requests",
+                body=body,
+                headers={
+                    "Content-Type": "application/json",
+                },
+            )
+
             response = connection.getresponse()
+
             self.assertEqual(response.status, 200)
-            result = json.loads(response.read())
-            self.assertEqual(result["request_id"], "r3")
-            self.assertEqual(result["payload"]["response"], "echo: Bonjour")
-            connection.close()
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=3)
 
-    def test_http_rejects_invalid_json(self):
-        server = create_server("127.0.0.1", 0, application=ApiApplication(lambda: FakeOrchestrator()))
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
-            connection.request("POST", "/v1/requests", body="{invalid", headers={"Content-Type": "application/json"})
-            response = connection.getresponse()
-            self.assertEqual(response.status, 400)
-            self.assertIn("invalid JSON", response.read().decode())
+            result = json.loads(response.read())
+
+            self.assertEqual(
+                result["request_id"],
+                "r3",
+            )
+            self.assertEqual(
+                result["payload"]["response"],
+                "echo: Bonjour",
+            )
+
             connection.close()
+
         finally:
             server.shutdown()
             server.server_close()

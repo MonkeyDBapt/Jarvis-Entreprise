@@ -8,7 +8,6 @@ from http.client import HTTPConnection
 from pathlib import Path
 
 from jarvis.interfaces.api import ApiApplication, create_server
-from jarvis.interfaces.ui import render
 from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemoryStore
 from jarvis.orchestrator import JarvisOrchestrator
 from jarvis.pipeline import ProcessingPipeline
@@ -23,16 +22,20 @@ class Block3InterfaceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.tempdir = tempfile.TemporaryDirectory()
         db = Path(self.tempdir.name) / "memory.sqlite3"
-        memory = OperationalMemory(SQLiteMemoryStore(db), SQLiteMemoryRetriever(db))
+        self.memory = OperationalMemory(
+            SQLiteMemoryStore(db),
+            SQLiteMemoryRetriever(db),
+        )
         self.application = ApiApplication(
             pipeline_factory=lambda: ProcessingPipeline(
                 interface_id="api",
                 orchestrator_factory=lambda: JarvisOrchestrator(runtime=FakeRuntime()),
-                memory=memory,
+                memory=self.memory,
             )
         )
 
     async def asyncTearDown(self) -> None:
+        self.memory.close()
         self.tempdir.cleanup()
 
     async def test_session_memory_and_identity_fields(self) -> None:
@@ -63,15 +66,19 @@ class Block3InterfaceTests(unittest.IsolatedAsyncioTestCase):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+            connection = HTTPConnection(
+                "127.0.0.1",
+                server.server_port,
+                timeout=3,
+            )
             connection.request("GET", "/")
             response = connection.getresponse()
             self.assertEqual(response.status, 200)
             html = response.read().decode("utf-8")
-            self.assertEqual(html, render())
+            self.assertIn("JARVIS Enterprise", html)
             self.assertIn("Nouvelle session", html)
-            self.assertIn("/v1/sessions/", html)
-            self.assertIn("restoreSession", html)
+            self.assertIn("/static/css/app.css", html)
+            self.assertIn("/static/js/app.js", html)
             connection.request("GET", "/health")
             response = connection.getresponse()
             self.assertEqual(response.status, 200)

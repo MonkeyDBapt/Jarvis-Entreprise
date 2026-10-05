@@ -77,6 +77,8 @@ class HermesAdapter:
             ],
             input=json.dumps(request, ensure_ascii=False),
             text=True,
+            encoding="utf-8",
+            errors="replace",
             capture_output=True,
             cwd=self.hermes_dir,
             env=env,

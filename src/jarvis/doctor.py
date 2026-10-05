@@ -58,7 +58,7 @@ def check_hermes(*, live: bool, timeout: float) -> tuple[bool, str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="jarvis-doctor", description="Check JARVIS operational readiness.")
     parser.add_argument("--live", action="store_true", help="Perform a real provider/model probe.")
-    parser.add_argument("--timeout", type=float, default=30.0, help="Live probe timeout in seconds.")
+    parser.add_argument("--timeout", type=float, default=120.0, help="Live probe timeout in seconds.")
     args = parser.parse_args(argv)
 
     checks = (

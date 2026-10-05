@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JARVIS Enterprise</title>
+
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+
+<body>
+    <div class="app">
+
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h1>JARVIS</h1>
+                <span>Enterprise</span>
+            </div>
+
+            <button id="new-session" class="new-session">
+                + Nouvelle session
+            </button>
+
+            <div class="sessions">
+                <h2>Sessions</h2>
+                <div id="session-list"></div>
+            </div>
+
+            <div class="sidebar-footer">
+                <button id="settings-button" class="secondary-button">
+                    Paramètres
+                </button>
+            </div>
+        </aside>
+
+        <main class="main">
+
+            <header class="topbar">
+                <div>
+                    <h2>Assistant JARVIS</h2>
+                    <span id="session-label">Session</span>
+                </div>
+
+                <div id="runtime-status" class="status status-loading">
+                    Vérification...
+                </div>
+            </header>
+
+            <section id="conversation" class="conversation">
+                <div class="message assistant">
+                    <div class="message-role">JARVIS</div>
+                    <div class="message-content">
+                        Bonjour. JARVIS est prêt.
+                    </div>
+                </div>
+            </section>
+
+            <form id="composer" class="composer">
+                <textarea
+                    id="message-input"
+                    rows="1"
+                    placeholder="Écrivez votre demande..."
+                    autocomplete="off"
+                ></textarea>
+
+                <button id="send-button" type="submit">
+                    Envoyer
+                </button>
+            </form>
+
+            <div id="error-message" class="error-message hidden"></div>
+
+        </main>
+
+    </div>
+
+    <script src="/static/js/app.js"></script>
+</body>
+</html>
