@@ -122,6 +122,10 @@ class ProcessingPipeline:
             project_id=value.project_id,
         )
 
+    def sessions(self, *, limit: int = 50) -> list[dict[str, str]]:
+        assert self.memory is not None
+        return self.memory.sessions(limit=limit)
+
     def session_history(self, session_id: str | None, *, limit: int = 50) -> list[dict[str, str]]:
         assert self.memory is not None
         return self.memory.session_history(session_id, limit=limit)
