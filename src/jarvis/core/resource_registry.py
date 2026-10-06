@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from .resource import Resource, ResourceType
+from .resource import Resource, ResourceLocation, ResourceStatus, ResourceType
 
 
 class ResourceRegistry:
