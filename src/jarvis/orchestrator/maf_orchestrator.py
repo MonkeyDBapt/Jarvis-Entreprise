@@ -38,6 +38,8 @@ from jarvis.core import (
     PermissionAssignmentRegistry,
     SecurityController,
     SecurityControlledExecutor,
+    ResourceRegistry,
+    ResourceType,
 )
 from jarvis.intelligence import (
     ModelControlConstraints,
@@ -168,6 +170,8 @@ class JarvisOrchestrator:
         capability_registry: CapabilityRegistry | None = None,
         capability_assignment: CapabilityAssignmentManager | None = None,
         capability_executor: CapabilityExecutor | None = None,
+        resource_registry: ResourceRegistry | None = None,
+        tool_registry=None,
         security_controller: SecurityController | None = None,
         memory_context_injector: MemoryContextInjector | None = None,
         model_registry: ModelRegistry | None = None,
@@ -204,6 +208,12 @@ class JarvisOrchestrator:
             self.capability_executor, self.security_controller
         )
 
+        self.resource_registry = resource_registry or ResourceRegistry()
+        self.resource_registry.sync_registry(self.registry, ResourceType.AGENT)
+        self.resource_registry.sync_registry(self.capability_registry, ResourceType.CAPABILITY)
+        if tool_registry is not None:
+            self.resource_registry.sync_registry(tool_registry, ResourceType.TOOL)
+
         self.memory_context_injector = memory_context_injector
         self.model_registry = model_registry
         self.model_router = model_router or (
@@ -211,6 +221,8 @@ class JarvisOrchestrator:
         )
         if self.model_router is not None and self.model_registry is None:
             raise ValueError("Un routeur de modèles nécessite un registre de modèles.")
+        if self.model_registry is not None:
+            self.resource_registry.sync_registry(self.model_registry, ResourceType.MODEL)
 
         self.communication_router = communication_router
         self.permission_registry = permission_registry
