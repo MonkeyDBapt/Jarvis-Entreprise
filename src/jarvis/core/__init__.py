@@ -29,6 +29,8 @@ from .security import SecurityController, SecurityControlledExecutor, SecurityRu
 from .supervision import SupervisionDecision, SupervisionEvaluator, SupervisionOutcome, SupervisionPolicy
 from .tool import Tool
 from .tool_registry import ToolRegistry
+from .resource import Resource, ResourceLocation, ResourceStatus, ResourceType
+from .resource_registry import ResourceRegistry
 from .brick import SpecializedBrick
 from .brick_registry import SpecializedBrickRegistry
 from .brick_integration import SpecializedBrickIntegration
@@ -85,4 +87,9 @@ __all__ = [
     "Team",
     "Tool",
     "ToolRegistry",
+    "Resource",
+    "ResourceLocation",
+    "ResourceStatus",
+    "ResourceType",
+    "ResourceRegistry",
 ]
