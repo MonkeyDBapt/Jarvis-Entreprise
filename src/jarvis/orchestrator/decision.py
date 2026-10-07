@@ -19,11 +19,7 @@ class DecisionMode(str, Enum):
 
 @dataclass(frozen=True, slots=True)
 class TaskRequirements:
-    """Normalized resource requirements inferred from one request.
-
-    Requirements are declarative: they describe what the task needs without
-    selecting or executing a concrete provider resource.
-    """
+    """Normalized resource requirements inferred from one request."""
 
     capabilities: tuple[ModelCapability, ...] = ()
     preferred_capabilities: tuple[ModelCapability, ...] = ()
@@ -51,13 +47,7 @@ class Decision:
 
 
 class DecisionEngine:
-    """Infer task requirements and select direct execution or planning.
-
-    Explicit caller intent wins. Otherwise, task structure and clear multi-step
-    language trigger planning; ordinary conversational requests stay direct.
-    Resource selection remains declarative and is delegated to the existing
-    model/resource routers.
-    """
+    """Infer task requirements and select direct execution or planning."""
 
     _PLAN_MARKERS = (
         "étapes", "etapes", "étape", "etape", "puis", "ensuite",
@@ -122,16 +112,13 @@ class DecisionEngine:
         required = list(task.required_capabilities) if task is not None else []
         preferred = list(task.preferred_capabilities) if task is not None else []
 
-        for marker in self._TOOL_MARKERS:
-            if marker in normalized and "tool_use" not in required:
-                required.append("tool_use")
-                break
+        if any(marker in normalized for marker in self._TOOL_MARKERS):
+            required.append(ModelCapability.TOOL_USE.value)
 
         if any(marker in normalized for marker in self._REASONING_MARKERS):
             strategy = ModelUsageStrategy.REASONING
             model_type = ModelType.REASONING
-            if "reasoning" not in required:
-                required.append("reasoning")
+            required.append(ModelCapability.REASONING.value)
         else:
             strategy = ModelUsageStrategy.BALANCED
             model_type = None
@@ -144,14 +131,12 @@ class DecisionEngine:
         if isinstance(metadata_preferred, (list, tuple)):
             preferred.extend(str(item) for item in metadata_preferred if str(item).strip())
 
-        # ModelCapability is deliberately the normalization boundary. Unknown
-        # task capability labels stay outside model routing instead of being
-        # guessed as provider-specific capabilities.
+        known_capabilities = {item.value for item in ModelCapability}
         required_model_capabilities = tuple(
-            capability for capability in (ModelCapability(value) for value in required)
+            ModelCapability(value) for value in required if str(value) in known_capabilities
         )
         preferred_model_capabilities = tuple(
-            capability for capability in (ModelCapability(value) for value in preferred)
+            ModelCapability(value) for value in preferred if str(value) in known_capabilities
         )
 
         metadata_model_type = metadata.get("model_type")
