@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
 from agent_framework import Executor, WorkflowBuilder, WorkflowContext, handler
@@ -495,6 +495,16 @@ class JarvisOrchestrator:
                 explicit=request.planning,
                 task=request.task,
             )
+            effective_request = request
+            if (
+                not request.model
+                and request.model_usage is None
+                and self.model_router is not None
+            ):
+                effective_request = replace(
+                    request,
+                    model_usage=decision.requirements.to_model_usage(),
+                )
             if decision.mode is DecisionMode.PLAN:
                 task = request.task or AgentTask(
                     task_id=request.task_id or f"task:{trace_context.trace_id}",
@@ -519,7 +529,7 @@ class JarvisOrchestrator:
 
                     step_request = OrchestrationRequest(
                         message=step.prompt,
-                        model=request.model,
+                        model=effective_request.model,
                         session_id=request.session_id,
                         task_id=(f"{request.task_id}:{step.id}" if request.task_id else f"task:{step.id}"),
                         max_iterations=request.max_iterations,
@@ -528,8 +538,8 @@ class JarvisOrchestrator:
                         selection=request.selection,
                         task=request.task,
                         memory_limit=request.memory_limit,
-                        model_usage=request.model_usage,
-                        model_controls=request.model_controls,
+                        model_usage=effective_request.model_usage,
+                        model_controls=effective_request.model_controls,
                         subject_id=request.subject_id,
                         action=request.action,
                         resource=request.resource,
@@ -583,9 +593,9 @@ class JarvisOrchestrator:
                     raise RuntimeError("Le plan ne contient aucune étape exécutable.")
                 result = "\n\n".join(f"[{step_id}]\n{output}" for step_id, output in completed)
             else:
-                agent = self.resolve_agent(request)
-                context = self.build_memory_context(request)
-                resolved_model = self.resolve_model(request, agent)
+                agent = self.resolve_agent(effective_request)
+                context = self.build_memory_context(effective_request)
+                resolved_model = self.resolve_model(effective_request, agent)
                 response = await self.workflow.run(
                     ResolvedAgentRequest(
                         request=request,
