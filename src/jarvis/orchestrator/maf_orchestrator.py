@@ -598,7 +598,7 @@ class JarvisOrchestrator:
                 resolved_model = self.resolve_model(effective_request, agent)
                 response = await self.workflow.run(
                     ResolvedAgentRequest(
-                        request=request,
+                        request=effective_request,
                         agent=agent,
                         context=context,
                         resolved_model=resolved_model,
