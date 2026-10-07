@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from typing import TYPE_CHECKING
 
 from jarvis.intelligence import ModelCapability, ModelType, ModelUsageRequest, ModelUsageStrategy
-from .planning import ExecutionPlan
-from jarvis.agents import AgentTask
+if TYPE_CHECKING:
+    from .planning import ExecutionPlan
+    from jarvis.agents import AgentTask
 
 
 class DecisionMode(str, Enum):
