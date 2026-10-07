@@ -97,6 +97,7 @@ class Step4RoutingTests(unittest.TestCase):
         request = type("Request", (), {
             "model": "",
             "model_usage": None,
+            "model_controls": None,
         })()
         decision = DecisionEngine().decide("Bonjour")
         request.model_usage = decision.requirements.to_model_usage()
