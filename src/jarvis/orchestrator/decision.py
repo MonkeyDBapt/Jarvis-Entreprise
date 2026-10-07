@@ -111,7 +111,8 @@ class DecisionEngine:
             mode = DecisionMode.DIRECT
             reason = "request is suitable for a single direct orchestration pass"
 
-        required = list(task.required_capabilities) if task is not None else []
+        required = [ModelCapability.TEXT_GENERATION.value]
+        required.extend(task.required_capabilities if task is not None else ())
         preferred = list(task.preferred_capabilities) if task is not None else []
 
         if any(marker in normalized for marker in self._TOOL_MARKERS):
