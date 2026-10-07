@@ -2,9 +2,10 @@
 from __future__ import annotations
 import json, re
 from dataclasses import dataclass, field
-from typing import Protocol
-from jarvis.agents import AgentCoordinator, AgentTask
-from jarvis.core import AgentSelectionCriteria
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from jarvis.agents import AgentCoordinator, AgentTask
 
 @dataclass(frozen=True, slots=True)
 class PlanStep:
@@ -125,6 +126,8 @@ class ResourceResolver:
     def __init__(self, coordinator: AgentCoordinator) -> None: self.coordinator = coordinator
     def resolve(self, plan: ExecutionPlan, *, default_agent_id: str | None = None) -> tuple[PlanStep, ...]:
         resolved = []
+        from jarvis.agents import AgentTask
+        from jarvis.core import AgentSelectionCriteria
         for step in plan.execution_order():
             task = AgentTask(task_id=f"{plan.goal[:32]}:{step.id}", required_capabilities=step.required_capabilities, preferred_capabilities=step.preferred_capabilities, role=step.role, pole_id=step.pole_id, team_id=step.team_id)
             selected_id = step.agent_id or default_agent_id
