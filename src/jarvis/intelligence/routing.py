@@ -17,6 +17,7 @@ class ModelSelectionRequest:
     model_type: ModelType | None = None
     required_capabilities: tuple[ModelCapability, ...] = ()
     provider: str | None = None
+    excluded_model_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.model_id is not None and not self.model_id.strip():
@@ -25,6 +26,12 @@ class ModelSelectionRequest:
             raise ValueError("Le fournisseur préféré ne peut pas être vide.")
         if len(set(self.required_capabilities)) != len(self.required_capabilities):
             raise ValueError("Les capacités requises ne peuvent pas être dupliquées.")
+        if len(set(self.excluded_model_ids)) != len(self.excluded_model_ids):
+            raise ValueError("Les modèles exclus ne peuvent pas être dupliqués.")
+
+    @property
+    def has_exclusions(self) -> bool:
+        return bool(self.excluded_model_ids)
 
 
 @dataclass(frozen=True)
@@ -46,19 +53,22 @@ class ModelRouter:
         request: ModelSelectionRequest,
         controls: ModelControlConstraints | None = None,
     ) -> ModelSelectionResult:
-        """Select the first model satisfying routing and control constraints."""
+        """Select the first non-excluded model satisfying routing and controls."""
         if controls is not None:
             controls.validate_selection(request)
 
         if request.model_id is not None:
             model = self._registry.get(request.model_id)
             self._ensure_matches(model, request)
+            self._ensure_not_excluded(model, request)
             if controls is not None:
                 controls.validate(model)
             return ModelSelectionResult(model=model, reason="explicit_model_id")
 
         candidates = [
-            model for model in self._registry.list() if self._matches(model, request)
+            model
+            for model in self._registry.list()
+            if self._matches(model, request) and not self._is_excluded(model, request)
         ]
         if controls is not None:
             candidates = [model for model in candidates if self._satisfies_controls(model, controls)]
@@ -66,7 +76,8 @@ class ModelRouter:
         if not candidates:
             raise LookupError("Aucun modèle enregistré ne satisfait les contraintes de sélection.")
 
-        return ModelSelectionResult(model=candidates[0], reason="constraint_match")
+        reason = "fallback_constraint_match" if request.has_exclusions else "constraint_match"
+        return ModelSelectionResult(model=candidates[0], reason=reason)
 
     @staticmethod
     def _matches(model: Model, request: ModelSelectionRequest) -> bool:
@@ -75,6 +86,15 @@ class ModelRouter:
         if request.provider is not None and model.provider != request.provider:
             return False
         return all(model.supports(capability) for capability in request.required_capabilities)
+
+    @staticmethod
+    def _is_excluded(model: Model, request: ModelSelectionRequest) -> bool:
+        return model.id in request.excluded_model_ids or model.model_id in request.excluded_model_ids
+
+    @classmethod
+    def _ensure_not_excluded(cls, model: Model, request: ModelSelectionRequest) -> None:
+        if cls._is_excluded(model, request):
+            raise LookupError(f"Le modèle '{model.id}' est temporairement exclu après un échec.")
 
     @staticmethod
     def _satisfies_controls(model: Model, controls: ModelControlConstraints) -> bool:
