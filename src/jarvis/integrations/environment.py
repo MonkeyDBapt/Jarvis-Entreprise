@@ -6,7 +6,13 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from jarvis.core import SecurityController, ToolRegistry
+from jarvis.core import (
+    ResourceCatalog,
+    ResourceDescriptor,
+    ResourceKind,
+    SecurityController,
+    ToolRegistry,
+)
 
 from .filesystem import FileSystemIntegration
 from .github import GitHubIntegration
@@ -17,11 +23,12 @@ from .web import WebIntegration
 
 @dataclass
 class ToolEnvironment:
-    """Configured integration boundary without granting any permissions."""
+    """Configured integration boundary and catalog without granting permissions."""
 
     registry: ToolRegistry
     security: SecurityController
     boundary: ToolIntegrationBoundary
+    catalog: ResourceCatalog
 
 
 def build_tool_environment(
@@ -32,10 +39,13 @@ def build_tool_environment(
     web_allowed_hosts: set[str] | list[str] | None = None,
     github_token: str | None = None,
 ) -> ToolEnvironment:
-    """Build the safe initial tool set.
+    """Build the safe initial tool set and its generic resource descriptors.
 
     The factory registers adapters but never grants execution permissions.
     Callers must authorize each subject explicitly through the security layer.
+    The catalog mirrors the initial tool registry so resource discovery can
+    operate through the generic resource contract without replacing the
+    specialized registry as the authoritative store.
     """
 
     registry = build_default_tool_registry()
@@ -56,7 +66,20 @@ def build_tool_environment(
     )
     boundary.register_adapter(SystemIntegration())
 
-    return ToolEnvironment(registry, security, boundary)
+    catalog = ResourceCatalog(
+        ResourceDescriptor(
+            id=tool.id,
+            kind=ResourceKind.TOOL,
+            name=tool.name,
+            description=tool.description,
+            capabilities=tool.capabilities,
+            constraints={"risk_level": tool.configuration.get("risk_level", "unknown")},
+            metadata={"permission_action": tool.configuration.get("permission_action", "execute")},
+            enabled=tool.enabled,
+        )
+        for tool in registry.list_tools()
+    )
+    return ToolEnvironment(registry, security, boundary, catalog)
 
 
 class _FileToolAdapter:
