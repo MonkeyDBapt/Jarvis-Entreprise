@@ -1,4 +1,6 @@
+import tempfile
 import unittest
+from pathlib import Path
 
 from jarvis.core import (
     ExecutionErrorKind,
@@ -7,6 +9,7 @@ from jarvis.core import (
     ResourceDescriptor,
     ResourceKind,
 )
+from jarvis.integrations import build_tool_environment
 from jarvis.integrations.tool_boundary import ToolIntegrationBoundary
 from jarvis.core import SecurityController, Tool, ToolRegistry
 
@@ -47,6 +50,27 @@ class Step6ResourceAndToolContractTests(unittest.TestCase):
         self.assertEqual(["tool-a"], [item.id for item in catalog.find_capability("file.read")])
         self.assertEqual(["tool-a", "model-a"], [item.id for item in catalog.find_capability("text.read")])
         self.assertEqual(["tool-a"], [item.id for item in catalog.list(kind=ResourceKind.TOOL, enabled_only=True)])
+
+    def test_default_environment_exposes_tools_through_generic_catalog(self):
+        with tempfile.TemporaryDirectory() as directory:
+            environment = build_tool_environment(
+                filesystem_root=Path(directory),
+                web_allowed_hosts={"example.com"},
+            )
+
+        self.assertEqual(
+            {"file_read", "http_get", "github_read", "system_info"},
+            {resource.id for resource in environment.catalog.list(kind=ResourceKind.TOOL)},
+        )
+        self.assertEqual(
+            ["file_read"],
+            [resource.id for resource in environment.catalog.find_capability("file.read")],
+        )
+        self.assertEqual(
+            ["http_get"],
+            [resource.id for resource in environment.catalog.find_capability("web.read")],
+        )
+        self.assertFalse(environment.security.is_allowed("user", "read", "tool:file_read"))
 
     def test_boundary_uses_normalized_result_without_breaking_raw_execute(self):
         registry = ToolRegistry()
