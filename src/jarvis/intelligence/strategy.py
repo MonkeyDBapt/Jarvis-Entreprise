@@ -21,11 +21,7 @@ class ModelUsageStrategy(str, Enum):
 
 @dataclass(frozen=True)
 class ModelUsageRequest:
-    """Declarative usage intent translated into model-selection constraints.
-
-    The strategy expresses intent only. It does not execute a model, inspect
-    provider state, resolve credentials, or assign provider-specific values.
-    """
+    """Declarative usage intent translated into model-selection constraints."""
 
     strategy: ModelUsageStrategy = ModelUsageStrategy.BALANCED
     model_id: str | None = None
@@ -33,8 +29,12 @@ class ModelUsageRequest:
     model_type: ModelType | None = None
     required_capabilities: tuple[ModelCapability, ...] = ()
 
-    def to_selection_request(self) -> ModelSelectionRequest:
-        """Translate the usage intent into the existing routing contract."""
+    def to_selection_request(
+        self,
+        *,
+        excluded_model_ids: tuple[str, ...] = (),
+    ) -> ModelSelectionRequest:
+        """Translate usage intent into the existing routing contract."""
         model_type = self.model_type
         capabilities = self.required_capabilities
 
@@ -53,6 +53,7 @@ class ModelUsageRequest:
             model_type=model_type,
             required_capabilities=capabilities,
             provider=self.provider,
+            excluded_model_ids=excluded_model_ids,
         )
 
 
