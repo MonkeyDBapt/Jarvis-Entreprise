@@ -137,5 +137,152 @@ class MafOrchestratorTests(unittest.TestCase):
         self.assertEqual(hermes.calls, [])
 
 
+    def test_resource_fallback_reselects_after_execution_failure(self) -> None:
+        class FallbackHermes:
+            def __init__(self) -> None:
+                self.calls: list[str] = []
+
+            def chat(self, message: str, **kwargs: object) -> str:
+                model = str(kwargs.get("model", ""))
+                self.calls.append(model)
+                if model == "provider-failing-v1":
+                    raise RuntimeError("provider unavailable")
+                return f"success:{model}"
+
+        hermes = FallbackHermes()
+        models = ModelRegistry()
+        models.register(
+            Model(
+                id="failing-model",
+                name="Failing model",
+                provider="provider-a",
+                model_id="provider-failing-v1",
+                model_type=ModelType.LLM,
+                capabilities=(ModelCapability.TEXT_GENERATION,),
+            )
+        )
+        models.register(
+            Model(
+                id="fallback-model",
+                name="Fallback model",
+                provider="provider-b",
+                model_id="provider-fallback-v1",
+                model_type=ModelType.LLM,
+                capabilities=(ModelCapability.TEXT_GENERATION,),
+            )
+        )
+        orchestrator = JarvisOrchestrator(hermes, model_registry=models)  # type: ignore[arg-type]
+        orchestrator.register_agent(Agent(id="agent-1", name="Test Agent"))
+        orchestrator.lifecycle.activate("agent-1")
+
+        result = asyncio.run(
+            orchestrator.run(
+                OrchestrationRequest(
+                    message="fallback",
+                    agent_id="agent-1",
+                    model_usage=ModelUsageRequest(strategy=ModelUsageStrategy.BALANCED),
+                    max_resource_attempts=2,
+                )
+            )
+        )
+
+        self.assertEqual(result, "success:provider-fallback-v1")
+        self.assertEqual(hermes.calls, ["provider-failing-v1", "provider-fallback-v1"])
+
+    def test_resource_fallback_is_bounded_when_all_models_fail(self) -> None:
+        class AlwaysFailHermes:
+            def __init__(self) -> None:
+                self.calls: list[str] = []
+
+            def chat(self, message: str, **kwargs: object) -> str:
+                model = str(kwargs.get("model", ""))
+                self.calls.append(model)
+                raise RuntimeError(f"failure:{model}")
+
+        hermes = AlwaysFailHermes()
+        models = ModelRegistry()
+        for index in (1, 2):
+            models.register(
+                Model(
+                    id=f"model-{index}",
+                    name=f"Model {index}",
+                    provider=f"provider-{index}",
+                    model_id=f"provider-model-{index}",
+                    model_type=ModelType.LLM,
+                    capabilities=(ModelCapability.TEXT_GENERATION,),
+                )
+            )
+        orchestrator = JarvisOrchestrator(hermes, model_registry=models)  # type: ignore[arg-type]
+        orchestrator.register_agent(Agent(id="agent-1", name="Test Agent"))
+        orchestrator.lifecycle.activate("agent-1")
+
+        with self.assertRaises(RuntimeError) as raised:
+            asyncio.run(
+                orchestrator.run(
+                    OrchestrationRequest(
+                        message="all fail",
+                        agent_id="agent-1",
+                        model_usage=ModelUsageRequest(strategy=ModelUsageStrategy.BALANCED),
+                        max_resource_attempts=2,
+                    )
+                )
+            )
+
+        self.assertIn("Toutes les ressources compatibles", str(raised.exception))
+        self.assertEqual(hermes.calls, ["provider-model-1", "provider-model-2"])
+
+    def test_explicit_model_does_not_switch_resource_after_failure(self) -> None:
+        class FailingHermes:
+            def __init__(self) -> None:
+                self.calls = 0
+
+            def chat(self, message: str, **kwargs: object) -> str:
+                self.calls += 1
+                raise RuntimeError("explicit model failure")
+
+        hermes = FailingHermes()
+        models = ModelRegistry()
+        models.register(
+            Model(
+                id="explicit-model",
+                name="Explicit model",
+                provider="provider",
+                model_id="provider-explicit-v1",
+                model_type=ModelType.LLM,
+                capabilities=(ModelCapability.TEXT_GENERATION,),
+            )
+        )
+        models.register(
+            Model(
+                id="other-model",
+                name="Other model",
+                provider="provider",
+                model_id="provider-other-v1",
+                model_type=ModelType.LLM,
+                capabilities=(ModelCapability.TEXT_GENERATION,),
+            )
+        )
+        orchestrator = JarvisOrchestrator(hermes, model_registry=models)  # type: ignore[arg-type]
+        orchestrator.register_agent(Agent(id="agent-1", name="Test Agent"))
+        orchestrator.lifecycle.activate("agent-1")
+
+        with self.assertRaises(RuntimeError):
+            asyncio.run(
+                orchestrator.run(
+                    OrchestrationRequest(
+                        message="explicit",
+                        agent_id="agent-1",
+                        model_usage=ModelUsageRequest(
+                            strategy=ModelUsageStrategy.BALANCED,
+                            model_id="explicit-model",
+                        ),
+                        max_resource_attempts=2,
+                    )
+                )
+            )
+
+        self.assertEqual(hermes.calls, 1)
+
+
 if __name__ == "__main__":
     unittest.main()
