@@ -15,7 +15,10 @@ def main() -> None:
         sample = root / "step6.txt"
         sample.write_text("JARVIS STEP 6 OK", encoding="utf-8")
 
-        environment = build_tool_environment(filesystem_root=root)
+        environment = build_tool_environment(
+            filesystem_root=root,
+            web_allowed_hosts={"example.com"},
+        )
         boundary = environment.boundary
 
         denied = boundary.execute_result("local-user", "file_read", {"path": "step6.txt"})
