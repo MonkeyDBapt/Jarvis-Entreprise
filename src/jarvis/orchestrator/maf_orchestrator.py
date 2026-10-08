@@ -68,6 +68,7 @@ from jarvis.observability import (
 )
 from jarvis.runtime import HermesAdapter
 from .decision import DecisionEngine, DecisionMode
+from .fallback import ResourceFallback
 from .planning import ExecutionPlan, ResourceResolver, RuntimePlanner
 from .verification import OrchestrationVerifier
 
@@ -99,6 +100,7 @@ class OrchestrationRequest:
     project_id: str | None = None
     planning: bool | None = None
     max_plan_revisions: int = 1
+    max_resource_attempts: int = 2
     autonomy_evidence: CompetenceEvidence | None = None
     autonomy_context: AutonomyContext | None = None
     autonomy_configured_max: int | None = None
@@ -307,17 +309,83 @@ class JarvisOrchestrator:
             raise ValueError("La sélection d'orchestration correspond à plusieurs agents actifs.")
         return active[0]
 
-    def resolve_model(self, request: OrchestrationRequest, agent: Agent) -> str:
-        """Resolve the provider model identifier before entering the MAF workflow."""
+    def resolve_model(
+        self,
+        request: OrchestrationRequest,
+        agent: Agent,
+        *,
+        excluded_model_ids: tuple[str, ...] = (),
+    ) -> str:
+        """Resolve the provider model identifier through the existing routing contract."""
         configured_model = str(agent.configuration.get("model", ""))
         if request.model_usage is None:
             return request.model or configured_model
         if self.model_router is None:
             raise ValueError("Le routage de modèle nécessite un ModelRegistry configuré.")
 
-        selection = request.model_usage.to_selection_request()
+        selection = request.model_usage.to_selection_request(
+            excluded_model_ids=excluded_model_ids,
+        )
         result = self.model_router.select(selection, request.model_controls)
         return result.model.model_id
+
+    async def _run_workflow_with_fallback(
+        self,
+        request: OrchestrationRequest,
+        agent: Agent,
+        context: str,
+    ):
+        """Execute through MAF and reselect a compatible model after execution failure."""
+        if request.max_resource_attempts < 1:
+            raise ValueError("Le nombre maximal de tentatives de ressource doit être supérieur à zéro.")
+
+        fallback = ResourceFallback(request.max_resource_attempts)
+        excluded: tuple[str, ...] = ()
+
+        while True:
+            resolved_model = self.resolve_model(
+                request,
+                agent,
+                excluded_model_ids=excluded,
+            )
+            try:
+                return await self.workflow.run(
+                    ResolvedAgentRequest(
+                        request=request,
+                        agent=agent,
+                        context=context,
+                        resolved_model=resolved_model,
+                    )
+                )
+            except Exception as exc:
+                if request.model_usage is None or request.model_usage.model_id is not None:
+                    raise
+                if not fallback.can_fallback(resource_id=resolved_model, exc=exc):
+                    raise
+
+                attempt = fallback.record_failure(resolved_model, exc)
+                self.logger.log(
+                    LogLevel.WARNING,
+                    "Resource execution failed; reselecting a compatible resource",
+                    event="orchestration.resource_fallback",
+                    correlation_id=request.correlation_id,
+                    agent_id=agent.id,
+                    task_id=request.task_id,
+                    metadata={
+                        "resource": attempt.resource_id,
+                        "failure_kind": attempt.kind.value,
+                        "error_type": attempt.error_type,
+                        "attempt": fallback.attempt_count,
+                        "max_attempts": fallback.max_attempts,
+                    },
+                )
+                excluded = tuple(fallback.excluded_resources)
+                try:
+                    self.resolve_model(request, agent, excluded_model_ids=excluded)
+                except LookupError as selection_error:
+                    raise RuntimeError(
+                        "Toutes les ressources compatibles ont échoué ou ont été épuisées."
+                    ) from selection_error
 
     def evaluate_control(
         self,
@@ -523,6 +591,7 @@ class JarvisOrchestrator:
                         session_id=request.session_id,
                         task_id=(f"{request.task_id}:{step.id}" if request.task_id else f"task:{step.id}"),
                         max_iterations=request.max_iterations,
+                        max_resource_attempts=request.max_resource_attempts,
                         timeout=request.timeout,
                         agent_id=agent.id,
                         selection=request.selection,
@@ -550,14 +619,10 @@ class JarvisOrchestrator:
                             **{**step_request.__dict__, "message": step_request.message + "\n\n<jarvis_prior_step_results>\n" + previous + "\n</jarvis_prior_step_results>"}
                         )
                     context = self.build_memory_context(step_request)
-                    resolved_model = self.resolve_model(step_request, agent)
-                    response = await self.workflow.run(
-                        ResolvedAgentRequest(
-                            request=step_request,
-                            agent=agent,
-                            context=context,
-                            resolved_model=resolved_model,
-                        )
+                    response = await self._run_workflow_with_fallback(
+                        step_request,
+                        agent,
+                        context,
                     )
                     outputs = response.get_outputs()
                     if not outputs:
@@ -585,14 +650,10 @@ class JarvisOrchestrator:
             else:
                 agent = self.resolve_agent(request)
                 context = self.build_memory_context(request)
-                resolved_model = self.resolve_model(request, agent)
-                response = await self.workflow.run(
-                    ResolvedAgentRequest(
-                        request=request,
-                        agent=agent,
-                        context=context,
-                        resolved_model=resolved_model,
-                    )
+                response = await self._run_workflow_with_fallback(
+                    request,
+                    agent,
+                    context,
                 )
                 outputs = response.get_outputs()
                 if not outputs:
