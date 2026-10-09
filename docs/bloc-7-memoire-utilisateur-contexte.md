@@ -46,3 +46,5 @@ Le bloc ne remplace pas la Phase 5 : il exploite ses contrats et son stockage ex
 - Les informations distinctes ou placées dans un autre périmètre restent séparées ; aucune fusion sémantique automatique n'est effectuée.
 - Une restauration explicite retire une date d'expiration déjà dépassée (ou un état explicitement expiré) afin que la mémoire redevienne récupérable ; une date d'expiration future est conservée.
 - Les tests dédiés sont dans `tests/test_user_context_memory.py` et `tests/test_memory_lifecycle.py`. La CI GitHub Actions doit confirmer leur réussite sur les versions Python prises en charge avant fusion.
+
+- La déduplication ne considère que les mémoires actives et non expirées : une entrée archivée ou expirée ne doit pas empêcher l'enregistrement d'une nouvelle entrée active identique.
