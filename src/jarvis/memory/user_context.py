@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Iterable
 from uuid import uuid4
@@ -45,16 +46,79 @@ class UserContextMemory:
             raise ValueError("user_id must be a non-empty identifier")
         return f"user:{user_id}:project:{project_id}" if project_id else f"user:{user_id}"
 
+    @staticmethod
+    def _now() -> str:
+        return datetime.now(timezone.utc).isoformat()
+
+    def _find_duplicate(self, item: UserContextItem) -> Memory | None:
+        """Find an exact duplicate in the same scope."""
+        scope = self._scope(item.user_id, item.project_id)
+        list_scope = getattr(self.store, "list_scope", None)
+        if callable(list_scope):
+            candidates = list_scope(scope, limit=10000)
+        else:
+            candidates = [
+                result.memory
+                for result in self.retriever.search(item.content, limit=100, scope=scope)
+            ]
+        for memory in candidates:
+            metadata = memory.metadata
+            if (
+                metadata.get("context_domain") == "user"
+                and metadata.get("user_id") == item.user_id
+                and metadata.get("project_id") == item.project_id
+                and metadata.get("category") == item.category.value
+                and metadata.get("sensitive", False) == item.sensitive
+                and memory.content == item.content
+            ):
+                return memory
+        return None
+
     def remember(self, item: UserContextItem, *, allow_sensitive: bool = False) -> Memory:
+        """Create context, deduplicate exact repeats, or update by explicit memory_id."""
         if not item.content.strip():
             raise ValueError("Le contenu du contexte utilisateur ne peut pas être vide.")
+        scope = self._scope(item.user_id, item.project_id)
+        if item.project_id is not None and not item.project_id.strip():
+            raise ValueError("project_id doit être un identifiant non vide ou None.")
         if item.sensitive and not allow_sensitive:
             raise PermissionError("Le stockage de contexte sensible nécessite une autorisation explicite.")
+
+        now = self._now()
+        existing = self.store.get(item.memory_id) if item.memory_id else None
+        if existing is not None:
+            if existing.metadata.get("context_domain") != "user" or existing.metadata.get("user_id") != item.user_id:
+                raise PermissionError("Cette mémoire utilisateur n'appartient pas à l'utilisateur indiqué.")
+            if existing.metadata.get("project_id") != item.project_id:
+                raise PermissionError("Une mémoire ne peut pas être déplacée vers un autre projet lors d'une mise à jour.")
+            metadata = dict(existing.metadata)
+            metadata.update({
+                "category": item.category.value,
+                "source": item.source,
+                "sensitive": item.sensitive,
+                "updated_at": now,
+                "created_at": metadata.get("created_at", now),
+            })
+            memory = Memory(
+                id=existing.id,
+                content=item.content,
+                memory_type=MemoryType.CONTEXTUAL if item.category is UserContextCategory.CONVERSATION else MemoryType.LONG_TERM,
+                scope=scope,
+                metadata=metadata,
+            )
+            self.store.save(memory)
+            return memory
+
+        if item.memory_id is None:
+            duplicate = self._find_duplicate(item)
+            if duplicate is not None:
+                return duplicate
+
         memory = Memory(
             id=item.memory_id or f"user-context-{uuid4().hex}",
             content=item.content,
-            memory_type=MemoryType.LONG_TERM if item.category is not UserContextCategory.CONVERSATION else MemoryType.CONTEXTUAL,
-            scope=self._scope(item.user_id, item.project_id),
+            memory_type=MemoryType.CONTEXTUAL if item.category is UserContextCategory.CONVERSATION else MemoryType.LONG_TERM,
+            scope=scope,
             metadata={
                 "context_domain": "user",
                 "category": item.category.value,
@@ -62,10 +126,43 @@ class UserContextMemory:
                 "project_id": item.project_id,
                 "source": item.source,
                 "sensitive": item.sensitive,
+                "created_at": now,
+                "updated_at": now,
             },
         )
         self.store.save(memory)
         return memory
+
+    def update(
+        self,
+        memory_id: str,
+        item: UserContextItem,
+        *,
+        user_id: str,
+        allow_sensitive: bool = False,
+    ) -> Memory:
+        """Update an existing item only when its owner and project scope match."""
+        if not memory_id or not memory_id.strip():
+            raise ValueError("memory_id doit être un identifiant non vide.")
+        existing = self.store.get(memory_id)
+        if existing is None:
+            raise KeyError(f"Mémoire utilisateur introuvable : {memory_id}")
+        if existing.metadata.get("context_domain") != "user" or existing.metadata.get("user_id") != user_id:
+            raise PermissionError("Cette mémoire utilisateur n'appartient pas à l'utilisateur indiqué.")
+        if item.user_id != user_id or existing.metadata.get("project_id") != item.project_id:
+            raise PermissionError("Le propriétaire et le projet doivent rester identiques lors d'une mise à jour.")
+        return self.remember(
+            UserContextItem(
+                content=item.content,
+                category=item.category,
+                user_id=user_id,
+                project_id=item.project_id,
+                source=item.source,
+                sensitive=item.sensitive,
+                memory_id=memory_id,
+            ),
+            allow_sensitive=allow_sensitive,
+        )
 
     def forget(self, memory_id: str, *, user_id: str) -> bool:
         memory = self.store.get(memory_id)
