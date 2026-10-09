@@ -139,4 +139,14 @@ class UserContextMemory:
         return "\n".join(lines)
 
 
+    def close(self) -> None:
+        """Release the persistence and retrieval resources owned by this context."""
+        close_store = getattr(self.store, "close", None)
+        if callable(close_store):
+            close_store()
+        close_retriever = getattr(self.retriever, "close", None)
+        if callable(close_retriever):
+            close_retriever()
+
+
 __all__ = ["UserContextCategory", "UserContextItem", "UserContextMemory"]
