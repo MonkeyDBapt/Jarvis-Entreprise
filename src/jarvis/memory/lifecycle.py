@@ -36,6 +36,17 @@ class MemoryLifecycleManager(MemoryLifecycle):
         memory = self.store.get(memory_id)
         if memory is None:
             return False
+
+        previous_state = memory.metadata.get(_STATE_KEY, MemoryLifecycleState.ACTIVE.value)
+        if state is MemoryLifecycleState.ACTIVE and (
+            previous_state == MemoryLifecycleState.EXPIRED.value
+            or is_expired(memory.metadata)
+        ):
+            # An explicit restoration must make the memory retrievable again.
+            # Keep future expiration dates, but remove a deadline that has
+            # already elapsed (or an explicit expired state).
+            memory.metadata.pop(_EXPIRES_AT_KEY, None)
+
         memory.metadata[_STATE_KEY] = state.value
         self.store.save(memory)
         return True
