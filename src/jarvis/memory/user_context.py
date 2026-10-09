@@ -9,8 +9,10 @@ from typing import Iterable
 from uuid import uuid4
 
 from jarvis.core.memory import Memory, MemoryType
+from jarvis.interfaces.memory_lifecycle import MemoryLifecycleState
 from jarvis.interfaces.memory_retriever import MemoryRetriever
 from jarvis.interfaces.memory_store import MemoryStore
+from jarvis.memory.lifecycle import is_expired
 
 
 class UserContextCategory(str, Enum):
@@ -50,8 +52,16 @@ class UserContextMemory:
     def _now() -> str:
         return datetime.now(timezone.utc).isoformat()
 
+    @staticmethod
+    def _is_active(memory: Memory) -> bool:
+        """Only active, unexpired entries may satisfy duplicate detection."""
+        state = memory.metadata.get("lifecycle_state", MemoryLifecycleState.ACTIVE.value)
+        if state != MemoryLifecycleState.ACTIVE.value:
+            return False
+        return not is_expired(memory.metadata)
+
     def _find_duplicate(self, item: UserContextItem) -> Memory | None:
-        """Find an exact duplicate in the same scope."""
+        """Find an exact, active duplicate in the same scope."""
         scope = self._scope(item.user_id, item.project_id)
         list_scope = getattr(self.store, "list_scope", None)
         if callable(list_scope):
@@ -62,6 +72,8 @@ class UserContextMemory:
                 for result in self.retriever.search(item.content, limit=100, scope=scope)
             ]
         for memory in candidates:
+            if not self._is_active(memory):
+                continue
             metadata = memory.metadata
             if (
                 metadata.get("context_domain") == "user"

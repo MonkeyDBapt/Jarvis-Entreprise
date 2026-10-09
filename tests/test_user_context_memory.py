@@ -1,8 +1,10 @@
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from jarvis.memory import SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextCategory, UserContextItem, UserContextMemory
+from jarvis.memory.lifecycle import expiration_metadata
 
 
 class UserContextMemoryTests(unittest.TestCase):
@@ -60,6 +62,40 @@ class UserContextMemoryTests(unittest.TestCase):
         second = self.memory.remember(item)
         self.assertEqual(second.id, first.id)
         self.assertEqual(self.store.count(), 1)
+
+    def test_archived_duplicate_does_not_block_new_active_memory(self) -> None:
+        item = UserContextItem("Préférence archivée", UserContextCategory.PREFERENCE, "user-1")
+        archived = self.memory.remember(item)
+        stored = self.store.get(archived.id)
+        assert stored is not None
+        stored.metadata["lifecycle_state"] = "archived"
+        self.store.save(stored)
+
+        replacement = self.memory.remember(item)
+
+        self.assertNotEqual(replacement.id, archived.id)
+        self.assertEqual(self.store.count(), 2)
+        self.assertEqual(
+            [memory.id for memory in self.memory.search("Préférence archivée", user_id="user-1")],
+            [replacement.id],
+        )
+
+    def test_expired_duplicate_does_not_block_new_active_memory(self) -> None:
+        item = UserContextItem("Préférence expirée", UserContextCategory.PREFERENCE, "user-1")
+        expired = self.memory.remember(item)
+        stored = self.store.get(expired.id)
+        assert stored is not None
+        stored.metadata.update(expiration_metadata(datetime.now(timezone.utc) - timedelta(seconds=1)))
+        self.store.save(stored)
+
+        replacement = self.memory.remember(item)
+
+        self.assertNotEqual(replacement.id, expired.id)
+        self.assertEqual(self.store.count(), 2)
+        self.assertEqual(
+            [memory.id for memory in self.memory.search("Préférence expirée", user_id="user-1")],
+            [replacement.id],
+        )
 
     def test_same_content_in_another_project_is_not_a_duplicate(self) -> None:
         first = self.memory.remember(
