@@ -54,6 +54,61 @@ class UserContextMemoryTests(unittest.TestCase):
         self.assertTrue(self.memory.forget(memory.id, user_id="user-1"))
         self.assertIsNone(self.store.get(memory.id))
 
+    def test_exact_duplicate_returns_existing_memory(self) -> None:
+        item = UserContextItem("Réponses courtes", UserContextCategory.PREFERENCE, "user-1")
+        first = self.memory.remember(item)
+        second = self.memory.remember(item)
+        self.assertEqual(second.id, first.id)
+        self.assertEqual(self.store.count(), 1)
+
+    def test_same_content_in_another_project_is_not_a_duplicate(self) -> None:
+        first = self.memory.remember(
+            UserContextItem("Contexte identique", UserContextCategory.PROJECT, "user-1", project_id="p1")
+        )
+        second = self.memory.remember(
+            UserContextItem("Contexte identique", UserContextCategory.PROJECT, "user-1", project_id="p2")
+        )
+        self.assertNotEqual(first.id, second.id)
+
+    def test_update_preserves_creation_time_and_changes_content(self) -> None:
+        original = self.memory.remember(
+            UserContextItem("Ancienne préférence", UserContextCategory.PREFERENCE, "user-1")
+        )
+        created_at = original.metadata["created_at"]
+        updated = self.memory.update(
+            original.id,
+            UserContextItem("Nouvelle préférence", UserContextCategory.PREFERENCE, "user-1"),
+            user_id="user-1",
+        )
+        self.assertEqual(updated.id, original.id)
+        self.assertEqual(updated.content, "Nouvelle préférence")
+        self.assertEqual(updated.metadata["created_at"], created_at)
+        self.assertIn("updated_at", updated.metadata)
+        self.assertEqual(self.store.count(), 1)
+
+    def test_update_rejects_another_users_memory(self) -> None:
+        original = self.memory.remember(
+            UserContextItem("Préférence privée", UserContextCategory.PREFERENCE, "user-1")
+        )
+        with self.assertRaises(PermissionError):
+            self.memory.update(
+                original.id,
+                UserContextItem("Contenu détourné", UserContextCategory.PREFERENCE, "user-2"),
+                user_id="user-2",
+            )
+        self.assertEqual(self.store.get(original.id).content, "Préférence privée")
+
+    def test_update_rejects_project_scope_change(self) -> None:
+        original = self.memory.remember(
+            UserContextItem("Contexte projet", UserContextCategory.PROJECT, "user-1", project_id="p1")
+        )
+        with self.assertRaises(PermissionError):
+            self.memory.update(
+                original.id,
+                UserContextItem("Contexte déplacé", UserContextCategory.PROJECT, "user-1", project_id="p2"),
+                user_id="user-1",
+            )
+
     def test_context_is_bounded(self) -> None:
         self.memory.remember(UserContextItem("A" * 100, UserContextCategory.PROFILE, "user-1"))
         self.assertLessEqual(len(self.memory.build_context("A", user_id="user-1", max_characters=20)), 20)
