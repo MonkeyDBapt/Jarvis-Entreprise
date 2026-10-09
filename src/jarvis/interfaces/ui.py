@@ -141,10 +141,10 @@ _HTML = r'''<!doctype html>
       if (!result.ok) return;
       const data = await result.json();
       for (const item of (data.messages || [])) {
-        const parts = String(item.content || '').split('\\nJARVIS: ');
+        const parts = String(item.content || '').split('\nJARVIS: ');
         if (parts.length >= 2) {
           addMessage(parts[0].replace(/^Utilisateur: /, ''), 'user');
-          addMessage(parts.slice(1).join('\\nJARVIS: '), 'assistant');
+          addMessage(parts.slice(1).join('\nJARVIS: '), 'assistant');
         }
       }
       if ((data.messages || []).length) status.textContent = 'Session restaurée.';
