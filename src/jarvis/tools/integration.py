@@ -1,9 +1,4 @@
-"""Execution boundary for external tools.
-
-Tools are resources used by capabilities. This module deliberately does not
-create a second route around CapabilityExecutor: it only supplies adapters and
-a security-checked tool boundary that capability handlers can call.
-"""
+"""Canonical security-checked execution boundary for external tools."""
 
 from __future__ import annotations
 
@@ -11,7 +6,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
-from jarvis.core import SecurityController, Tool, ToolRegistry
+from jarvis.core import (
+    ExecutionErrorKind,
+    ExecutionResult,
+    ExecutionStatus,
+    SecurityController,
+    ToolRegistry,
+)
 
 
 class ToolIntegrationError(RuntimeError):
@@ -32,7 +33,7 @@ class ToolAdapter(Protocol):
 
 @dataclass
 class ToolIntegration:
-    """Bind declarative tools to adapters and enforce explicit permissions."""
+    """Canonical tool boundary with backward-compatible raw execution."""
 
     registry: ToolRegistry
     security: SecurityController
@@ -53,11 +54,23 @@ class ToolIntegration:
         self.registry.get(tool_id)
         return tool_id in self._adapters
 
+    def can_execute(self, subject_id: str, tool_id: str) -> bool:
+        tool = self.registry.get(tool_id)
+        resource = str(tool.configuration.get("permission_resource", f"tool:{tool_id}"))
+        action = str(tool.configuration.get("permission_action", "execute"))
+        return bool(
+            tool.enabled
+            and tool_id in self._adapters
+            and self.security.is_allowed(subject_id, action, resource)
+        )
+
     def execute(self, subject_id: str, tool_id: str, payload: Any = None) -> Any:
         tool = self.registry.get(tool_id)
         resource = str(tool.configuration.get("permission_resource", f"tool:{tool_id}"))
         action = str(tool.configuration.get("permission_action", "execute"))
         self.security.authorize(subject_id, action, resource)
+        if not tool.enabled:
+            raise ToolIntegrationError(f"L'outil '{tool_id}' est désactivé.")
 
         try:
             adapter = self._adapters[tool_id]
@@ -65,15 +78,35 @@ class ToolIntegration:
             raise ToolIntegrationError(
                 f"Aucune implémentation n'est enregistrée pour l'outil '{tool_id}'."
             ) from exc
-
         return adapter.execute(payload)
+
+    def execute_result(self, subject_id: str, tool_id: str, payload: Any = None) -> ExecutionResult:
+        """Execute a tool and normalize its outcome without hiding authorization failures."""
+        try:
+            value = self.execute(subject_id, tool_id, payload)
+            return ExecutionResult.success(tool_id, value)
+        except PermissionError as exc:
+            return ExecutionResult.failure(
+                tool_id,
+                ExecutionErrorKind.PERMISSION,
+                str(exc),
+                status=ExecutionStatus.DENIED,
+            )
+        except ToolIntegrationError as exc:
+            return ExecutionResult.failure(tool_id, ExecutionErrorKind.UNAVAILABLE, str(exc))
+        except KeyError as exc:
+            return ExecutionResult.failure(tool_id, ExecutionErrorKind.NOT_FOUND, str(exc))
+        except TimeoutError as exc:
+            return ExecutionResult.failure(tool_id, ExecutionErrorKind.TIMEOUT, str(exc))
+        except Exception as exc:
+            return ExecutionResult.failure(tool_id, ExecutionErrorKind.EXECUTION, str(exc))
 
 
 def bind_tool_handler(
     integration: ToolIntegration,
     tool_id: str,
 ) -> Callable[[Any], Any]:
-    """Create a capability handler that delegates to one protected tool."""
+    """Create a capability handler that delegates to the canonical tool boundary."""
 
     integration.registry.get(tool_id)
 
