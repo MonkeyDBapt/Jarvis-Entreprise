@@ -49,6 +49,52 @@ class MemoryLifecycleTests(unittest.TestCase):
         finally:
             retriever.close()
 
+    def test_restore_clears_elapsed_expiration_and_makes_memory_retrievable(self) -> None:
+        memory = self.store.get("m1")
+        assert memory is not None
+        memory.metadata.update(expiration_metadata(datetime.now(timezone.utc) - timedelta(seconds=1)))
+        self.store.save(memory)
+
+        self.assertTrue(self.lifecycle.restore("m1"))
+        restored = self.store.get("m1")
+        assert restored is not None
+        self.assertNotIn("expires_at", restored.metadata)
+
+        retriever = SQLiteMemoryRetriever(self.path)
+        try:
+            self.assertEqual(
+                [result.memory.id for result in retriever.search("JARVIS mémoire")],
+                ["m1"],
+            )
+        finally:
+            retriever.close()
+
+    def test_restore_explicitly_expired_memory_clears_expiration_metadata(self) -> None:
+        memory = self.store.get("m1")
+        assert memory is not None
+        memory.metadata.update(expiration_metadata(datetime.now(timezone.utc) + timedelta(days=1)))
+        self.store.save(memory)
+        self.assertTrue(self.lifecycle.expire("m1"))
+
+        self.assertTrue(self.lifecycle.restore("m1"))
+        restored = self.store.get("m1")
+        assert restored is not None
+        self.assertNotIn("expires_at", restored.metadata)
+        self.assertEqual(self.lifecycle.get_state("m1"), MemoryLifecycleState.ACTIVE)
+
+    def test_restore_preserves_future_expiration(self) -> None:
+        memory = self.store.get("m1")
+        assert memory is not None
+        future_expiration = expiration_metadata(datetime.now(timezone.utc) + timedelta(days=1))
+        memory.metadata.update(future_expiration)
+        self.store.save(memory)
+        self.lifecycle.archive("m1")
+
+        self.assertTrue(self.lifecycle.restore("m1"))
+        restored = self.store.get("m1")
+        assert restored is not None
+        self.assertEqual(restored.metadata["expires_at"], future_expiration["expires_at"])
+
     def test_purge_expired_removes_expired_memory(self) -> None:
         self.assertTrue(self.lifecycle.expire("m1"))
         self.assertEqual(self.lifecycle.purge_expired(), 1)
