@@ -44,4 +44,5 @@ Le bloc ne remplace pas la Phase 5 : il exploite ses contrats et son stockage ex
 - Les doublons strictement identiques ne créent pas de nouvelle entrée lorsqu'ils partagent utilisateur, projet, catégorie et niveau de sensibilité.
 - Une mise à jour explicite conserve l'identifiant et la date de création, actualise la date de modification et refuse les changements de propriétaire ou de projet.
 - Les informations distinctes ou placées dans un autre périmètre restent séparées ; aucune fusion sémantique automatique n'est effectuée.
-- Les tests dédiés sont dans `tests/test_user_context_memory.py`. La CI GitHub Actions doit confirmer leur réussite sur les versions Python prises en charge avant fusion.
+- Une restauration explicite retire une date d'expiration déjà dépassée (ou un état explicitement expiré) afin que la mémoire redevienne récupérable ; une date d'expiration future est conservée.
+- Les tests dédiés sont dans `tests/test_user_context_memory.py` et `tests/test_memory_lifecycle.py`. La CI GitHub Actions doit confirmer leur réussite sur les versions Python prises en charge avant fusion.
