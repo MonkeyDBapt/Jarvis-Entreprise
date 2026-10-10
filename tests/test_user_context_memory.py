@@ -2,7 +2,9 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
+from jarvis.interfaces.memory_retriever import MemorySearchResult
 from jarvis.memory import SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextCategory, UserContextItem, UserContextMemory
 from jarvis.memory.lifecycle import expiration_metadata
 
@@ -96,6 +98,34 @@ class UserContextMemoryTests(unittest.TestCase):
             [memory.id for memory in self.memory.search("Préférence expirée", user_id="user-1")],
             [replacement.id],
         )
+
+    def test_search_excludes_archived_memory_even_if_retriever_returns_it(self) -> None:
+        archived = self.memory.remember(
+            UserContextItem("Préférence archivée en recherche", UserContextCategory.PREFERENCE, "user-1")
+        )
+        archived.metadata["lifecycle_state"] = "archived"
+        self.store.save(archived)
+        result = MemorySearchResult(memory=archived, score=1.0)
+
+        with patch.object(self.retriever, "search", return_value=[result]):
+            self.assertEqual(
+                self.memory.search("Préférence archivée en recherche", user_id="user-1"),
+                [],
+            )
+
+    def test_search_excludes_expired_memory_even_if_retriever_returns_it(self) -> None:
+        expired = self.memory.remember(
+            UserContextItem("Préférence expirée en recherche", UserContextCategory.PREFERENCE, "user-1")
+        )
+        expired.metadata.update(expiration_metadata(datetime.now(timezone.utc) - timedelta(seconds=1)))
+        self.store.save(expired)
+        result = MemorySearchResult(memory=expired, score=1.0)
+
+        with patch.object(self.retriever, "search", return_value=[result]):
+            self.assertEqual(
+                self.memory.search("Préférence expirée en recherche", user_id="user-1"),
+                [],
+            )
 
     def test_same_content_in_another_project_is_not_a_duplicate(self) -> None:
         first = self.memory.remember(
