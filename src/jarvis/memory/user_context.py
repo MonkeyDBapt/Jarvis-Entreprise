@@ -1,4 +1,4 @@
-"""User/project context memory with explicit scope and retention controls."""
+""""User/project context memory with explicit scope and retention controls."""
 
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ class UserContextMemory:
 
     @staticmethod
     def _is_active(memory: Memory) -> bool:
-        """Only active, unexpired entries may satisfy duplicate detection."""
+        """Only active, unexpired entries may satisfy duplicate detection or retrieval."""
         state = memory.metadata.get("lifecycle_state", MemoryLifecycleState.ACTIVE.value)
         if state != MemoryLifecycleState.ACTIVE.value:
             return False
@@ -209,6 +209,10 @@ class UserContextMemory:
                 if memory.id in seen:
                     continue
                 if memory.metadata.get("context_domain") != "user":
+                    continue
+                # Enforce lifecycle at this boundary even when a custom retriever
+                # does not implement lifecycle filtering itself.
+                if not self._is_active(memory):
                     continue
                 if memory.metadata.get("sensitive", False) and not allow_sensitive:
                     continue
