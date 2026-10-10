@@ -48,3 +48,4 @@ Le bloc ne remplace pas la Phase 5 : il exploite ses contrats et son stockage ex
 - Les tests dédiés sont dans `tests/test_user_context_memory.py` et `tests/test_memory_lifecycle.py`. La CI GitHub Actions doit confirmer leur réussite sur les versions Python prises en charge avant fusion.
 
 - La déduplication ne considère que les mémoires actives et non expirées : une entrée archivée ou expirée ne doit pas empêcher l'enregistrement d'une nouvelle entrée active identique.
+- La recherche du contexte utilisateur filtre elle-même les mémoires archivées ou expirées, même si un récupérateur personnalisé les retourne ; la sécurité du cycle de vie ne dépend donc pas uniquement du backend de recherche.
