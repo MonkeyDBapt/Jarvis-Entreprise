@@ -1,4 +1,4 @@
-""""User/project context memory with explicit scope and retention controls."""
+"""User/project context memory with explicit scope and retention controls."""
 
 from __future__ import annotations
 
