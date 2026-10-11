@@ -76,11 +76,12 @@ class SessionListingTests(unittest.TestCase):
 
     def test_http_lists_sessions_and_reports_runtime_failure_as_500(self) -> None:
         self.memory.remember_exchange("session-a", "Sujet conservé", "Réponse conservée")
-        with patch("jarvis.pipeline.data_dir", return_value=Path(self.tempdir.name)):
-            application = ApiApplication(lambda: FakeOrchestrator(fail=True))
-            server = create_server("127.0.0.1", 0, application=application)
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
+        patcher = patch("jarvis.pipeline.data_dir", return_value=Path(self.tempdir.name))
+        patcher.start()
+        application = ApiApplication(lambda: FakeOrchestrator(fail=True))
+        server = create_server("127.0.0.1", 0, application=application)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
         try:
             connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
             connection.request("GET", "/v1/sessions")
@@ -105,6 +106,7 @@ class SessionListingTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join(timeout=3)
+            patcher.stop()
 
     def test_ui_does_not_force_planning_and_exposes_session_list(self) -> None:
         html = render()
