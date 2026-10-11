@@ -80,7 +80,7 @@ _HTML = r'''<!doctype html>
       <h1>JARVIS Enterprise</h1>
       <p class="muted">Assistant personnel</p>
     </div>
-    <button id="new-session" type="button">＋ Nouvelle conversation</button>
+    <button id="new-session" type="button">＋ Nouvelle session · Nouvelle conversation</button>
     <div class="section-label">Historique</div>
     <nav id="sessions" aria-label="Conversations enregistrées">
       <p class="muted" id="sessions-empty">Chargement des conversations…</p>
@@ -241,7 +241,7 @@ _HTML = r'''<!doctype html>
     sessionId = newId();
     localStorage.setItem(storageKey, sessionId);
     resetConversation();
-    renderSessions([]);
+    refreshSessions();
     message.focus();
   });
 
