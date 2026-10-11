@@ -22,10 +22,8 @@ class OperationalMemory:
             raise ValueError("La requête de mémoire ne peut pas être vide.")
         if limit < 1:
             raise ValueError("La limite de mémoire doit être supérieure à zéro.")
-        # Never retrieve conversation history from a shared anonymous scope.
         if session_id is None or not session_id.strip():
             return ""
-
         results = self.retriever.search(query, limit=limit, scope=session_id.strip())
         lines = [f"[conversation] {result.memory.content}" for result in results]
         return "\n".join(lines)
@@ -46,32 +44,42 @@ class OperationalMemory:
                 "source": "phase-15.5",
                 "created_at": datetime.now(timezone.utc).isoformat(),
                 "persisted": scope is not None,
+                # Keep structured fields so arbitrary user text containing the
+                # legacy delimiter cannot corrupt history restoration.
+                "user_message": user_message,
+                "assistant_response": response,
             },
         )
-        # Requests without a session cannot safely be associated with later
-        # requests, so do not persist them under a shared global scope.
         if scope is not None:
             self.store.save(memory)
         return memory
 
     @staticmethod
     def _history_item(memory: Memory) -> dict[str, str]:
-        """Expose normalized user/assistant fields while retaining legacy content."""
-        content = memory.content
-        user_message, separator, response = content.partition("\nJARVIS: ")
+        """Expose normalized fields while retaining the historical content field."""
+        metadata = memory.metadata
+        if "user_message" in metadata and "assistant_response" in metadata:
+            return {
+                "content": memory.content,
+                "user": str(metadata["user_message"]),
+                "assistant": str(metadata["assistant_response"]),
+                "created_at": str(metadata.get("created_at", "")),
+            }
+        # Compatibility with exchanges persisted before structured fields existed.
+        user_message, separator, response = memory.content.partition("\nJARVIS: ")
         if separator:
             user_message = user_message.removeprefix("Utilisateur: ")
             return {
-                "content": content,
+                "content": memory.content,
                 "user": user_message,
                 "assistant": response,
-                "created_at": str(memory.metadata.get("created_at", "")),
+                "created_at": str(metadata.get("created_at", "")),
             }
         return {
-            "content": content,
-            "user": content,
+            "content": memory.content,
+            "user": memory.content,
             "assistant": "",
-            "created_at": str(memory.metadata.get("created_at", "")),
+            "created_at": str(metadata.get("created_at", "")),
         }
 
     def session_history(self, session_id: str | None, *, limit: int = 50) -> list[dict[str, str]]:
