@@ -112,6 +112,8 @@ class SessionListingTests(unittest.TestCase):
         html = render()
         self.assertIn("fetch('/v1/sessions')", html)
         self.assertNotIn("planning: true", html)
+        self.assertIn("voice-toggle", html)
+        self.assertIn("speechSynthesis", html)
 
 
 if __name__ == "__main__":
