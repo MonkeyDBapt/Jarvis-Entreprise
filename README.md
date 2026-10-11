@@ -69,3 +69,23 @@ Phase 14 — Tests système : clôturée / consolidée.
 Le repository est installable et la suite de tests est validée par GitHub Actions sur Python 3.10 à 3.14. Les surfaces de lancement `jarvis`, `jarvis-session` et `jarvis-api` sont également contrôlées par la CI.
 
 Le runtime réel reste conditionné à l’installation de Hermes et à la configuration d’un fournisseur/modèle accessible dans l’environnement d’exécution. Le repository ne fournit pas de clé API ni de fournisseur externe par défaut ; cette dépendance opérationnelle ne doit pas être masquée par les tests unitaires.
+
+## Lancement local sous Windows
+
+Après avoir cloné le dépôt et installé Python 3.10–3.14, ouvre PowerShell à la racine du dépôt :
+
+```powershell
+.\scripts\start_jarvis.ps1
+```
+
+Le script crée `.venv` et installe le paquet si l'environnement n'existe pas, vérifie l'état du runtime puis lance l'interface sur `http://127.0.0.1:8080`.
+
+Si Hermes n'est pas installé, et si Git, `uv` et Git Bash sont disponibles :
+
+```powershell
+.\scripts\start_jarvis.ps1 -InstallHermes
+```
+
+Cette option télécharge le runtime Hermes épinglé par `scripts/setup_hermes.sh`. Le script ne configure pas de fournisseur de modèle ni de clé API à la place de l'utilisateur. Pour tester le fournisseur réellement configuré, exécuter ensuite `jarvis-doctor --live` depuis l'environnement Python du projet.
+
+Le serveur reste dans la fenêtre PowerShell ; `Ctrl+C` l'arrête. Le lancement local se lie par défaut à `127.0.0.1`, pas à toutes les interfaces réseau.
