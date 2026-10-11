@@ -82,8 +82,9 @@ class SessionListingTests(unittest.TestCase):
             connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
             connection.request("GET", "/v1/sessions")
             response = connection.getresponse()
-            self.assertEqual(response.status, 200)
-            sessions = json.loads(response.read())["sessions"]
+            sessions_body = response.read().decode("utf-8")
+            self.assertEqual(response.status, 200, sessions_body)
+            sessions = json.loads(sessions_body)["sessions"]
             self.assertTrue(any(item["session_id"] == "session-a" for item in sessions))
 
             body = json.dumps({"message": "Provoque une erreur", "session_id": "session-a"})
