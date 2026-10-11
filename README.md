@@ -1,10 +1,10 @@
 ## Blocs fonctionnels 3 et 8
 
 ### Bloc 3 — Interface utilisateur
-L'interface navigateur locale est intégrée au pipeline opérationnel. Elle fournit une conversation persistante par session, la création de session, l'affichage des échanges, la gestion contrôlée des erreurs et le lancement jarvis-web. Le bind par défaut reste local sur 127.0.0.1.
+L'interface navigateur locale est intégrée au pipeline opérationnel. Elle fournit une conversation persistante par session, la création de session, l'affichage des échanges, la gestion contrôlée des erreurs et le lancement jarvis-web. La barre latérale des conversations, leur restauration, l'état du runtime et la lecture vocale facultative sont exposés par l'interface. Le bind par défaut reste local sur 127.0.0.1.
 
 ### Bloc 8 — Orchestration / Raisonnement / Planification
-Le cycle contrôlé est intégré : analyse de l'objectif, planification, décomposition, résolution de ressources, exécution MAF et vérification de chaque étape. La planification est opt-in au niveau de la requête afin de préserver les contrats et scénarios historiques ; l'interface navigateur l'active explicitement. Les permissions, l'autonomie et les contrôles restent autoritaires sur les étapes planifiées.
+Le cycle contrôlé est intégré : analyse de l'objectif, planification, décomposition, résolution de ressources, exécution MAF et vérification de chaque étape. La planification peut être explicitement activée ou désactivée par une requête ; lorsqu'elle est omise, le cœur décisionnel choisit le mode adapté. L'interface navigateur ne force pas la planification à chaque message. Les permissions, l'autonomie et les contrôles restent autoritaires sur les étapes planifiées.
 ## Bloc 13 — Évolution contrôlée
 
 L'évolution contrôlée réutilise les mécanismes de la Phase 11 et ajoute une approbation explicite pour les évolutions nécessitant une revue. Les changements restent soumis aux contrôles de gouvernance, aux validations et au versionnement/rollback explicite. Voir docs/bloc-13-evolution-controlee.md.
@@ -69,3 +69,23 @@ Phase 14 — Tests système : clôturée / consolidée.
 Le repository est installable et la suite de tests est validée par GitHub Actions sur Python 3.10 à 3.14. Les surfaces de lancement `jarvis`, `jarvis-session` et `jarvis-api` sont également contrôlées par la CI.
 
 Le runtime réel reste conditionné à l’installation de Hermes et à la configuration d’un fournisseur/modèle accessible dans l’environnement d’exécution. Le repository ne fournit pas de clé API ni de fournisseur externe par défaut ; cette dépendance opérationnelle ne doit pas être masquée par les tests unitaires.
+
+## Lancement local sous Windows
+
+Après avoir cloné le dépôt et installé Python 3.10–3.14, ouvre PowerShell à la racine du dépôt :
+
+```powershell
+.\scripts\start_jarvis.ps1
+```
+
+Le script crée `.venv` et installe le paquet si l'environnement n'existe pas, vérifie l'état du runtime puis lance l'interface sur `http://127.0.0.1:8080`.
+
+Si Hermes n'est pas installé, et si Git, `uv` et Git Bash sont disponibles :
+
+```powershell
+.\scripts\start_jarvis.ps1 -InstallHermes
+```
+
+Cette option télécharge le runtime Hermes épinglé par `scripts/setup_hermes.sh`. Le script ne configure pas de fournisseur de modèle ni de clé API à la place de l'utilisateur. Pour tester le fournisseur réellement configuré, exécuter ensuite `jarvis-doctor --live` depuis l'environnement Python du projet.
+
+Le serveur reste dans la fenêtre PowerShell ; `Ctrl+C` l'arrête. Le lancement local se lie par défaut à `127.0.0.1`, pas à toutes les interfaces réseau.

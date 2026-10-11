@@ -33,14 +33,21 @@ def build_input(payload: dict[str, Any]) -> InterfaceInput:
     if not isinstance(metadata, dict):
         raise ApiValidationError("metadata must be a JSON object")
 
+    request_payload: dict[str, Any] = {
+        "message": message,
+        "model": payload.get("model", ""),
+        "task_id": payload.get("task_id"),
+    }
+    # Omission leaves planning under the decision core's control. A caller may
+    # explicitly opt in or out, but the browser must not force planning on every turn.
+    if "planning" in payload:
+        if not isinstance(payload["planning"], bool):
+            raise ApiValidationError("planning must be a boolean when provided")
+        request_payload["planning"] = payload["planning"]
+
     return InterfaceInput(
         interface_id=INTERFACE_ID,
-        payload={
-            "message": message,
-            "model": payload.get("model", ""),
-            "task_id": payload.get("task_id"),
-            "planning": payload.get("planning", False),
-        },
+        payload=request_payload,
         request_id=str(payload.get("request_id")) if payload.get("request_id") else str(uuid4()),
         correlation_id=payload.get("correlation_id"),
         session_id=payload.get("session_id"),
@@ -94,12 +101,34 @@ class ApiApplication:
         finally:
             pipeline.close()
 
+    async def get_sessions(self, *, limit: int = 100) -> list[dict[str, object]]:
+        pipeline = self._pipeline_factory()
+        try:
+            return pipeline.list_sessions(limit=limit)
+        finally:
+            pipeline.close()
+
     async def handle_request(self, payload: dict[str, Any]) -> InterfaceOutput:
-        pipeline = None
         try:
             value = build_input(payload)
+        except (ApiValidationError, TypeError, ValueError) as exc:
+            request_id = payload.get("request_id") if isinstance(payload, dict) else None
+            return InterfaceOutput(
+                interface_id=INTERFACE_ID,
+                request_id=request_id,
+                payload={},
+                success=False,
+                error=str(exc),
+                metadata={"error_type": "validation"},
+            )
+
+        pipeline = None
+        try:
             pipeline = self._pipeline_factory()
             output = await pipeline.process(value)
+            metadata = dict(output.metadata)
+            if not output.success:
+                metadata.setdefault("error_type", "execution")
             return InterfaceOutput(
                 interface_id=INTERFACE_ID,
                 request_id=output.request_id or value.request_id,
@@ -110,16 +139,7 @@ class ApiApplication:
                 payload=dict(output.payload),
                 success=output.success,
                 error=output.error,
-                metadata=output.metadata,
-            )
-        except (ApiValidationError, TypeError, ValueError) as exc:
-            request_id = payload.get("request_id") if isinstance(payload, dict) else None
-            return InterfaceOutput(
-                interface_id=INTERFACE_ID,
-                request_id=request_id,
-                payload={},
-                success=False,
-                error=str(exc),
+                metadata=metadata,
             )
         except Exception as exc:
             request_id = payload.get("request_id") if isinstance(payload, dict) else None
@@ -129,6 +149,7 @@ class ApiApplication:
                 payload={},
                 success=False,
                 error=f"JARVIS execution error: {exc}",
+                metadata={"error_type": "execution"},
             )
         finally:
             if pipeline is not None:
@@ -182,8 +203,24 @@ def make_handler(application: ApiApplication):
             if self.path == "/ready":
                 readiness = HermesAdapter().readiness()
                 status = HTTPStatus.OK if readiness["ready"] else HTTPStatus.SERVICE_UNAVAILABLE
-                self._send_json(status, {"status": "ready" if readiness["ready"] else "not_ready", "interface": INTERFACE_ID, "runtime": readiness})
+                self._send_json(status, {
+                    "status": "ready" if readiness["ready"] else "not_ready",
+                    "interface": INTERFACE_ID,
+                    "runtime": readiness,
+                })
                 return
+            if self.path == "/v1/sessions":
+                try:
+                    sessions = asyncio.run(application.get_sessions())
+                except Exception as exc:
+                    self._send_json(
+                        HTTPStatus.INTERNAL_SERVER_ERROR,
+                        {"error": f"JARVIS session listing error: {exc}"},
+                    )
+                    return
+                self._send_json(HTTPStatus.OK, {"sessions": sessions})
+                return
+
             prefix = "/v1/sessions/"
             suffix = "/messages"
             if self.path.startswith(prefix) and self.path.endswith(suffix):
@@ -194,7 +231,10 @@ def make_handler(application: ApiApplication):
                 try:
                     messages = asyncio.run(application.get_session_history(session_id))
                 except Exception as exc:
-                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS session history error: {exc}"})
+                    self._send_json(
+                        HTTPStatus.INTERNAL_SERVER_ERROR,
+                        {"error": f"JARVIS session history error: {exc}"},
+                    )
                     return
                 self._send_json(HTTPStatus.OK, {"session_id": session_id, "messages": messages})
                 return
@@ -218,7 +258,12 @@ def make_handler(application: ApiApplication):
                 return
 
             output = asyncio.run(application.handle_request(payload))
-            status = HTTPStatus.OK if output.success else HTTPStatus.BAD_REQUEST
+            if output.success:
+                status = HTTPStatus.OK
+            elif output.metadata.get("error_type") == "validation":
+                status = HTTPStatus.BAD_REQUEST
+            else:
+                status = HTTPStatus.INTERNAL_SERVER_ERROR
             self._send_json(status, _output_dict(output))
 
         def log_message(self, format: str, *args: Any) -> None:

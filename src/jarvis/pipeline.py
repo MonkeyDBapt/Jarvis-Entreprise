@@ -110,6 +110,7 @@ class ProcessingPipeline:
                 project_id=value.project_id,
                 success=False,
                 error=str(exc),
+                metadata={"error_type": "execution"},
             )
 
         return InterfaceOutput(
@@ -125,6 +126,10 @@ class ProcessingPipeline:
     def session_history(self, session_id: str | None, *, limit: int = 50) -> list[dict[str, str]]:
         assert self.memory is not None
         return self.memory.session_history(session_id, limit=limit)
+
+    def list_sessions(self, *, limit: int = 100) -> list[dict[str, object]]:
+        assert self.memory is not None
+        return self.memory.list_sessions(limit=limit)
 
     def close(self) -> None:
         if self._owns_memory and self.memory is not None:
