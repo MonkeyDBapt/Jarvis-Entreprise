@@ -58,6 +58,7 @@ _HTML = r'''<!doctype html>
     textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
     .composer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 9px; }
     .hint { font-size: .78rem; margin-top: 4px; }
+    .voice-controls { display: flex; gap: 8px; align-items: center; }
     #status { min-height: 1.4em; font-size: .85rem; color: var(--muted); }
     @media (max-width: 720px) {
       .app { grid-template-columns: 1fr; }
@@ -105,7 +106,10 @@ _HTML = r'''<!doctype html>
           <div id="status">Prêt.</div>
           <div class="hint">Entrée : envoyer · Maj+Entrée : nouvelle ligne</div>
         </div>
-        <button id="send" type="submit">Envoyer</button>
+        <div class="voice-controls">
+          <button id="voice-toggle" type="button" aria-pressed="false" title="Lire les prochaines réponses à voix haute">Voix : désactivée</button>
+          <button id="send" type="submit">Envoyer</button>
+        </div>
       </div>
     </form>
   </main>
@@ -122,7 +126,17 @@ _HTML = r'''<!doctype html>
   const sessionsEmpty = document.getElementById('sessions-empty');
   const newSession = document.getElementById('new-session');
   const runtimeStatus = document.getElementById('runtime-status');
+  const voiceToggle = document.getElementById('voice-toggle');
   const storageKey = 'jarvis-session-id';
+  let speakResponses = false;
+
+  function speakResponse(text) {
+    if (!speakResponses || !('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'fr-FR';
+    window.speechSynthesis.speak(utterance);
+  }
 
   function newId() {
     if (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') {
@@ -236,6 +250,17 @@ _HTML = r'''<!doctype html>
     }
   }
 
+  if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+    voiceToggle.disabled = true;
+    voiceToggle.title = 'La synthèse vocale du navigateur n’est pas disponible.';
+  }
+  voiceToggle.addEventListener('click', () => {
+    speakResponses = !speakResponses;
+    voiceToggle.textContent = speakResponses ? 'Voix : activée' : 'Voix : désactivée';
+    voiceToggle.setAttribute('aria-pressed', String(speakResponses));
+    if (!speakResponses && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+  });
+
   newSession.addEventListener('click', () => {
     sessionId = newId();
     localStorage.setItem(storageKey, sessionId);
@@ -273,7 +298,9 @@ _HTML = r'''<!doctype html>
       if (!result.ok || !data.success) {
         throw new Error(data.error || ('La requête a échoué (HTTP ' + result.status + ').'));
       }
-      addMessage(data.payload?.response ?? '', 'assistant');
+      const answer = data.payload?.response ?? '';
+      addMessage(answer, 'assistant');
+      speakResponse(answer);
       status.textContent = 'Réponse reçue.';
       await refreshSessions();
     } catch (error) {
