@@ -57,9 +57,15 @@ class Block3InterfaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(second.project_id, "p1")
 
         history = await self.application.get_session_history("s1")
-        self.assertEqual(len(history), 2)
-        self.assertIn("Mon prénom est Bapt", history[0]["content"])
-        self.assertIn("Quel est mon prénom ?", history[1]["content"])
+        self.assertEqual(len(history), 4)
+        self.assertEqual(
+            [message["role"] for message in history],
+            ["user", "assistant", "user", "assistant"],
+        )
+        self.assertEqual(history[0]["content"], "Mon prénom est Bapt")
+        self.assertEqual(history[2]["content"], "Quel est mon prénom ?")
+        self.assertTrue(history[1]["content"].startswith("Réponse JARVIS:"))
+        self.assertTrue(history[3]["content"].startswith("Réponse JARVIS:"))
 
     def test_http_surface(self) -> None:
         server = create_server("127.0.0.1", 0, application=self.application)
