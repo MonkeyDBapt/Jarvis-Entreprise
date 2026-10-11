@@ -210,11 +210,10 @@ _HTML = r'''<!doctype html>
           continue;
         }
         const content = String(item.content || '');
-        const marker = '\nJARVIS: ';
-        const split = content.indexOf(marker);
-        if (split >= 0) {
-          addMessage(content.slice(0, split).replace(/^Utilisateur: /, ''), 'user');
-          addMessage(content.slice(split + marker.length), 'assistant');
+        const parts = content.split('\nJARVIS: ');
+        if (parts.length >= 2) {
+          addMessage(parts[0].replace(/^Utilisateur: /, ''), 'user');
+          addMessage(parts.slice(1).join('\nJARVIS: '), 'assistant');
         } else if (content) {
           addMessage(content, 'assistant');
         }
