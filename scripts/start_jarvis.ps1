@@ -26,6 +26,13 @@ if (-not (Test-Path $VenvPython)) {
     if ($LASTEXITCODE -ne 0) { throw "L'installation de JARVIS Enterprise a échoué." }
 }
 
+& $VenvPython -c "import jarvis, agent_framework" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Installation ou réparation du paquet JARVIS Enterprise..."
+    & $VenvPython -m pip install -e $Root
+    if ($LASTEXITCODE -ne 0) { throw "L'installation de JARVIS Enterprise a échoué." }
+}
+
 if (-not (Test-Path $HermesRunner)) {
     if (-not $InstallHermes) {
         throw @"
