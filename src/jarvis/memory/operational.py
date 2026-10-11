@@ -54,6 +54,26 @@ class OperationalMemory:
             self.store.save(memory)
         return memory
 
+    @staticmethod
+    def _history_item(memory: Memory) -> dict[str, str]:
+        """Expose normalized user/assistant fields while retaining legacy content."""
+        content = memory.content
+        user_message, separator, response = content.partition("\nJARVIS: ")
+        if separator:
+            user_message = user_message.removeprefix("Utilisateur: ")
+            return {
+                "content": content,
+                "user": user_message,
+                "assistant": response,
+                "created_at": str(memory.metadata.get("created_at", "")),
+            }
+        return {
+            "content": content,
+            "user": content,
+            "assistant": "",
+            "created_at": str(memory.metadata.get("created_at", "")),
+        }
+
     def session_history(self, session_id: str | None, *, limit: int = 50) -> list[dict[str, str]]:
         """Return persisted exchanges in display order when the backend supports it."""
         if session_id is None or not session_id.strip():
@@ -62,10 +82,19 @@ class OperationalMemory:
         if not callable(list_scope):
             return []
         return [
-            {"content": memory.content, "created_at": str(memory.metadata.get("created_at", ""))}
+            self._history_item(memory)
             for memory in list_scope(session_id.strip(), limit=limit)
             if memory.metadata.get("source") == "phase-15.5"
         ]
+
+    def list_sessions(self, *, limit: int = 100) -> list[dict[str, object]]:
+        """List known persisted sessions when supported by the configured store."""
+        if limit < 1:
+            raise ValueError("limit must be greater than zero")
+        list_summaries = getattr(self.store, "list_session_summaries", None)
+        if not callable(list_summaries):
+            return []
+        return list_summaries(limit=limit)
 
     def close(self) -> None:
         close_store = getattr(self.store, "close", None)
