@@ -36,6 +36,9 @@ class SQLiteMemoryStore(MemoryStore):
             )
             """
         )
+        self._connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_memories_scope ON memories(scope)"
+        )
         self._connection.commit()
 
     def save(self, memory: Memory) -> None:
@@ -101,10 +104,56 @@ class SQLiteMemoryStore(MemoryStore):
                     metadata=metadata,
                 )
             )
-        memories.sort(
-            key=lambda memory: memory.metadata.get("created_at", ""),
-        )
+        memories.sort(key=lambda memory: memory.metadata.get("created_at", ""))
         return memories[-limit:]
+
+    def list_session_summaries(self, *, limit: int = 100) -> list[dict[str, object]]:
+        """List persisted conversation sessions without exposing user-context memories."""
+        if limit < 1:
+            raise ValueError("limit must be greater than zero")
+
+        rows = self._connection.execute(
+            """
+            SELECT scope, content, metadata
+            FROM memories
+            WHERE metadata LIKE ?
+            """,
+            ('%"source": "phase-15.5"%',),
+        ).fetchall()
+        now = datetime.now(timezone.utc)
+        sessions: dict[str, dict[str, object]] = {}
+        for row in rows:
+            scope = row["scope"]
+            if not scope or scope.startswith(("user:", "unpersisted:")):
+                continue
+            metadata = json.loads(row["metadata"])
+            if metadata.get("source") != "phase-15.5":
+                continue
+            state = metadata.get("lifecycle_state", MemoryLifecycleState.ACTIVE.value)
+            if state != MemoryLifecycleState.ACTIVE.value or is_expired(metadata, now=now):
+                continue
+            created_at = str(metadata.get("created_at", ""))
+            entry = sessions.get(scope)
+            if entry is None:
+                first_line = str(row["content"]).splitlines()[0] if row["content"] else ""
+                title = first_line.removeprefix("Utilisateur: ").strip() or "Nouvelle conversation"
+                sessions[scope] = {
+                    "session_id": scope,
+                    "title": title[:100],
+                    "updated_at": created_at,
+                    "message_count": 1,
+                }
+            else:
+                entry["message_count"] = int(entry["message_count"]) + 1
+                if created_at >= str(entry["updated_at"]):
+                    entry["updated_at"] = created_at
+
+        ordered = sorted(
+            sessions.values(),
+            key=lambda item: str(item["updated_at"]),
+            reverse=True,
+        )
+        return ordered[:limit]
 
     def delete(self, memory_id: str) -> bool:
         cursor = self._connection.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
