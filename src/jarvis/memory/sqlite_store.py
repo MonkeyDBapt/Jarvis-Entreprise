@@ -10,7 +10,7 @@ from typing import Optional, Union
 
 from jarvis.core.memory import Memory, MemoryType
 from jarvis.interfaces.memory_store import MemoryStore
-from jarvis.memory.lifecycle import _EXPIRES_AT_KEY, MemoryLifecycleState, is_expired
+from jarvis.memory.lifecycle import MemoryLifecycleState, is_expired
 
 
 class SQLiteMemoryStore(MemoryStore):
@@ -120,6 +120,10 @@ class SQLiteMemoryStore(MemoryStore):
             """,
             ('%"source": "phase-15.5"%',),
         ).fetchall()
+        rows = sorted(
+            rows,
+            key=lambda row: str(json.loads(row["metadata"]).get("created_at", "")),
+        )
         now = datetime.now(timezone.utc)
         sessions: dict[str, dict[str, object]] = {}
         for row in rows:
@@ -136,10 +140,10 @@ class SQLiteMemoryStore(MemoryStore):
             entry = sessions.get(scope)
             if entry is None:
                 first_line = str(row["content"]).splitlines()[0] if row["content"] else ""
-                title = first_line.removeprefix("Utilisateur: ").strip() or "Nouvelle conversation"
+                title = str(metadata.get("user_message") or first_line.removeprefix("Utilisateur: ")).strip()
                 sessions[scope] = {
                     "session_id": scope,
-                    "title": title[:100],
+                    "title": (title or "Nouvelle conversation")[:100],
                     "updated_at": created_at,
                     "message_count": 1,
                 }
