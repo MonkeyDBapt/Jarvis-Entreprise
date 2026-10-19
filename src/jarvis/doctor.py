@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from jarvis.runtime import HermesAdapter, data_dir
+from jarvis.intelligence import load_model_registry, model_config_path
 
 
 def check_package() -> tuple[bool, str]:
@@ -55,6 +56,20 @@ def check_hermes(*, live: bool, timeout: float) -> tuple[bool, str]:
     return True, "live provider probe succeeded"
 
 
+def check_model_registry() -> tuple[bool, str]:
+    """Report whether automatic model selection has a valid local registry."""
+    path = model_config_path()
+    try:
+        registry = load_model_registry(path)
+    except Exception as exc:
+        return False, f"model registry invalid: {exc}"
+    if not path.exists():
+        return True, f"no model registry at {path}; automatic selection disabled, Hermes default remains available"
+    if len(registry) == 0:
+        return True, f"model registry is empty: {path}"
+    return True, f"{len(registry)} model(s) loaded from {path}"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="jarvis-doctor", description="Check JARVIS operational readiness.")
     parser.add_argument("--live", action="store_true", help="Perform a real provider/model probe.")
@@ -64,6 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     checks = (
         ("package", check_package()),
         ("data", check_data_directory()),
+        ("models", check_model_registry()),
         ("hermes", check_hermes(live=args.live, timeout=args.timeout)),
     )
     failed = False
