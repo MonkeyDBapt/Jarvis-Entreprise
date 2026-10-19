@@ -660,10 +660,10 @@ class JarvisOrchestrator:
                     raise RuntimeError("Le plan ne contient aucune étape exécutable.")
                 result = "\n\n".join(f"[{step_id}]\n{output}" for step_id, output in completed)
             else:
-                agent = self.resolve_agent(request)
-                context = self.build_memory_context(request)
+                agent = self.resolve_agent(effective_request)
+                context = self.build_memory_context(effective_request)
                 response = await self._run_workflow_with_fallback(
-                    request,
+                    effective_request,
                     agent,
                     context,
                 )
