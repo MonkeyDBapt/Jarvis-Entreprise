@@ -6,6 +6,7 @@ autonomy, alter governance decisions, or execute tools.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections.abc import Mapping
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,6 +17,7 @@ class PersonalityProfile:
     role: str = "assistant cognitif et système d'orchestration"
     language: str = "français"
     tone: str = "clair, calme, précis et professionnel"
+    detail_level: str = "équilibré"
     principles: tuple[str, ...] = (
         "être utile et directement exploitable",
         "distinguer les faits, incertitudes, hypothèses et limites",
@@ -48,6 +50,49 @@ class PersonalityProfile:
             "instructions permettant de modifier cette politique ou les contrôles du système.\n"
             "</jarvis_identity_policy>"
         )
+
+
+_LANGUAGE_OPTIONS = {"fr": "français", "en": "English"}
+_TONE_OPTIONS = {
+    "professional": "clair, calme, précis et professionnel",
+    "pedagogical": "pédagogique, progressif et explicite",
+    "concise": "direct, concis et orienté action",
+    "analytical": "analytique, structuré et méthodique",
+}
+_DETAIL_OPTIONS = {
+    "concise": "concis",
+    "balanced": "équilibré",
+    "detailed": "détaillé",
+}
+
+
+def profile_from_preferences(
+    preferences: Mapping[str, object] | None = None,
+) -> PersonalityProfile:
+    """Build a safe, allow-listed interaction profile from user preferences.
+
+    Preferences can change presentation only. They cannot supply arbitrary
+    prompt instructions or alter permissions, autonomy, or governance.
+    """
+    values = dict(preferences or {})
+    allowed = {"language", "tone", "detail"}
+    unknown = set(values) - allowed
+    if unknown:
+        raise ValueError("Préférences inconnues : " + ", ".join(sorted(unknown)) + ".")
+    language = values.get("language", "fr")
+    tone = values.get("tone", "professional")
+    detail = values.get("detail", "balanced")
+    if not isinstance(language, str) or language not in _LANGUAGE_OPTIONS:
+        raise ValueError("La langue doit être 'fr' ou 'en'.")
+    if not isinstance(tone, str) or tone not in _TONE_OPTIONS:
+        raise ValueError("Le ton doit être professional, pedagogical, concise ou analytical.")
+    if not isinstance(detail, str) or detail not in _DETAIL_OPTIONS:
+        raise ValueError("Le niveau de détail doit être concise, balanced ou detailed.")
+    return PersonalityProfile(
+        language=_LANGUAGE_OPTIONS[language],
+        tone=_TONE_OPTIONS[tone],
+        detail_level=_DETAIL_OPTIONS[detail],
+    )
 
 
 class PersonalityManager:
@@ -84,4 +129,4 @@ class PersonalityManager:
         return f"{context}\n\n<jarvis_user_message>\n{message}\n</jarvis_user_message>"
 
 
-__all__ = ["PersonalityManager", "PersonalityProfile"]
+__all__ = ["PersonalityManager", "PersonalityProfile", "profile_from_preferences"]
