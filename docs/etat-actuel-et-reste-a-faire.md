@@ -29,7 +29,7 @@ Ce document distingue les fonctions présentes dans le dépôt des fonctions ré
 | Lecture vocale | Utilise la synthèse vocale du navigateur et ses voix installées. | La qualité, la voix et la disponibilité dépendent du navigateur. |
 | Fichiers / images / audio | L'import direct de fichiers, l'analyse d'images et la conversation audio bidirectionnelle ne sont pas validés comme fonctions complètes de l'interface. | Ces capacités restent à concevoir/intégrer et tester. |
 | Mémoire utilisateur | Le socle de mémoire existe, mais l'interface Web ne fournit pas encore un panneau complet pour le profil, la sauvegarde explicite et l'oubli de mémoire. | La continuité par utilisateur/projet doit être vérifiée et exposée proprement avant de la considérer complète dans l'usage courant. |
-| Équipes d'agents | La sélection d'agents et la résolution des étapes existent. | La coordination parallèle d'équipes d'agents n'est pas activée. |
+| Inventaire unifié | Le contrat générique ResourceCatalog et les registres spécialisés existent. | Le catalogue générique n'est pas encore synchronisé automatiquement avec tous les registres de modèles, agents, capacités et outils. |\n| Équipes d'agents | La sélection d'agents et la résolution des étapes existent. | La coordination parallèle d'équipes d'agents n'est pas activée. |
 | Installation | Le script PowerShell et l'installation Hermes sont présents. | Le parcours complet n'a pas été exécuté sur le PC Windows cible ; la configuration d'un fournisseur reste dépendante de la machine. |
 
 ## 3. Configuration du registre de modèles
@@ -75,7 +75,7 @@ Ces actions ne peuvent pas être validées à distance depuis le dépôt GitHub 
 | P1 | Découverte automatique des modèles disponibles dans Hermes | Le registre est généré/synchronisé sans recopier les modèles manuellement, avec validation des capacités et sans exposer de secrets. |
 | P1 | Profil utilisateur et contrôle de la mémoire depuis l'interface | Choix utilisateur/projet, sauvegarde explicite, consultation et oubli fonctionnent avec les permissions prévues. |
 | P1 | Voix entièrement locale | STT/TTS local, activation contrôlée, interruption et historique texte/voix testés sans service vocal externe. |
-| P2 | Entrées multimodales | Import sécurisé de fichiers, images et audio avec limites, validation, permissions et tests. |
+| P2 | Catalogue générique des ressources | Synchronisation contrôlée des modèles, agents, capacités, outils et services dans un inventaire commun avec identifiants namespacés, état et métadonnées sans secrets. |\n| P2 | Entrées multimodales | Import sécurisé de fichiers, images et audio avec limites, validation, permissions et tests. |
 | P2 | Équipes d'agents | Répartition de tâches, dépendances, parallélisme contrôlé, consolidation des résultats, limites de ressources et gestion des échecs testés. |
 | P2 | Parcours d'installation guidé | Détection du système, configuration du fournisseur/modèle, validation de disponibilité et diagnostic lisible sans secrets. |
 | P3 | Distribution générique | Installation propre sur une machine neuve, configuration minimale, mise à jour et retour arrière documentés et testés. |
