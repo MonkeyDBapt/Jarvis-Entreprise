@@ -342,49 +342,58 @@ _HTML = r'''<!doctype html>
     dictationToggle.disabled = true;
     dictationToggle.title = 'La dictée vocale n’est pas prise en charge par ce navigateur.';
   } else {
-    recognition = new SpeechRecognitionAPI();
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
+    try {
+      recognition = new SpeechRecognitionAPI();
+    } catch (_) {
+      recognition = null;
+    }
+    if (!recognition) {
+      dictationToggle.disabled = true;
+      dictationToggle.title = 'La dictée vocale ne peut pas être initialisée dans ce navigateur.';
+    } else {
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
 
-    recognition.onstart = () => {
-      listening = true;
-      dictationToggle.textContent = 'Arrêter';
-      dictationToggle.setAttribute('aria-pressed', 'true');
-      status.textContent = 'Dictée active. Le navigateur peut utiliser son service vocal externe.';
-    };
-    recognition.onresult = event => {
-      const transcript = event.results?.[0]?.[0]?.transcript;
-      if (typeof transcript === 'string' && transcript.trim()) {
-        const prefix = message.value.trim();
-        message.value = prefix ? prefix + ' ' + transcript.trim() : transcript.trim();
-        message.focus();
-        status.textContent = 'Dictée ajoutée au message. Vérifiez le texte avant envoi.';
-      }
-    };
-    recognition.onerror = event => {
-      const error = event.error || 'unknown';
-      status.textContent = error === 'not-allowed' || error === 'service-not-allowed'
-        ? 'Dictée refusée : autorisez le microphone dans le navigateur si vous souhaitez l’utiliser.'
-        : 'Dictée indisponible (' + error + '). Vous pouvez saisir le texte manuellement.';
-    };
-    recognition.onend = () => {
-      listening = false;
-      dictationToggle.textContent = 'Dicter';
-      dictationToggle.setAttribute('aria-pressed', 'false');
-    };
-    dictationToggle.addEventListener('click', () => {
-      if (listening) {
-        recognition.stop();
-        return;
-      }
-      recognition.lang = preferences.language === 'en' ? 'en-US' : 'fr-FR';
-      try {
-        recognition.start();
-      } catch (_) {
-        status.textContent = 'Impossible de démarrer la dictée. Réessayez ou saisissez le texte manuellement.';
-      }
-    });
+      recognition.onstart = () => {
+        listening = true;
+        dictationToggle.textContent = 'Arrêter';
+        dictationToggle.setAttribute('aria-pressed', 'true');
+        status.textContent = 'Dictée active. Le navigateur peut utiliser son service vocal externe.';
+      };
+      recognition.onresult = event => {
+        const transcript = event.results?.[0]?.[0]?.transcript;
+        if (typeof transcript === 'string' && transcript.trim()) {
+          const prefix = message.value.trim();
+          message.value = prefix ? prefix + ' ' + transcript.trim() : transcript.trim();
+          message.focus();
+          status.textContent = 'Dictée ajoutée au message. Vérifiez le texte avant envoi.';
+        }
+      };
+      recognition.onerror = event => {
+        const error = event.error || 'unknown';
+        status.textContent = error === 'not-allowed' || error === 'service-not-allowed'
+          ? 'Dictée refusée : autorisez le microphone dans le navigateur si vous souhaitez l’utiliser.'
+          : 'Dictée indisponible (' + error + '). Vous pouvez saisir le texte manuellement.';
+      };
+      recognition.onend = () => {
+        listening = false;
+        dictationToggle.textContent = 'Dicter';
+        dictationToggle.setAttribute('aria-pressed', 'false');
+      };
+      dictationToggle.addEventListener('click', () => {
+        if (listening) {
+          recognition.stop();
+          return;
+        }
+        recognition.lang = preferences.language === 'en' ? 'en-US' : 'fr-FR';
+        try {
+          recognition.start();
+        } catch (_) {
+          status.textContent = 'Impossible de démarrer la dictée. Réessayez ou saisissez le texte manuellement.';
+        }
+      });
+    }
   }
 
   newSession.addEventListener('click', () => {
