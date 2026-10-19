@@ -227,7 +227,7 @@ _HTML = r'''<!doctype html>
       modelSelect.value = available ? saved : '';
       modelStatus.textContent = models.length
         ? models.length + ' modèle(s) de génération déclarés.'
-        : 'Aucun modèle déclaré : JARVIS utilisera le modèle par défaut de Hermes.';
+        : 'Aucun modèle déclaré : JARVIS utilisera le modèle configuré par défaut.';
       if (saved && !available) {
         localStorage.removeItem(modelStorageKey);
         status.textContent = 'Le modèle précédemment choisi n’est plus disponible ; retour à la sélection automatique.';
