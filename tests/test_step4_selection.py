@@ -7,7 +7,7 @@ import unittest
 
 from jarvis.agents import AgentTask
 from jarvis.core import Agent
-from jarvis.intelligence import Model, ModelCapability, ModelRegistry, ModelRouter, ModelType
+from jarvis.intelligence import Model, ModelCapability, ModelRegistry, ModelRouter, ModelType, ModelUsageRequest
 from jarvis.orchestrator import DecisionEngine, DecisionMode, JarvisOrchestrator, OrchestrationRequest
 
 
@@ -98,6 +98,25 @@ class Step4RoutingTests(unittest.TestCase):
 
         self.assertEqual(len(runtime.calls), 1)
         self.assertEqual(runtime.calls[0]["model"], "general-v1")
+
+    def test_explicit_model_must_satisfy_inferred_request_capabilities(self) -> None:
+        runtime = FakeRuntime()
+        orchestrator = JarvisOrchestrator(runtime, model_registry=self._registry())  # type: ignore[arg-type]
+        orchestrator.register_agent(Agent(id="agent-1", name="Test Agent", role="test"))
+        orchestrator.lifecycle.activate("agent-1")
+        request = OrchestrationRequest(
+            message="Raisonne en profondeur sur ce problème.",
+            planning=False,
+            agent_id="agent-1",
+            model_usage=ModelUsageRequest(
+                model_id="general",
+                model_type=ModelType.LLM,
+                required_capabilities=(ModelCapability.TEXT_GENERATION,),
+            ),
+        )
+        with self.assertRaises(LookupError):
+            asyncio.run(orchestrator.run(request))
+        self.assertEqual(runtime.calls, [])
 
     def test_explicit_model_keeps_precedence_over_automatic_selection(self) -> None:
         runtime = FakeRuntime()
