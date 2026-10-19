@@ -64,6 +64,22 @@ class ModelConfigTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Clés inconnues"):
                 load_model_registry(path)
 
+    def test_placeholder_model_id_is_rejected(self) -> None:
+        document = {
+            "models": [{
+                "id": "local-general",
+                "name": "Local general",
+                "provider": "local",
+                "model_id": "REMPLACER_PAR_IDENTIFIANT_HERMES",
+                "capabilities": ["text_generation"],
+            }]
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            path.write_text(json.dumps(document), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "identifiant d'exemple"):
+                load_model_registry(path)
+
     def test_selection_rejects_unknown_and_non_text_models(self) -> None:
         document = {
             "models": [{
