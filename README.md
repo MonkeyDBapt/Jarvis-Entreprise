@@ -89,3 +89,10 @@ Si Hermes n'est pas installé, et si Git, `uv` et Git Bash sont disponibles :
 Cette option télécharge le runtime Hermes épinglé par `scripts/setup_hermes.sh`. Le script ne configure pas de fournisseur de modèle ni de clé API à la place de l'utilisateur. Pour tester le fournisseur réellement configuré, exécuter ensuite `jarvis-doctor --live` depuis l'environnement Python du projet.
 
 Le serveur reste dans la fenêtre PowerShell ; `Ctrl+C` l'arrête. Le lancement local se lie par défaut à `127.0.0.1`, pas à toutes les interfaces réseau.
+
+
+## Configuration du registre de modèles
+
+Le registre optionnel est chargé depuis `.data/models.json` ou depuis le chemin défini par `JARVIS_MODELS_CONFIG`. Il permet au cœur décisionnel de sélectionner parmi les modèles déclarés et à l'interface Web d'afficher un sélecteur. Sans registre, JARVIS conserve le modèle par défaut configuré dans Hermes.
+
+Exemple sans secrets : `config/models.example.json`. Guide et schéma : [docs/model-registry.md](docs/model-registry.md). Les identifiants de modèle doivent correspondre à un fournisseur déjà configuré dans Hermes ; le registre ne configure aucune clé API.
