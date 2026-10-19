@@ -613,6 +613,7 @@ class JarvisOrchestrator:
                         trace_id=request.trace_id,
                         user_id=request.user_id,
                         project_id=request.project_id,
+                        personality_profile=request.personality_profile,
                     )
                     if completed:
                         previous = "\n\n".join(f"[{step_id}]\n{output}" for step_id, output in completed)
