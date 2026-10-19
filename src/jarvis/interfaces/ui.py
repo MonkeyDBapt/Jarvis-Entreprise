@@ -62,7 +62,7 @@ _HTML = r'''<!doctype html>
     textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
     .composer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 9px; }
     .hint { font-size: .78rem; margin-top: 4px; }
-    .voice-controls { display: flex; gap: 8px; align-items: center; }
+    .voice-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     #status { min-height: 1.4em; font-size: .85rem; color: var(--muted); }
     @media (max-width: 720px) {
       .app { grid-template-columns: 1fr; }
@@ -134,8 +134,10 @@ _HTML = r'''<!doctype html>
         <div>
           <div id="status">Prêt.</div>
           <div class="hint">Entrée : envoyer · Maj+Entrée : nouvelle ligne</div>
+          <div class="hint">La dictée vocale dépend du navigateur et peut utiliser un service externe ; seul le texte transcrit est envoyé à JARVIS.</div>
         </div>
         <div class="voice-controls">
+          <button id="dictation-toggle" type="button" aria-pressed="false" title="Dictée du navigateur : peut utiliser un service vocal externe.">Dicter</button>
           <button id="voice-toggle" type="button" aria-pressed="false" title="Lire les prochaines réponses à voix haute">Voix : désactivée</button>
           <button id="send" type="submit">Envoyer</button>
         </div>
@@ -156,6 +158,7 @@ _HTML = r'''<!doctype html>
   const newSession = document.getElementById('new-session');
   const runtimeStatus = document.getElementById('runtime-status');
   const voiceToggle = document.getElementById('voice-toggle');
+  const dictationToggle = document.getElementById('dictation-toggle');
   const languageSelect = document.getElementById('preference-language');
   const toneSelect = document.getElementById('preference-tone');
   const detailSelect = document.getElementById('preference-detail');
@@ -164,6 +167,8 @@ _HTML = r'''<!doctype html>
   const voiceStorageKey = 'jarvis-speak-responses';
   let preferences = {language: 'fr', tone: 'professional', detail: 'balanced'};
   let speakResponses = localStorage.getItem(voiceStorageKey) === 'true';
+  let recognition = null;
+  let listening = false;
 
   function loadPreferences() {
     const defaults = {language: 'fr', tone: 'professional', detail: 'balanced'};
@@ -331,6 +336,56 @@ _HTML = r'''<!doctype html>
   [languageSelect, toneSelect, detailSelect].forEach(control => {
     control.addEventListener('change', savePreferences);
   });
+
+  const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognitionAPI) {
+    dictationToggle.disabled = true;
+    dictationToggle.title = 'La dictée vocale n’est pas prise en charge par ce navigateur.';
+  } else {
+    recognition = new SpeechRecognitionAPI();
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      listening = true;
+      dictationToggle.textContent = 'Arrêter';
+      dictationToggle.setAttribute('aria-pressed', 'true');
+      status.textContent = 'Dictée active. Le navigateur peut utiliser son service vocal externe.';
+    };
+    recognition.onresult = event => {
+      const transcript = event.results?.[0]?.[0]?.transcript;
+      if (typeof transcript === 'string' && transcript.trim()) {
+        const prefix = message.value.trim();
+        message.value = prefix ? prefix + ' ' + transcript.trim() : transcript.trim();
+        message.focus();
+        status.textContent = 'Dictée ajoutée au message. Vérifiez le texte avant envoi.';
+      }
+    };
+    recognition.onerror = event => {
+      const error = event.error || 'unknown';
+      status.textContent = error === 'not-allowed' || error === 'service-not-allowed'
+        ? 'Dictée refusée : autorisez le microphone dans le navigateur si vous souhaitez l’utiliser.'
+        : 'Dictée indisponible (' + error + '). Vous pouvez saisir le texte manuellement.';
+    };
+    recognition.onend = () => {
+      listening = false;
+      dictationToggle.textContent = 'Dicter';
+      dictationToggle.setAttribute('aria-pressed', 'false');
+    };
+    dictationToggle.addEventListener('click', () => {
+      if (listening) {
+        recognition.stop();
+        return;
+      }
+      recognition.lang = preferences.language === 'en' ? 'en-US' : 'fr-FR';
+      try {
+        recognition.start();
+      } catch (_) {
+        status.textContent = 'Impossible de démarrer la dictée. Réessayez ou saisissez le texte manuellement.';
+      }
+    });
+  }
 
   newSession.addEventListener('click', () => {
     sessionId = newId();
