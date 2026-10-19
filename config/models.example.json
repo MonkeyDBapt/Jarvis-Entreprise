@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "id": "local-general",
+      "name": "Modèle local général",
+      "provider": "local",
+      "model_id": "REMPLACER_PAR_IDENTIFIANT_HERMES",
+      "model_type": "llm",
+      "capabilities": [
+        "text_generation"
+      ],
+      "description": "Exemple à adapter au modèle réellement configuré dans Hermes."
+    }
+  ]
+}
