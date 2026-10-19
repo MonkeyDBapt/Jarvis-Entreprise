@@ -12,6 +12,7 @@ from uuid import uuid4
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.interfaces.ui import content_bytes
 from jarvis.pipeline import ProcessingPipeline
+from jarvis.personality import profile_from_preferences
 from jarvis.runtime import HermesAdapter, bind_host, bind_port
 
 INTERFACE_ID = "api"
@@ -38,6 +39,15 @@ def build_input(payload: dict[str, Any]) -> InterfaceInput:
         "model": payload.get("model", ""),
         "task_id": payload.get("task_id"),
     }
+    preferences = payload.get("preferences", {})
+    if not isinstance(preferences, dict):
+        raise ApiValidationError("preferences must be a JSON object")
+    try:
+        profile_from_preferences(preferences)
+    except ValueError as exc:
+        raise ApiValidationError(str(exc)) from exc
+    if preferences:
+        request_payload["preferences"] = dict(preferences)
     # Omission leaves planning under the decision core's control. A caller may
     # explicitly opt in or out, but the browser must not force planning on every turn.
     if "planning" in payload:
@@ -67,6 +77,7 @@ def build_request(value: InterfaceInput):
         session_id=value.session_id,
         task_id=value.payload.get("task_id"),
         correlation_id=value.correlation_id,
+        personality_profile=profile_from_preferences(value.payload.get("preferences")),
     )
 
 
