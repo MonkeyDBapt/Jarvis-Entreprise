@@ -43,6 +43,7 @@ from jarvis.intelligence import (
     ModelControlConstraints,
     ModelRegistry,
     ModelRouter,
+    load_model_registry,
     ModelUsageRequest,
 )
 from jarvis.interfaces import AgentRuntime
@@ -208,6 +209,9 @@ class JarvisOrchestrator:
         )
 
         self.memory_context_injector = memory_context_injector
+        if model_registry is None:
+            configured_registry = load_model_registry()
+            model_registry = configured_registry if len(configured_registry) else None
         self.model_registry = model_registry
         self.model_router = model_router or (
             ModelRouter(model_registry) if model_registry is not None else None
