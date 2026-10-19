@@ -1,0 +1,55 @@
+# Configuration locale du registre de modèles
+
+## Objectif
+
+JARVIS peut choisir automatiquement un modèle compatible lorsque le registre local est renseigné. Il peut aussi utiliser un modèle choisi explicitement depuis les réglages de l'interface Web.
+
+Le registre décrit des modèles que le runtime Hermes sait déjà appeler. Il ne télécharge pas les modèles, ne configure pas le fournisseur et ne stocke aucune clé API.
+
+## Installation de la configuration
+
+Depuis PowerShell, à la racine du dépôt :
+
+```powershell
+New-Item -ItemType Directory -Force .data | Out-Null
+Copy-Item .\config\models.example.json .\.data\models.json
+notepad .\.data\models.json
+```
+
+Remplace `REMPLACER_PAR_IDENTIFIANT_HERMES` par l'identifiant exact du modèle accepté par Hermes. Pour chaque modèle, renseigne un identifiant JARVIS unique, un nom lisible, le fournisseur configuré dans Hermes, le type et les capacités réellement prises en charge.
+
+Le fichier par défaut est `.data/models.json`. Pour utiliser un autre emplacement, définis la variable d'environnement `JARVIS_MODELS_CONFIG` avant de lancer JARVIS.
+
+## Schéma
+
+- `id` : identifiant stable unique dans JARVIS ; c'est celui utilisé par le sélecteur de l'interface.
+- `name` : nom lisible.
+- `provider` : étiquette du fournisseur déjà configuré dans Hermes, par exemple `local` ou le nom d'un service.
+- `model_id` : identifiant transmis à Hermes pour exécuter le modèle.
+- `model_type` : `llm`, `reasoning`, `embedding`, `reranking` ou `multimodal`.
+- `capabilities` : valeurs parmi `text_generation`, `reasoning`, `tool_use`, `vision`, `audio_input`, `audio_output`, `embeddings` et `reranking`.
+- `description` : description facultative.
+- `configuration` : objet de configuration déclarative facultatif ; n'y place jamais de clé, jeton ou mot de passe.
+
+Déclare uniquement les capacités réellement prises en charge. Une capacité déclarée à tort peut conduire le routeur à sélectionner un modèle inadapté.
+
+## Comportement
+
+- Sans fichier de registre ou sans modèles déclarés, JARVIS continue d'utiliser le modèle par défaut de Hermes ; le routage automatique du registre reste désactivé.
+- Avec un registre valide, le sélecteur de l'interface affiche les modèles capables de générer du texte.
+- Le choix « Automatique (JARVIS) » permet au cœur décisionnel de sélectionner un modèle compatible selon les capacités déduites de la demande.
+- Un modèle choisi explicitement est prioritaire sur la sélection automatique.
+- Le registre est chargé au démarrage de l'orchestrateur et validé strictement. Les clés inconnues et les capacités non reconnues sont rejetées.
+
+## Vérification
+
+```powershell
+jarvis-doctor
+jarvis-doctor --live
+```
+
+Le premier diagnostic vérifie le fichier et le registre sans contacter le fournisseur. Le second envoie une vraie requête au modèle par défaut configuré dans Hermes ; il peut nécessiter un fournisseur actif et peut consommer des ressources ou du quota. Il ne remplace pas un test de chaque modèle listé.
+
+## Limites actuelles
+
+Le registre est déclaré manuellement : JARVIS ne découvre pas encore automatiquement les modèles disponibles dans Hermes, Ollama ou un fournisseur externe. Les identifiants doivent correspondre à une configuration Hermes déjà fonctionnelle. Le routage et le sélecteur Web ne garantissent pas qu'un fournisseur répond réellement avant le premier appel.
