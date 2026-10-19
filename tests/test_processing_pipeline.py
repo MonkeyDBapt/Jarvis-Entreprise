@@ -49,6 +49,23 @@ class ProcessingPipelineTests(unittest.TestCase):
         self.assertEqual(len(orchestrator.agents), 1)
         self.assertEqual(orchestrator.agents[0].configuration["model"], "test-model")
 
+    def test_pipeline_builds_personality_profile_from_preferences(self) -> None:
+        pipeline = ProcessingPipeline("api", orchestrator_factory=FakeOrchestrator)
+        try:
+            request = pipeline.build_request(InterfaceInput(
+                interface_id="api",
+                payload={
+                    "message": "Explain this",
+                    "preferences": {"language": "en", "tone": "analytical", "detail": "detailed"},
+                },
+                request_id="request-preferences",
+            ))
+            self.assertEqual(request.personality_profile.language, "English")
+            self.assertEqual(request.personality_profile.tone, "analytique, structuré et méthodique")
+            self.assertEqual(request.personality_profile.detail_level, "détaillé")
+        finally:
+            pipeline.close()
+
     def test_pipeline_normalizes_processing_errors(self) -> None:
         value = InterfaceInput(
             interface_id="cli",
