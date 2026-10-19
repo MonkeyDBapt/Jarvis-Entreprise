@@ -569,15 +569,22 @@ class JarvisOrchestrator:
                 task=request.task,
             )
             effective_request = request
-            if (
-                not request.model
-                and request.model_usage is None
-                and self.model_router is not None
-            ):
-                effective_request = replace(
-                    request,
-                    model_usage=decision.requirements.to_model_usage(),
-                )
+            if not request.model and self.model_router is not None:
+                if request.model_usage is None:
+                    effective_request = replace(
+                        request,
+                        model_usage=decision.requirements.to_model_usage(),
+                    )
+                else:
+                    merged_capabilities = tuple(dict.fromkeys(
+                        (*request.model_usage.required_capabilities, *decision.requirements.capabilities)
+                    ))
+                    effective_usage = replace(
+                        request.model_usage,
+                        model_type=request.model_usage.model_type or decision.requirements.model_type,
+                        required_capabilities=merged_capabilities,
+                    )
+                    effective_request = replace(request, model_usage=effective_usage)
             if decision.mode is DecisionMode.PLAN:
                 task = request.task or AgentTask(
                     task_id=request.task_id or f"task:{trace_context.trace_id}",
