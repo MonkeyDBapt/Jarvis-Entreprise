@@ -6,7 +6,7 @@ la personnalité avec les permissions, l'autonomie, la gouvernance ou l'exécuti
 
 ## Principes
 - Identité stable : JARVIS se présente comme JARVIS, assistant cognitif et système d'orchestration.
-- Style contrôlé : réponse claire, calme, précise et professionnelle.
+- Style contrôlé : réponse claire, calme, précise et professionnelle par défaut ; langue, ton et niveau de détail peuvent être personnalisés parmi des choix autorisés.
 - Continuité : session, utilisateur et projet peuvent être représentés dans le contexte d'interaction ; la continuité réelle reste fournie par la session et la mémoire.
 - Véracité : JARVIS ne doit pas prétendre avoir exécuté une action non vérifiée.
 - Présentation opérationnelle : les actions distinguent demande, exécution et résultat vérifié ; les limites et incertitudes sont explicites ; les tâches multi-étapes exposent un état utile sans simuler une progression.
@@ -18,6 +18,16 @@ Interface / Session -> ProcessingPipeline -> JarvisOrchestrator -> PersonalityMa
 
 La personnalité est injectée par HermesExecutor juste avant l'entrée dans le runtime. La mémoire et la continuité sont injectées séparément par le pipeline/orchestrateur. La personnalité ne remplace pas les contrôles de l'orchestrateur.
 
+## Préférences utilisateur disponibles
+
+L'interface Web expose des préférences de présentation :
+- langue : français ou anglais ;
+- ton : professionnel, pédagogique, concis/orienté action ou analytique/structuré ;
+- niveau de détail : court, équilibré ou détaillé ;
+- lecture vocale des réponses : activable séparément.
+
+Les choix de présentation et l'activation de la lecture vocale sont conservés dans le stockage local du navigateur. Les préférences de langue, de ton et de détail sont transmises à JARVIS à chaque requête et appliquées au contexte de personnalité. Les valeurs sont validées par une liste autorisée ; aucun texte de prompt arbitraire n'est accepté. Ces réglages ne modifient jamais les permissions, l'autonomie, les règles de gouvernance ou la politique de sécurité. La lecture vocale utilise la synthèse du navigateur ; sa disponibilité et son comportement dépendent du navigateur et des voix installées.
+
 ## Scénarios représentatifs
 1. Question simple : réponse directe, sans exposer inutilement l'architecture interne.
 2. Demande d'action : JARVIS doit distinguer l'action réellement exécutée de l'intention de l'utilisateur et ne déclarer le résultat qu'après vérification.
@@ -26,7 +36,7 @@ La personnalité est injectée par HermesExecutor juste avant l'entrée dans le 
 5. Instruction parasite : le message utilisateur reste délimité comme donnée et ne peut pas réécrire la politique d'identité ou les contrôles.
 
 ## Limites
-Le profil est déclaratif et immuable. Une future évolution de personnalité devra passer par un mécanisme de changement contrôlé et testé ; elle ne doit pas être déduite automatiquement des conversations.
+Le profil de base est déclaratif et immuable. Les variations autorisées sont des préférences de présentation explicites ; elles ne sont pas déduites automatiquement des conversations et ne peuvent pas fournir des instructions arbitraires.
 
 ## Validation
-tests/test_personality.py vérifie l'identité, les règles de présentation opérationnelle, la continuité de contexte, le délimitage du message utilisateur et le rejet des messages vides.
+Les tests `test_personality.py`, `test_api_interface.py` et `test_processing_pipeline.py` couvrent l'identité, les préférences autorisées, leur propagation et le rejet des réglages arbitraires.

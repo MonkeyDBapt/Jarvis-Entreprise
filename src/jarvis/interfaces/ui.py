@@ -39,6 +39,10 @@ _HTML = r'''<!doctype html>
     .muted, .hint { color: var(--muted); }
     .muted { font-size: .82rem; margin-top: 4px; }
     #new-session { width: 100%; text-align: left; }
+    details.settings { border: 1px solid var(--border); border-radius: 10px; padding: 10px; background: var(--panel); }
+    details.settings summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
+    .setting { display: grid; gap: 5px; margin-top: 12px; color: var(--muted); font-size: .8rem; }
+    .setting select { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); color: var(--text); }
     .section-label { color: var(--muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; padding: 0 8px; }
     #sessions { display: flex; flex-direction: column; gap: 5px; overflow-y: auto; }
     .session-item { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; background: transparent; border-color: transparent; padding: 9px 10px; }
@@ -82,6 +86,31 @@ _HTML = r'''<!doctype html>
       <p class="muted">Assistant personnel</p>
     </div>
     <button id="new-session" type="button">＋ Nouvelle session · Nouvelle conversation</button>
+    <details class="settings">
+      <summary>Personnalisation</summary>
+      <label class="setting" for="preference-language">Langue de réponse
+        <select id="preference-language">
+          <option value="fr">Français</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+      <label class="setting" for="preference-tone">Style de réponse
+        <select id="preference-tone">
+          <option value="professional">Professionnel</option>
+          <option value="pedagogical">Pédagogique</option>
+          <option value="concise">Concis et orienté action</option>
+          <option value="analytical">Analytique et structuré</option>
+        </select>
+      </label>
+      <label class="setting" for="preference-detail">Niveau de détail
+        <select id="preference-detail">
+          <option value="concise">Court</option>
+          <option value="balanced">Équilibré</option>
+          <option value="detailed">Détaillé</option>
+        </select>
+      </label>
+      <p class="hint">Ces préférences sont conservées dans ce navigateur et ne changent pas les permissions de JARVIS.</p>
+    </details>
     <div class="section-label">Historique</div>
     <nav id="sessions" aria-label="Conversations enregistrées">
       <p class="muted" id="sessions-empty">Chargement des conversations…</p>
@@ -127,14 +156,49 @@ _HTML = r'''<!doctype html>
   const newSession = document.getElementById('new-session');
   const runtimeStatus = document.getElementById('runtime-status');
   const voiceToggle = document.getElementById('voice-toggle');
+  const languageSelect = document.getElementById('preference-language');
+  const toneSelect = document.getElementById('preference-tone');
+  const detailSelect = document.getElementById('preference-detail');
   const storageKey = 'jarvis-session-id';
-  let speakResponses = false;
+  const preferencesStorageKey = 'jarvis-interaction-preferences';
+  const voiceStorageKey = 'jarvis-speak-responses';
+  let preferences = {language: 'fr', tone: 'professional', detail: 'balanced'};
+  let speakResponses = localStorage.getItem(voiceStorageKey) === 'true';
+
+  function loadPreferences() {
+    const defaults = {language: 'fr', tone: 'professional', detail: 'balanced'};
+    try {
+      const saved = JSON.parse(localStorage.getItem(preferencesStorageKey) || '{}');
+      return {
+        language: ['fr', 'en'].includes(saved.language) ? saved.language : defaults.language,
+        tone: ['professional', 'pedagogical', 'concise', 'analytical'].includes(saved.tone) ? saved.tone : defaults.tone,
+        detail: ['concise', 'balanced', 'detailed'].includes(saved.detail) ? saved.detail : defaults.detail
+      };
+    } catch (_) {
+      return defaults;
+    }
+  }
+
+  function getPreferences() {
+    return {language: languageSelect.value, tone: toneSelect.value, detail: detailSelect.value};
+  }
+
+  function savePreferences() {
+    preferences = getPreferences();
+    localStorage.setItem(preferencesStorageKey, JSON.stringify(preferences));
+    status.textContent = 'Préférences enregistrées sur cet appareil.';
+  }
+
+  preferences = loadPreferences();
+  languageSelect.value = preferences.language;
+  toneSelect.value = preferences.tone;
+  detailSelect.value = preferences.detail;
 
   function speakResponse(text) {
     if (!speakResponses || !('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'fr-FR';
+    utterance.lang = preferences.language === 'en' ? 'en-US' : 'fr-FR';
     window.speechSynthesis.speak(utterance);
   }
 
@@ -254,11 +318,18 @@ _HTML = r'''<!doctype html>
     voiceToggle.disabled = true;
     voiceToggle.title = 'La synthèse vocale du navigateur n’est pas disponible.';
   }
+  voiceToggle.textContent = speakResponses ? 'Voix : activée' : 'Voix : désactivée';
+  voiceToggle.setAttribute('aria-pressed', String(speakResponses));
   voiceToggle.addEventListener('click', () => {
     speakResponses = !speakResponses;
+    localStorage.setItem(voiceStorageKey, String(speakResponses));
     voiceToggle.textContent = speakResponses ? 'Voix : activée' : 'Voix : désactivée';
     voiceToggle.setAttribute('aria-pressed', String(speakResponses));
     if (!speakResponses && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+  });
+
+  [languageSelect, toneSelect, detailSelect].forEach(control => {
+    control.addEventListener('change', savePreferences);
   });
 
   newSession.addEventListener('click', () => {
@@ -292,7 +363,7 @@ _HTML = r'''<!doctype html>
         headers: {'Content-Type': 'application/json'},
         // Do not force multi-step planning for every chat turn. When omitted,
         // the decision core retains control over whether planning is necessary.
-        body: JSON.stringify({message: text, session_id: sessionId})
+        body: JSON.stringify({message: text, session_id: sessionId, preferences: getPreferences()})
       });
       const data = await result.json();
       if (!result.ok || !data.success) {

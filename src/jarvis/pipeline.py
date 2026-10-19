@@ -10,6 +10,7 @@ from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextMemory
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
 from jarvis.runtime import data_dir
+from jarvis.personality import profile_from_preferences
 
 
 @dataclass(slots=True)
@@ -52,6 +53,7 @@ class ProcessingPipeline:
             user_id=value.user_id,
             project_id=value.project_id,
             planning=value.payload.get("planning") if "planning" in value.payload else None,
+            personality_profile=profile_from_preferences(value.payload.get("preferences")),
         )
 
     async def process(self, value: InterfaceInput) -> InterfaceOutput:

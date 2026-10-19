@@ -16,6 +16,7 @@ from jarvis.intelligence import (
     ModelUsageStrategy,
 )
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
+from jarvis.personality import PersonalityProfile
 
 
 class FakeHermes:
@@ -59,6 +60,27 @@ class MafOrchestratorTests(unittest.TestCase):
         self.assertEqual(hermes.calls[0]["task_id"], "task-1")
         self.assertEqual(hermes.calls[0]["max_iterations"], 7)
         self.assertEqual(hermes.calls[0]["timeout"], 12.5)
+
+    def test_personality_preferences_are_preserved_for_planned_steps(self) -> None:
+        orchestrator, hermes = self._orchestrator()
+        profile = PersonalityProfile(
+            language="English",
+            tone="pédagogique, progressif et explicite",
+            detail_level="détaillé",
+        )
+        request = OrchestrationRequest(
+            message="Explique ceci en plusieurs étapes.",
+            agent_id="agent-1",
+            planning=True,
+            personality_profile=profile,
+        )
+
+        asyncio.run(orchestrator.run(request))
+
+        self.assertGreaterEqual(len(hermes.calls), 2)
+        execution_message = str(hermes.calls[-1]["message"])
+        self.assertIn("Langue par défaut : English.", execution_message)
+        self.assertIn("Niveau de détail : détaillé.", execution_message)
 
     def test_agent_configuration_provides_default_model(self) -> None:
         orchestrator, hermes = self._orchestrator()
