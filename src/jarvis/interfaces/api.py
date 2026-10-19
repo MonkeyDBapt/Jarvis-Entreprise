@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.interfaces.ui import content_bytes
+from jarvis.intelligence import ModelCapability, load_model_registry, model_usage_for_selection
 from jarvis.pipeline import ProcessingPipeline
 from jarvis.personality import profile_from_preferences
 from jarvis.runtime import HermesAdapter, bind_host, bind_port
@@ -34,11 +35,29 @@ def build_input(payload: dict[str, Any]) -> InterfaceInput:
     if not isinstance(metadata, dict):
         raise ApiValidationError("metadata must be a JSON object")
 
+    model = payload.get("model", "")
+    if not isinstance(model, str):
+        raise ApiValidationError("model must be a string")
+    model_selection_id = payload.get("model_selection_id")
+    if model_selection_id is not None:
+        if not isinstance(model_selection_id, str):
+            raise ApiValidationError("model_selection_id must be a string or null")
+        model_selection_id = model_selection_id.strip() or None
+    if model_selection_id and model.strip():
+        raise ApiValidationError("model and model_selection_id are mutually exclusive")
+    if model_selection_id:
+        try:
+            model_usage_for_selection(model_selection_id)
+        except ValueError as exc:
+            raise ApiValidationError(str(exc)) from exc
+
     request_payload: dict[str, Any] = {
         "message": message,
-        "model": payload.get("model", ""),
+        "model": model,
         "task_id": payload.get("task_id"),
     }
+    if model_selection_id:
+        request_payload["model_selection_id"] = model_selection_id
     preferences = payload.get("preferences", {})
     if not isinstance(preferences, dict):
         raise ApiValidationError("preferences must be a JSON object")
@@ -78,6 +97,11 @@ def build_request(value: InterfaceInput):
         task_id=value.payload.get("task_id"),
         correlation_id=value.correlation_id,
         personality_profile=profile_from_preferences(value.payload.get("preferences")),
+        model_usage=(
+            model_usage_for_selection(value.payload["model_selection_id"])
+            if value.payload.get("model_selection_id")
+            else None
+        ),
     )
 
 
@@ -118,6 +142,23 @@ class ApiApplication:
             return pipeline.list_sessions(limit=limit)
         finally:
             pipeline.close()
+
+    def get_models(self) -> list[dict[str, object]]:
+        """Expose configured text-generation models without provider secrets."""
+        registry = load_model_registry()
+        return [
+            {
+                "id": model.id,
+                "name": model.name,
+                "provider": model.provider,
+                "model_id": model.model_id,
+                "model_type": model.model_type.value,
+                "capabilities": [capability.value for capability in model.capabilities],
+                "description": model.description,
+            }
+            for model in registry.list()
+            if model.supports(ModelCapability.TEXT_GENERATION)
+        ]
 
     async def handle_request(self, payload: dict[str, Any]) -> InterfaceOutput:
         try:
@@ -219,6 +260,17 @@ def make_handler(application: ApiApplication):
                     "interface": INTERFACE_ID,
                     "runtime": readiness,
                 })
+                return
+            if self.path == "/v1/models":
+                try:
+                    models = application.get_models()
+                except Exception as exc:
+                    self._send_json(
+                        HTTPStatus.INTERNAL_SERVER_ERROR,
+                        {"error": f"JARVIS model registry error: {exc}"},
+                    )
+                    return
+                self._send_json(HTTPStatus.OK, {"models": models})
                 return
             if self.path == "/v1/sessions":
                 try:
