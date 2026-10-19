@@ -92,7 +92,6 @@ class DecisionEngine:
         if not objective:
             raise ValueError("decision requires a non-empty message")
 
-        normalized = self._tokens(objective)
         planning_required = False
 
         if explicit is True:
