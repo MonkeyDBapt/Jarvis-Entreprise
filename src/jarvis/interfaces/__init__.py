@@ -1,5 +1,7 @@
 """Stable interfaces exposed by JARVIS Enterprise."""
 
+from __future__ import annotations
+
 from .contracts import InterfaceInput, InterfaceOutput
 from .interface import Interface, InterfaceDirection, InterfaceKind
 from .memory_context import MemoryContext, MemoryContextInjector
@@ -9,11 +11,6 @@ from .memory_store import MemoryStore
 from .runtime import AgentRuntime
 from .security import InterfaceSecurityContext, InterfaceSecurityGuard
 from .brick import SpecializedBrickAdapter
-from .cli import INTERFACE_ID as CLI_INTERFACE_ID
-from .cli import build_input, build_parser, build_request, main, run_cli
-from .api import ApiApplication, ApiValidationError, create_server
-from .api import INTERFACE_ID as API_INTERFACE_ID
-from .web import build_parser as build_web_parser, main as web_main
 
 __all__ = [
     "AgentRuntime",
@@ -44,3 +41,35 @@ __all__ = [
     "run_cli",
     "web_main",
 ]
+
+
+def __getattr__(name: str):
+    """Load execution-facing interfaces lazily to keep package imports acyclic."""
+    if name in {"CLI_INTERFACE_ID", "build_input", "build_parser", "build_request", "main", "run_cli"}:
+        from .cli import INTERFACE_ID, build_input, build_parser, build_request, main, run_cli
+
+        return {
+            "CLI_INTERFACE_ID": INTERFACE_ID,
+            "build_input": build_input,
+            "build_parser": build_parser,
+            "build_request": build_request,
+            "main": main,
+            "run_cli": run_cli,
+        }[name]
+
+    if name in {"API_INTERFACE_ID", "ApiApplication", "ApiValidationError", "create_server"}:
+        from .api import INTERFACE_ID, ApiApplication, ApiValidationError, create_server
+
+        return {
+            "API_INTERFACE_ID": INTERFACE_ID,
+            "ApiApplication": ApiApplication,
+            "ApiValidationError": ApiValidationError,
+            "create_server": create_server,
+        }[name]
+
+    if name in {"build_web_parser", "web_main"}:
+        from .web import build_parser, main
+
+        return {"build_web_parser": build_parser, "web_main": main}[name]
+
+    raise AttributeError(name)
