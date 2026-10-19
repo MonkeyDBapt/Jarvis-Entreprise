@@ -11,6 +11,7 @@ from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemory
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
 from jarvis.runtime import data_dir
 from jarvis.personality import profile_from_preferences
+from jarvis.intelligence import model_usage_for_selection
 
 
 @dataclass(slots=True)
@@ -41,6 +42,13 @@ class ProcessingPipeline:
         model = value.payload.get("model", "")
         if not isinstance(model, str):
             raise TypeError("model must be a string")
+        model_selection_id = value.payload.get("model_selection_id")
+        if model_selection_id is not None:
+            if not isinstance(model_selection_id, str) or not model_selection_id.strip():
+                raise ValueError("model_selection_id must be a non-empty string or None")
+            if model.strip():
+                raise ValueError("model and model_selection_id are mutually exclusive")
+        model_usage = model_usage_for_selection(model_selection_id) if model_selection_id else None
         task_id = value.payload.get("task_id")
         if task_id is not None and not isinstance(task_id, str):
             raise TypeError("task_id must be a string or None")
@@ -54,6 +62,7 @@ class ProcessingPipeline:
             project_id=value.project_id,
             planning=value.payload.get("planning") if "planning" in value.payload else None,
             personality_profile=profile_from_preferences(value.payload.get("preferences")),
+            model_usage=model_usage,
         )
 
     async def process(self, value: InterfaceInput) -> InterfaceOutput:
