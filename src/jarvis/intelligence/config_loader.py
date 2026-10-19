@@ -62,6 +62,11 @@ def load_model_registry(path: str | Path | None = None) -> ModelRegistry:
         for required in ("id", "name", "provider", "model_id"):
             if not isinstance(entry.get(required), str) or not entry[required].strip():
                 raise ValueError(f"Le modèle à l'index {index} doit définir '{required}' comme texte non vide.")
+        if entry["model_id"].startswith(("REMPLACER_", "REPLACE_WITH_")):
+            raise ValueError(
+                f"Le modèle '{entry['id']}' utilise encore un identifiant d'exemple ; "
+                "remplacez-le par l'identifiant réel configuré dans Hermes."
+            )
 
         raw_capabilities = entry.get("capabilities", [])
         if not isinstance(raw_capabilities, list) or any(not isinstance(value, str) for value in raw_capabilities):
