@@ -84,6 +84,9 @@ class ApiInterfaceTests(unittest.TestCase):
             self.assertIn("Personnalisation", html)
             self.assertIn("preference-language", html)
             self.assertIn("preferences: getPreferences()", html)
+            self.assertIn("dictation-toggle", html)
+            self.assertIn("SpeechRecognition", html)
+            self.assertIn("peut utiliser un service externe", html)
             self.assertEqual(UI_INTERFACE_ID, "ui")
             self.assertEqual(html, render())
 
