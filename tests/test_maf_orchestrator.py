@@ -77,9 +77,10 @@ class MafOrchestratorTests(unittest.TestCase):
 
         asyncio.run(orchestrator.run(request))
 
-        self.assertEqual(len(hermes.calls), 1)
-        self.assertIn("Langue par défaut : English.", str(hermes.calls[0]["message"]))
-        self.assertIn("Niveau de détail : détaillé.", str(hermes.calls[0]["message"]))
+        self.assertGreaterEqual(len(hermes.calls), 2)
+        execution_message = str(hermes.calls[-1]["message"])
+        self.assertIn("Langue par défaut : English.", execution_message)
+        self.assertIn("Niveau de détail : détaillé.", execution_message)
 
     def test_agent_configuration_provides_default_model(self) -> None:
         orchestrator, hermes = self._orchestrator()
