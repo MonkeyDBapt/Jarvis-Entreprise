@@ -34,6 +34,7 @@ class PersonalityProfile:
             f"Rôle : {self.role}.\n"
             f"Langue par défaut : {self.language}.\n"
             f"Style : {self.tone}.\n"
+            f"Niveau de détail : {self.detail_level}.\n"
             "Principes d'interaction :\n"
             f"{principles}\n"
             "Présentation opérationnelle :\n"
