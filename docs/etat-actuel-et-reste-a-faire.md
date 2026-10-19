@@ -1,0 +1,89 @@
+# JARVIS Enterprise — état de référence et reste à faire
+
+**Mise à jour : 20 octobre 2026**  
+**Référence technique :** branche `main` du dépôt `MonkeyDBapt/Jarvis-Entreprise`, complétée par les validations CI associées aux changements récents.
+
+Ce document distingue les fonctions présentes dans le dépôt des fonctions réellement validées sur le PC cible. Une CI verte ne prouve pas qu'un fournisseur, un modèle local, un microphone ou un navigateur particulier fonctionne sur la machine de l'utilisateur.
+
+## 1. Socle présent dans le dépôt
+
+- Runtime Python, pont Hermes, points d'entrée CLI/API/Web et diagnostic `jarvis-doctor`.
+- Interface Web avec sessions et historique persistants, création/restauration de session et affichage des erreurs.
+- Cœur décisionnel, planification contrôlée, résolution d'agents et exécution MAF.
+- Mémoire opérationnelle et mémoire de contexte utilisateur séparées, avec portée et contrôles explicites.
+- Contrôles de permissions, autonomie bornée, journalisation, vérification et fallback borné.
+- Préférences d'interaction : langue (français/anglais), ton et niveau de détail. Les valeurs sont autorisées par liste, conservées dans le navigateur et ne peuvent pas modifier les permissions.
+- Lecture vocale facultative par la synthèse du navigateur.
+- Dictée vocale facultative par l'API de reconnaissance du navigateur ; le texte reconnu reste modifiable avant envoi.
+- Registre de modèles local optionnel, sélecteur Web de modèles déclarés et routage automatique à partir des capacités requises.
+- Exemple de configuration de modèles sans secret et vérification du registre par `jarvis-doctor`.
+
+## 2. Conditions et limites connues
+
+| Domaine | État réel | Conséquence |
+|---|---|---|
+| Fournisseur / modèle | Hermes peut être installé sans qu'un fournisseur ou un modèle utilisable soit configuré. | Une réponse réelle doit être testée avec `jarvis-doctor --live`. |
+| Sélection automatique | Elle fonctionne uniquement si le registre local contient des modèles correctement déclarés. | Sans registre, JARVIS conserve le modèle par défaut d'Hermes. |
+| Découverte des modèles | Le registre est déclaré manuellement dans `.data/models.json` ou via `JARVIS_MODELS_CONFIG`. | JARVIS ne découvre pas encore automatiquement tous les modèles configurés dans Hermes/Ollama/autres fournisseurs. |
+| Dictée vocale | Dépend de `SpeechRecognition` ou `webkitSpeechRecognition`. | Le navigateur peut envoyer l'audio à un service externe ; ce n'est pas une transcription locale garantie. |
+| Lecture vocale | Utilise la synthèse vocale du navigateur et ses voix installées. | La qualité, la voix et la disponibilité dépendent du navigateur. |
+| Fichiers / images / audio | L'import direct de fichiers, l'analyse d'images et la conversation audio bidirectionnelle ne sont pas validés comme fonctions complètes de l'interface. | Ces capacités restent à concevoir/intégrer et tester. |
+| Mémoire utilisateur | Le socle de mémoire existe, mais l'interface Web ne fournit pas encore un panneau complet pour le profil, la sauvegarde explicite et l'oubli de mémoire. | La continuité par utilisateur/projet doit être vérifiée et exposée proprement avant de la considérer complète dans l'usage courant. |
+| Équipes d'agents | La sélection d'agents et la résolution des étapes existent. | La coordination parallèle d'équipes d'agents n'est pas activée. |
+| Installation | Le script PowerShell et l'installation Hermes sont présents. | Le parcours complet n'a pas été exécuté sur le PC Windows cible ; la configuration d'un fournisseur reste dépendante de la machine. |
+
+## 3. Configuration du registre de modèles
+
+1. Dans PowerShell, à la racine du dépôt, créer le fichier local :
+
+   ```powershell
+   New-Item -ItemType Directory -Force .data | Out-Null
+   Copy-Item .\config\models.example.json .\.data\models.json
+   notepad .\.data\models.json
+   ```
+
+2. Remplacer `REMPLACER_PAR_IDENTIFIANT_HERMES` par l'identifiant exact d'un modèle déjà configuré et appelable par Hermes.
+3. Déclarer uniquement les capacités réellement prises en charge : `text_generation`, `reasoning`, `tool_use`, etc. Ne pas inventer de capacités pour forcer une sélection.
+4. Vérifier le fichier :
+
+   ```powershell
+   .\.venv\Scripts\jarvis-doctor.exe
+   .\.venv\Scripts\jarvis-doctor.exe --live
+   ```
+
+5. Ouvrir `http://127.0.0.1:8080`. Le réglage « Automatique (JARVIS) » utilise le routage lorsque le registre est chargé ; un modèle déclaré peut aussi être choisi explicitement.
+
+Ne place aucune clé API, aucun jeton ni mot de passe dans le registre. Les credentials et le fournisseur restent configurés dans Hermes. Le fichier `.data/models.json` est une configuration locale, pas un fichier à versionner.
+
+Guide détaillé : [Configuration locale du registre de modèles](model-registry.md).
+
+## 4. Interventions humaines encore nécessaires
+
+Ces actions ne peuvent pas être validées à distance depuis le dépôt GitHub :
+
+1. **PC cible :** démarrer JARVIS avec `scripts/start_jarvis.ps1` et confirmer que l'interface s'ouvre et que les sessions persistent.
+2. **Fournisseur réel :** exécuter `jarvis-doctor --live` depuis l'environnement du projet ; corriger la configuration Hermes si le test échoue.
+3. **Modèle local :** confirmer les caractéristiques exactes du PC (RAM, CPU/GPU disponible, espace disque) avant de choisir un modèle local. Ne pas installer de modèle volumineux à l'aveugle.
+4. **Navigateur :** vérifier les réglages, la persistance, la lecture vocale et la dictée. N'activer la dictée que si les conditions de confidentialité du navigateur conviennent.
+5. **Coûts et confidentialité :** confirmer que le fournisseur sélectionné est local ou distant selon le choix de l'utilisateur et qu'aucune clé n'est ajoutée au dépôt.
+
+## 5. Priorités techniques restantes
+
+| Priorité | Travail | Critère de clôture |
+|---|---|---|
+| P0 | Validation réelle sur le PC cible | Installation, redémarrage, modèle réel, sessions et interface validés ; compte rendu conservé. |
+| P1 | Découverte automatique des modèles disponibles dans Hermes | Le registre est généré/synchronisé sans recopier les modèles manuellement, avec validation des capacités et sans exposer de secrets. |
+| P1 | Profil utilisateur et contrôle de la mémoire depuis l'interface | Choix utilisateur/projet, sauvegarde explicite, consultation et oubli fonctionnent avec les permissions prévues. |
+| P1 | Voix entièrement locale | STT/TTS local, activation contrôlée, interruption et historique texte/voix testés sans service vocal externe. |
+| P2 | Entrées multimodales | Import sécurisé de fichiers, images et audio avec limites, validation, permissions et tests. |
+| P2 | Équipes d'agents | Répartition de tâches, dépendances, parallélisme contrôlé, consolidation des résultats, limites de ressources et gestion des échecs testés. |
+| P2 | Parcours d'installation guidé | Détection du système, configuration du fournisseur/modèle, validation de disponibilité et diagnostic lisible sans secrets. |
+| P3 | Distribution générique | Installation propre sur une machine neuve, configuration minimale, mise à jour et retour arrière documentés et testés. |
+
+## 6. Règles de maintien
+
+- Ne pas refaire les audits déjà clos sans anomalie concrète.
+- Ne pas confondre « présent dans le code », « CI réussie » et « testé sur le PC cible ».
+- Ne jamais stocker des credentials dans Git.
+- Garder le modèle local et les services externes optionnels ; aucune dépendance distante ne doit être présentée comme locale.
+- Toute nouvelle fonction doit avoir des tests, une documentation à jour et un statut de validation explicite.
