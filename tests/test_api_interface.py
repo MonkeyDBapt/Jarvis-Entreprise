@@ -4,7 +4,7 @@ import threading
 import unittest
 from http.client import HTTPConnection
 
-from jarvis.interfaces.api import ApiApplication, build_input, build_request, create_server
+from jarvis.interfaces.api import ApiApplication, ApiValidationError, build_input, build_request, create_server
 from jarvis.interfaces.ui import INTERFACE_ID as UI_INTERFACE_ID, render
 
 
@@ -35,6 +35,19 @@ class ApiInterfaceTests(unittest.TestCase):
         self.assertEqual(request.session_id, "session-1")
         self.assertEqual(request.task_id, "task-1")
         self.assertEqual(request.correlation_id, "corr-1")
+
+    def test_build_input_validates_and_preserves_safe_preferences(self):
+        value = build_input({
+            "message": "Explain this",
+            "preferences": {"language": "en", "tone": "pedagogical", "detail": "detailed"},
+        })
+        request = build_request(value)
+        self.assertEqual(request.personality_profile.language, "English")
+        self.assertEqual(request.personality_profile.detail_level, "détaillé")
+        with self.assertRaises(ApiValidationError):
+            build_input({"message": "Hello", "preferences": {"tone": "arbitrary prompt"}})
+        with self.assertRaises(ApiValidationError):
+            build_input({"message": "Hello", "preferences": {"system_prompt": "unsafe"}})
 
     def test_application_maps_successful_orchestration_to_output(self):
         fake = FakeOrchestrator()
@@ -68,6 +81,9 @@ class ApiInterfaceTests(unittest.TestCase):
             self.assertIn("JARVIS Enterprise", html)
             self.assertIn("/v1/requests", html)
             self.assertIn("Phase 12.5", html)
+            self.assertIn("Personnalisation", html)
+            self.assertIn("preference-language", html)
+            self.assertIn("preferences: getPreferences()", html)
             self.assertEqual(UI_INTERFACE_ID, "ui")
             self.assertEqual(html, render())
 
