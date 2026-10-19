@@ -24,9 +24,10 @@ L'interface Web expose des préférences de présentation :
 - langue : français ou anglais ;
 - ton : professionnel, pédagogique, concis/orienté action ou analytique/structuré ;
 - niveau de détail : court, équilibré ou détaillé ;
-- lecture vocale des réponses : activable séparément.
+- lecture vocale des réponses : activable séparément ;
+- dictée vocale du navigateur : disponible uniquement si le navigateur expose une API de reconnaissance vocale.
 
-Les choix de présentation et l'activation de la lecture vocale sont conservés dans le stockage local du navigateur. Les préférences de langue, de ton et de détail sont transmises à JARVIS à chaque requête et appliquées au contexte de personnalité. Les valeurs sont validées par une liste autorisée ; aucun texte de prompt arbitraire n'est accepté. Ces réglages ne modifient jamais les permissions, l'autonomie, les règles de gouvernance ou la politique de sécurité. La lecture vocale utilise la synthèse du navigateur ; sa disponibilité et son comportement dépendent du navigateur et des voix installées.
+Les choix de présentation et l'activation de la lecture vocale sont conservés dans le stockage local du navigateur. Les préférences de langue, de ton et de détail sont transmises à JARVIS à chaque requête et appliquées au contexte de personnalité. Les valeurs sont validées par une liste autorisée ; aucun texte de prompt arbitraire n'est accepté. Ces réglages ne modifient jamais les permissions, l'autonomie, les règles de gouvernance ou la politique de sécurité. La lecture vocale utilise la synthèse du navigateur ; sa disponibilité et son comportement dépendent du navigateur et des voix installées. La dictée est déclenchée uniquement par clic, n'envoie pas de fichier audio à l'API JARVIS et place le texte reconnu dans le champ afin que l'utilisateur puisse le relire avant envoi. Le navigateur ou son fournisseur de reconnaissance peut toutefois transmettre l'audio à un service externe ; cette fonction n'est donc pas présentée comme une transcription locale garantie.
 
 ## Scénarios représentatifs
 1. Question simple : réponse directe, sans exposer inutilement l'architecture interne.
