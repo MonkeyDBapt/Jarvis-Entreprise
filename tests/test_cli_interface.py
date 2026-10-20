@@ -6,13 +6,14 @@ from jarvis.interfaces.cli import build_input, build_parser, build_request
 class CliInterfaceTests(unittest.TestCase):
     def test_parser_builds_normalized_input(self) -> None:
         args = build_parser().parse_args(
-            ["bonjour", "--model", "test-model", "--session-id", "session-1", "--task-id", "task-1"]
+            ["bonjour", "--model", "test-model", "--session-id", "session-1", "--task-id", "task-1", "--agent-id", "custom/researcher"]
         )
         value = build_input(args)
 
         self.assertEqual(value.interface_id, "cli")
         self.assertEqual(value.payload["message"], "bonjour")
         self.assertEqual(value.payload["model"], "test-model")
+        self.assertEqual(value.payload["agent_id"], "custom/researcher")
         self.assertEqual(value.session_id, "session-1")
 
     def test_input_is_converted_to_orchestration_request(self) -> None:
