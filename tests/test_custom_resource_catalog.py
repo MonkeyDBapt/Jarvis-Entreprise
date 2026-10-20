@@ -73,7 +73,7 @@ class CustomResourceCatalogTests(unittest.TestCase):
     def test_rejects_non_utf8_registry_without_leaking_decode_errors(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "resources.json"
-            path.write_bytes(b"\\xff\\xfe")
+            path.write_bytes(b"\xff\xfe")
             with self.assertRaises(ValueError):
                 load_custom_resource_descriptors(path)
 
