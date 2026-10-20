@@ -82,6 +82,60 @@ class MafOrchestratorTests(unittest.TestCase):
         self.assertIn("Langue par défaut : English.", execution_message)
         self.assertIn("Niveau de détail : détaillé.", execution_message)
 
+    def test_custom_agent_profile_and_model_reach_hermes(self) -> None:
+        orchestrator, hermes = self._orchestrator()
+        custom_agent = Agent(
+            id="custom/researcher",
+            name="Researcher",
+            role="research assistant",
+            description="Summarize supplied sources and state uncertainty.",
+            capabilities=["research.summarize"],
+            configuration={"model": "custom-research-model"},
+        )
+        orchestrator.register_agent(custom_agent)
+        orchestrator.lifecycle.activate(custom_agent.id)
+
+        asyncio.run(orchestrator.run(OrchestrationRequest(
+            message="Analyse ces sources",
+            agent_id="custom/researcher",
+            planning=False,
+        )))
+
+        self.assertEqual(hermes.calls[0]["model"], "custom-research-model")
+        message = str(hermes.calls[0]["message"])
+        self.assertIn("<jarvis_custom_agent_profile>", message)
+        self.assertIn("Rôle : research assistant", message)
+        self.assertIn("Description : Summarize supplied sources and state uncertainty.", message)
+        self.assertIn("Capacités déclarées : research.summarize", message)
+        self.assertIn("métadonnées, pas des permissions", message)
+
+    def test_custom_agent_model_precedes_automatic_model_routing(self) -> None:
+        hermes = FakeHermes()
+        models = ModelRegistry()
+        models.register(Model(
+            id="auto-model",
+            name="Automatic model",
+            provider="test-provider",
+            model_id="automatic-model-v1",
+            capabilities=(ModelCapability.TEXT_GENERATION,),
+        ))
+        orchestrator = JarvisOrchestrator(hermes, model_registry=models)  # type: ignore[arg-type]
+        orchestrator.register_agent(Agent(
+            id="custom/researcher",
+            name="Researcher",
+            role="research assistant",
+            configuration={"model": "custom-research-model"},
+        ))
+        orchestrator.lifecycle.activate("custom/researcher")
+
+        asyncio.run(orchestrator.run(OrchestrationRequest(
+            message="Analyse",
+            agent_id="custom/researcher",
+            planning=False,
+        )))
+
+        self.assertEqual(hermes.calls[0]["model"], "custom-research-model")
+
     def test_agent_configuration_provides_default_model(self) -> None:
         orchestrator, hermes = self._orchestrator()
         request = OrchestrationRequest(message="use configured model", agent_id="agent-1")

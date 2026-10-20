@@ -28,6 +28,7 @@ from .permission_assignment import PermissionAssignment, PermissionAssignmentReg
 from .permission_registry import PermissionRegistry
 from .resource import ResourceCatalog, ResourceDescriptor, ResourceKind
 from .custom_resource_catalog import custom_resource_config_path, load_custom_resource_descriptors
+from .custom_agent_registry import custom_agent_config_path, load_custom_agent_definitions
 from .custom_tool_registry import custom_tool_config_path, load_custom_tool_definitions
 from .resource_catalog_sync import synchronize_resource_catalog
 from .security import SecurityController, SecurityControlledExecutor, SecurityRule
@@ -55,6 +56,7 @@ __all__ = [
     "ResourceKind", "RiskLevel", "SecurityController", "synchronize_resource_catalog",
     "custom_resource_config_path", "load_custom_resource_descriptors",
     "custom_tool_config_path", "load_custom_tool_definitions",
+    "custom_agent_config_path", "load_custom_agent_definitions",
     "SecurityControlledExecutor", "SecurityRule", "SpecializedBrick",
     "SpecializedBrickControl", "SpecializedBrickIntegration",
     "SpecializedBrickRegistry", "SupervisionDecision", "SupervisionEvaluator",

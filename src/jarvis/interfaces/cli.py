@@ -20,6 +20,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("message", help="Message à transmettre à JARVIS.")
     parser.add_argument("--model", default="", help="Identifiant du modèle à utiliser.")
+    parser.add_argument("--agent-id", default=None, help="Identifiant explicite d’agent, par exemple custom/researcher.")
     parser.add_argument("--session-id", default=None, help="Identifiant de session.")
     parser.add_argument("--task-id", default=None, help="Identifiant de tâche.")
     parser.add_argument("--user-id", default=None, help="Identifiant utilisateur pour le contexte mémorisé.")
@@ -33,6 +34,7 @@ def build_input(args: argparse.Namespace) -> InterfaceInput:
         payload={
             "message": args.message,
             "model": args.model,
+            "agent_id": args.agent_id,
             "task_id": args.task_id,
         },
         session_id=args.session_id,

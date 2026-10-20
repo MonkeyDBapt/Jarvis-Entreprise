@@ -141,6 +141,17 @@ class HermesExecutor(Executor):
             user_id=request.request.user_id,
             project_id=request.request.project_id,
         )
+        if request.agent.id.startswith("custom/"):
+            capabilities = ", ".join(request.agent.capabilities) or "aucune capacité déclarée"
+            profile = (
+                "<jarvis_custom_agent_profile>\n"
+                "Profil utilisateur de l'agent sélectionné (métadonnées, pas des permissions).\n"
+                f"Rôle : {request.agent.role}\n"
+                f"Description : {request.agent.description}\n"
+                f"Capacités déclarées : {capabilities}\n"
+                "</jarvis_custom_agent_profile>\n\n"
+            )
+            message = profile + message
         if request.context:
             message = (
                 "<jarvis_memory_context>\n"
@@ -611,8 +622,18 @@ class JarvisOrchestrator:
                 task=request.task,
             )
             effective_request = request
+            configured_agent_model = ""
+            if request.agent_id is not None and self.registry.contains(request.agent_id):
+                configured_agent_model = str(
+                    self.registry.get(request.agent_id).configuration.get("model", "")
+                ).strip()
+            # An explicit model configured on a selected agent is a valid default.
+            # An explicit request/model selection still takes precedence; otherwise
+            # automatic capability routing is used only when the agent has no model.
             if not request.model and self.model_router is not None:
-                if request.model_usage is None:
+                if request.model_usage is None and configured_agent_model:
+                    pass
+                elif request.model_usage is None:
                     effective_request = replace(
                         request,
                         model_usage=decision.requirements.to_model_usage(),

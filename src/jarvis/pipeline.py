@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from jarvis.agents import create_first_operational_agent
+from jarvis.core import load_custom_agent_definitions
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextMemory
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
@@ -52,11 +53,17 @@ class ProcessingPipeline:
         task_id = value.payload.get("task_id")
         if task_id is not None and not isinstance(task_id, str):
             raise TypeError("task_id must be a string or None")
+        agent_id = value.payload.get("agent_id")
+        if agent_id is not None and (
+            not isinstance(agent_id, str) or not agent_id.strip()
+        ):
+            raise ValueError("agent_id must be a non-empty string or None")
         return OrchestrationRequest(
             message=message,
             model=model,
             session_id=value.session_id,
             task_id=task_id,
+            agent_id=agent_id,
             correlation_id=value.correlation_id,
             user_id=value.user_id,
             project_id=value.project_id,
@@ -93,6 +100,19 @@ class ProcessingPipeline:
             combined_context = "\n".join(part for part in (user_context, memory_context) if part)
 
             operational_agent = create_first_operational_agent(orchestrator, model=request.model)
+            selected_custom_agent = None
+            if request.agent_id and request.agent_id.startswith("custom/"):
+                selected_custom_agent = next(
+                    (
+                        agent for agent in load_custom_agent_definitions()
+                        if agent.id == request.agent_id
+                    ),
+                    None,
+                )
+                if selected_custom_agent is None:
+                    raise ValueError(
+                        f"L'agent personnalisé '{request.agent_id}' est absent, désactivé ou invalide."
+                    )
             if combined_context:
                 injector = _StaticMemoryContextInjector(combined_context)
                 if hasattr(orchestrator, "memory_context_injector"):
@@ -102,11 +122,16 @@ class ProcessingPipeline:
 
             if isinstance(orchestrator, JarvisOrchestrator):
                 operational_agent.prepare()
+                if selected_custom_agent is not None:
+                    orchestrator.register_agent(selected_custom_agent)
+                    orchestrator.lifecycle.activate(selected_custom_agent.id)
                 response = await orchestrator.run(request)
                 response = operational_agent.execute_capability(response)
             else:
                 if hasattr(orchestrator, "register_agent"):
                     orchestrator.register_agent(operational_agent.definition)
+                    if selected_custom_agent is not None:
+                        orchestrator.register_agent(selected_custom_agent)
                 response = await orchestrator.run(request)
 
             self.memory.remember_exchange(request.session_id, value.payload["message"], response)

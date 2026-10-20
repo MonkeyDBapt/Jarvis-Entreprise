@@ -40,6 +40,23 @@ class ApiValidationError(ValueError):
 
 
 _SCOPE_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_AGENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$")
+
+
+def _optional_agent_id(payload: dict[str, Any]) -> str | None:
+    value = payload.get("agent_id")
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ApiValidationError("agent_id must be a string or null")
+    value = value.strip()
+    if not value:
+        raise ApiValidationError("agent_id must not be empty")
+    if not _AGENT_ID_PATTERN.fullmatch(value) or any(
+        part in {"", ".", ".."} for part in value.split("/")
+    ):
+        raise ApiValidationError("agent_id contains invalid characters or path segments")
+    return value
 
 
 def _optional_scope_id(payload: dict[str, Any], field_name: str) -> str | None:
@@ -88,11 +105,14 @@ def build_input(payload: dict[str, Any]) -> InterfaceInput:
 
     user_id = _optional_scope_id(payload, "user_id")
     project_id = _optional_scope_id(payload, "project_id")
+    agent_id = _optional_agent_id(payload)
     request_payload: dict[str, Any] = {
         "message": message,
         "model": model,
         "task_id": payload.get("task_id"),
     }
+    if agent_id:
+        request_payload["agent_id"] = agent_id
     if user_id:
         request_payload["user_id"] = user_id
     if project_id:
@@ -136,6 +156,7 @@ def build_request(value: InterfaceInput):
         model=str(value.payload.get("model", "")),
         session_id=value.session_id,
         task_id=value.payload.get("task_id"),
+        agent_id=value.payload.get("agent_id"),
         correlation_id=value.correlation_id,
         personality_profile=profile_from_preferences(value.payload.get("preferences")),
         user_id=value.payload.get("user_id"),
