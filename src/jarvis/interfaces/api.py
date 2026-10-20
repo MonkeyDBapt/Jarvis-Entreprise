@@ -7,6 +7,7 @@ import json
 import re
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, unquote, urlparse
 from typing import Any, Callable
 from uuid import uuid4
 
@@ -14,8 +15,9 @@ from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.interfaces.ui import content_bytes
 from jarvis.intelligence import ModelCapability, load_model_registry, model_usage_for_selection
 from jarvis.pipeline import ProcessingPipeline
+from jarvis.memory import SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextCategory, UserContextItem, UserContextMemory
 from jarvis.personality import profile_from_preferences
-from jarvis.runtime import HermesAdapter, bind_host, bind_port
+from jarvis.runtime import HermesAdapter, bind_host, bind_port, data_dir
 
 INTERFACE_ID = "api"
 
@@ -187,6 +189,126 @@ class ApiApplication:
             for model in registry.list()
             if model.supports(ModelCapability.TEXT_GENERATION)
         ]
+
+    def memory_management_allowed(self) -> bool:
+        """Only expose user-memory management over a loopback-bound API."""
+        host = bind_host().strip().lower()
+        return host in {"127.0.0.1", "localhost", "::1"}
+
+    def _open_user_context_memory(self) -> UserContextMemory:
+        path = data_dir() / "memory.sqlite3"
+        store = SQLiteMemoryStore(path)
+        retriever = SQLiteMemoryRetriever(path)
+        return UserContextMemory(store, retriever)
+
+    @staticmethod
+    def _user_memory_record(memory: Any) -> dict[str, object]:
+        metadata = memory.metadata
+        return {
+            "id": memory.id,
+            "content": memory.content,
+            "category": metadata.get("category", "preference"),
+            "project_id": metadata.get("project_id"),
+            "source": metadata.get("source", "explicit"),
+            "created_at": metadata.get("created_at"),
+            "updated_at": metadata.get("updated_at"),
+        }
+
+    def list_user_memories(
+        self,
+        user_id: str,
+        project_id: str | None = None,
+        *,
+        limit: int = 100,
+    ) -> list[dict[str, object]]:
+        if not self.memory_management_allowed():
+            raise PermissionError("La gestion de mémoire utilisateur est réservée à une API liée à la boucle locale.")
+        user_id = _optional_scope_id({"user_id": user_id}, "user_id") or ""
+        if not user_id:
+            raise ApiValidationError("user_id is required to list memories")
+        project_id = _optional_scope_id({"project_id": project_id}, "project_id")
+        if limit < 1 or limit > 200:
+            raise ApiValidationError("limit must be between 1 and 200")
+        memory = self._open_user_context_memory()
+        try:
+            items = memory.list_items(user_id=user_id, project_id=project_id, limit=limit)
+            records = []
+            for item in items:
+                stored = memory.store.get(item.memory_id) if item.memory_id else None
+                if stored is not None:
+                    records.append(self._user_memory_record(stored))
+            return records
+        finally:
+            memory.close()
+
+    def remember_user_memory(self, payload: dict[str, Any]) -> dict[str, object]:
+        if not self.memory_management_allowed():
+            raise PermissionError("La gestion de mémoire utilisateur est réservée à une API liée à la boucle locale.")
+        allowed_fields = {"user_id", "project_id", "content", "category", "sensitive"}
+        unknown_fields = set(payload) - allowed_fields
+        if unknown_fields:
+            raise ApiValidationError("Unknown memory fields: " + ", ".join(sorted(unknown_fields)))
+        user_id = _optional_scope_id(payload, "user_id")
+        if not user_id:
+            raise ApiValidationError("user_id is required to remember a memory")
+        project_id = _optional_scope_id(payload, "project_id")
+        content = payload.get("content")
+        if not isinstance(content, str) or not content.strip():
+            raise ApiValidationError("content must be a non-empty string")
+        if len(content.strip()) > 2000:
+            raise ApiValidationError("content must not exceed 2000 characters")
+        if payload.get("sensitive", False):
+            raise PermissionError("L'interface Web ne peut pas enregistrer de mémoire sensible.")
+        try:
+            category = UserContextCategory(payload.get("category", UserContextCategory.PREFERENCE.value))
+        except ValueError as exc:
+            raise ApiValidationError("category must be profile, preference, project or conversation") from exc
+
+        memory = self._open_user_context_memory()
+        try:
+            stored = memory.remember(
+                UserContextItem(
+                    content=content.strip(),
+                    category=category,
+                    user_id=user_id,
+                    project_id=project_id,
+                    source="explicit-web",
+                    sensitive=False,
+                ),
+                allow_sensitive=False,
+            )
+            return self._user_memory_record(stored)
+        finally:
+            memory.close()
+
+    def forget_user_memory(
+        self,
+        memory_id: str,
+        user_id: str,
+        project_id: str | None = None,
+    ) -> bool:
+        if not self.memory_management_allowed():
+            raise PermissionError("La gestion de mémoire utilisateur est réservée à une API liée à la boucle locale.")
+        if not memory_id or not _SCOPE_ID_PATTERN.fullmatch(memory_id):
+            raise ApiValidationError("memory_id must be a valid identifier")
+        user_id = _optional_scope_id({"user_id": user_id}, "user_id") or ""
+        if not user_id:
+            raise ApiValidationError("user_id is required to forget a memory")
+        project_id = _optional_scope_id({"project_id": project_id}, "project_id")
+        memory = self._open_user_context_memory()
+        try:
+            existing = memory.store.get(memory_id)
+            if existing is None:
+                return False
+            metadata = existing.metadata
+            if metadata.get("context_domain") != "user" or metadata.get("user_id") != user_id:
+                raise PermissionError("Cette mémoire n'appartient pas à l'identifiant utilisateur indiqué.")
+            allowed_projects = {project_id, None} if project_id is not None else {None}
+            if metadata.get("project_id") not in allowed_projects:
+                raise PermissionError("Cette mémoire appartient à un autre espace projet.")
+            return memory.forget(memory_id, user_id=user_id)
+        finally:
+            memory.close()
 
     async def handle_request(self, payload: dict[str, Any]) -> InterfaceOutput:
         try:
