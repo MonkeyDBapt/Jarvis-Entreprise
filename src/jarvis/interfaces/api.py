@@ -156,6 +156,7 @@ def build_request(value: InterfaceInput):
         model=str(value.payload.get("model", "")),
         session_id=value.session_id,
         task_id=value.payload.get("task_id"),
+        agent_id=value.payload.get("agent_id"),
         correlation_id=value.correlation_id,
         personality_profile=profile_from_preferences(value.payload.get("preferences")),
         user_id=value.payload.get("user_id"),
