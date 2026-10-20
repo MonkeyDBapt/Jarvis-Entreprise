@@ -14,6 +14,9 @@ from uuid import uuid4
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.interfaces.ui import content_bytes
 from jarvis.intelligence import ModelCapability, load_model_registry, model_usage_for_selection
+from jarvis.capabilities import BUILTIN_CAPABILITIES
+from jarvis.core import Agent, AgentRegistry, CapabilityRegistry, ResourceCatalog, synchronize_resource_catalog
+from jarvis.integrations.tool_boundary import build_default_tool_registry
 from jarvis.pipeline import ProcessingPipeline
 from jarvis.memory import SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextCategory, UserContextItem, UserContextMemory
 from jarvis.personality import profile_from_preferences
@@ -190,6 +193,45 @@ class ApiApplication:
             }
             for model in registry.list()
             if model.supports(ModelCapability.TEXT_GENERATION)
+        ]
+
+    def get_resources(self) -> list[dict[str, object]]:
+        """Build a fresh, secret-free resource snapshot from current local registries."""
+        models = load_model_registry()
+        agents = AgentRegistry()
+        agents.register(
+            Agent(
+                id="jarvis-assistant",
+                name="JARVIS Assistant",
+                role="general assistant",
+                description="First operational JARVIS agent connected to the orchestration runtime.",
+                capabilities=[capability.id for capability in BUILTIN_CAPABILITIES],
+            )
+        )
+        capabilities = CapabilityRegistry()
+        for capability in BUILTIN_CAPABILITIES:
+            capabilities.register(capability)
+        tools = build_default_tool_registry()
+        catalog = ResourceCatalog()
+        synchronize_resource_catalog(
+            catalog,
+            models=models,
+            agents=agents,
+            capabilities=capabilities,
+            tools=tools,
+        )
+        return [
+            {
+                "id": resource.id,
+                "kind": resource.kind.value,
+                "name": resource.name,
+                "description": resource.description,
+                "capabilities": list(resource.capabilities),
+                "constraints": dict(resource.constraints),
+                "metadata": dict(resource.metadata),
+                "enabled": resource.enabled,
+            }
+            for resource in sorted(catalog.list(), key=lambda item: item.id)
         ]
 
     def memory_management_allowed(self) -> bool:
@@ -470,6 +512,19 @@ def make_handler(application: ApiApplication):
                     )
                     return
                 self._send_json(HTTPStatus.OK, {"models": models})
+                return
+            if urlparse(self.path).path == "/v1/resources":
+                try:
+                    resources = application.get_resources()
+                except Exception:
+                    # Never return raw provider configuration or internal exceptions from
+                    # the resource inventory endpoint.
+                    self._send_json(
+                        HTTPStatus.INTERNAL_SERVER_ERROR,
+                        {"error": "Resource catalog unavailable; validate the local configuration."},
+                    )
+                    return
+                self._send_json(HTTPStatus.OK, {"resources": resources, "count": len(resources)})
                 return
             if urlparse(self.path).path == "/v1/memories/export":
                 if not application.memory_management_allowed():
