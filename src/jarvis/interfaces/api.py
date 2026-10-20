@@ -469,6 +469,28 @@ def make_handler(application: ApiApplication):
                     return
                 self._send_json(HTTPStatus.OK, {"models": models})
                 return
+            if urlparse(self.path).path == "/v1/memories/export":
+                if not application.memory_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "User memory management is available only on loopback."})
+                    return
+                query = parse_qs(urlparse(self.path).query)
+                user_id = query.get("user_id", [""])[0]
+                try:
+                    memories = application.export_user_memories(user_id)
+                except (ApiValidationError, TypeError, ValueError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except Exception as exc:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS memory export error: {exc}"})
+                    return
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"user_id": user_id, "memories": memories, "sensitive_included": False},
+                )
+                return
             if urlparse(self.path).path == "/v1/memories":
                 if not application.memory_management_allowed():
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "User memory management is available only on loopback."})
@@ -570,15 +592,41 @@ def make_handler(application: ApiApplication):
 
         def do_DELETE(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
+            if not application.memory_management_allowed():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "User memory management is available only on loopback."})
+                return
+            query = parse_qs(parsed.query)
+            if parsed.path == "/v1/memories":
+                if query.get("confirm", [""])[0].casefold() != "true":
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "Bulk memory deletion requires confirm=true."},
+                    )
+                    return
+                user_id = query.get("user_id", [""])[0]
+                project_id = query.get("project_id", [None])[0]
+                try:
+                    deleted_count = application.forget_all_user_memories(user_id, project_id)
+                except (ApiValidationError, TypeError, ValueError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except Exception as exc:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS memory deletion error: {exc}"})
+                    return
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"deleted_count": deleted_count, "user_id": user_id, "project_id": project_id},
+                )
+                return
+
             prefix = "/v1/memories/"
             if not parsed.path.startswith(prefix):
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
                 return
-            if not application.memory_management_allowed():
-                self._send_json(HTTPStatus.FORBIDDEN, {"error": "User memory management is available only on loopback."})
-                return
             memory_id = unquote(parsed.path[len(prefix):]).strip("/")
-            query = parse_qs(parsed.query)
             user_id = query.get("user_id", [""])[0]
             project_id = query.get("project_id", [None])[0]
             try:
