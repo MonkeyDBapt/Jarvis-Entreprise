@@ -622,8 +622,18 @@ class JarvisOrchestrator:
                 task=request.task,
             )
             effective_request = request
+            configured_agent_model = ""
+            if request.agent_id is not None and self.registry.contains(request.agent_id):
+                configured_agent_model = str(
+                    self.registry.get(request.agent_id).configuration.get("model", "")
+                ).strip()
+            # An explicit model configured on a selected agent is a valid default.
+            # An explicit request/model selection still takes precedence; otherwise
+            # automatic capability routing is used only when the agent has no model.
             if not request.model and self.model_router is not None:
-                if request.model_usage is None:
+                if request.model_usage is None and configured_agent_model:
+                    pass
+                elif request.model_usage is None:
                     effective_request = replace(
                         request,
                         model_usage=decision.requirements.to_model_usage(),
