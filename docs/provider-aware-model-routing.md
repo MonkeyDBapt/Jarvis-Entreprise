@@ -42,3 +42,17 @@ Le champ `provider` reste une étiquette de catalogue. Les paramètres d'exécut
 ## Vérification
 
 La CI couvre la résolution du modèle, le transport des paramètres et la compatibilité du contrat de runtime. Une validation réelle exige encore un endpoint accessible et un modèle configuré dans Hermes. Un endpoint déclaré dans le registre n'est pas automatiquement installé, démarré ni authentifié.
+
+## Découverte des modèles Ollama installés
+
+La découverte est explicite et n'est pas lancée automatiquement au démarrage. Démarre d'abord Ollama et installe les modèles souhaités ; JARVIS ne télécharge aucun modèle :
+
+```powershell
+.\\.venv\\Scripts\\python.exe -m jarvis.intelligence.config_cli discover-ollama
+.\\.venv\\Scripts\\python.exe -m jarvis.intelligence.config_cli list
+.\\.venv\\Scripts\\python.exe -m jarvis.intelligence.config_cli validate
+```
+
+Par défaut, la commande contacte uniquement l'API indiquée par `http://127.0.0.1:11434`. Pour un autre endpoint choisi explicitement, utilise `--url` ou la variable `JARVIS_OLLAMA_URL`. Les URL avec identifiants intégrés, paramètres ou fragment sont refusées.
+
+La commande ajoute seulement les modèles absents du registre, conserve les entrées existantes et est idempotente. Les modèles découverts ne reçoivent que la capacité `text_generation`, car l'API de tags ne prouve pas de façon fiable les capacités avancées. Le routage utilise l'endpoint compatible OpenAI d'Ollama (`/v1`) via Hermes ; il faut vérifier que la version Hermes installée accepte ces paramètres. Aucun test de découverte ne nécessite un vrai serveur : la CI utilise des réponses simulées.
