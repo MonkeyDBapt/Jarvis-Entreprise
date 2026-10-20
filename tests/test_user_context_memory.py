@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
+from jarvis.core.memory import Memory, MemoryType
 from jarvis.interfaces.memory_retriever import MemorySearchResult
 from jarvis.memory import SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextCategory, UserContextItem, UserContextMemory
 from jarvis.memory.lifecycle import expiration_metadata
@@ -246,6 +247,20 @@ class UserContextMemoryTests(unittest.TestCase):
             [memory.content for memory in self.store.list_by_metadata("user_id", "user-2")],
             ["Autre utilisateur"],
         )
+
+    def test_forget_all_does_not_delete_operational_memory(self) -> None:
+        self.memory.remember(UserContextItem("User context", UserContextCategory.PROFILE, "user-1"))
+        operational = Memory(
+            id="operational-memory",
+            content="Operational data",
+            memory_type=MemoryType.LONG_TERM,
+            scope="user:user-1",
+            metadata={"user_id": "user-1", "source": "operational"},
+        )
+        self.store.save(operational)
+
+        self.assertEqual(self.memory.forget_all(user_id="user-1"), 1)
+        self.assertIsNotNone(self.store.get("operational-memory"))
 
     def test_forget_all_project_scope_preserves_global_and_other_projects(self) -> None:
         self.memory.remember(UserContextItem("Profil global", UserContextCategory.PROFILE, "user-1"))
