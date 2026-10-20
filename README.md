@@ -112,4 +112,4 @@ Exemple sans secrets : **config/models.example.json**. Guide et schéma : [docs/
 
 ## Prévalidation Python sous Windows
 
-Le script choisit une version Python installée comprise entre 3.10 et 3.14, en privilégiant le lanceur `py` lorsqu'il est disponible. Il refuse de réutiliser un environnement `.venv` incompatible et ne le supprime jamais automatiquement.
+Le script choisit une version Python installée comprise entre 3.10 et 3.14, en privilégiant le lanceur `py` lorsqu'il est disponible. Il refuse de réutiliser un environnement `.venv` incompatible et ne le supprime jamais automatiquement. Le contrôle sans installation peut être exécuté avec `.\scripts\start_jarvis.ps1 -CheckPythonOnly` ; il ne crée ni environnement virtuel ni modèle.
