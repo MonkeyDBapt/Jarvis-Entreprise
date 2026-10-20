@@ -157,6 +157,26 @@ class ModelConfigCliTests(unittest.TestCase):
         self.assertFalse(path.exists())
         opener.assert_not_called()
 
+    def test_discover_ollama_rejects_invalid_payload_without_creating_registry(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            response = io.BytesIO(json.dumps({"unexpected": []}).encode("utf-8"))
+            with patch("jarvis.intelligence.config_cli.urlopen", return_value=response):
+                result = discover_ollama(path)
+        self.assertEqual(result, 1)
+        self.assertFalse(path.exists())
+
+    def test_discover_ollama_preserves_invalid_existing_registry(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            original = '{"version": 1, "models": "not-a-list"}'
+            path.write_text(original, encoding="utf-8")
+            response = io.BytesIO(json.dumps({"models": [{"name": "qwen3:4b"}]}).encode("utf-8"))
+            with patch("jarvis.intelligence.config_cli.urlopen", return_value=response):
+                result = discover_ollama(path)
+            self.assertEqual(result, 1)
+            self.assertEqual(path.read_text(encoding="utf-8"), original)
+
     def test_configure_refuses_placeholder_model_id(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "models.json"
