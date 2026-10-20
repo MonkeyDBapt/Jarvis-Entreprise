@@ -18,7 +18,7 @@ L'autonomie adaptative résout le niveau d'autonomie à partir de la permission 
 
 ## Bloc 7 — Mémoire utilisateur / Contexte
 
-La mémoire utilisateur est séparée de la mémoire opérationnelle et structurée par utilisateur, projet et catégorie (`profile`, `preference`, `project`, `conversation`). Les entrées sont explicites, contrôlables et limitées en contexte ; les contenus sensibles nécessitent une autorisation explicite. Voir docs/bloc-7-memoire-utilisateur-contexte.md.
+La mémoire utilisateur est séparée de la mémoire opérationnelle et structurée par utilisateur, projet et catégorie (`profile`, `preference`, `project`, `conversation`). Les entrées sont explicites, contrôlables et limitées en contexte ; les contenus sensibles nécessitent une autorisation explicite. Voir docs/bloc-7-memoire-utilisateur-contexte.md. Le panneau Web propose aussi l'export JSON des souvenirs non sensibles et la suppression confirmée d'un projet ou de tout le profil : [gouvernance de la mémoire](docs/memory-governance.md).
 
 
 ## Bloc 6 — Agents / Organisation
