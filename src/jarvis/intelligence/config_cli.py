@@ -239,7 +239,7 @@ def discover_openai_compatible(
     provider_label = provider_label.strip()
     hermes_provider = hermes_provider.strip()
     api_mode = api_mode.strip()
-    if not isinstance(base_url, str) or not base_url.strip() or any(ord(character) < 32 for character in base_url):
+    if not isinstance(base_url, str) or not base_url.strip() or any(ord(character) < 32 or character.isspace() for character in base_url):
         print("L'URL de base doit être un texte HTTP(S) non vide sans caractères de contrôle.", file=sys.stderr)
         return 1
 
@@ -295,8 +295,8 @@ def discover_openai_compatible(
     headers = {"Accept": "application/json"}
     if api_key is not None:
         headers["Authorization"] = f"Bearer {api_key}"
-    request = Request(normalized_base_url + "/models", headers=headers, method="GET")
     try:
+        request = Request(normalized_base_url + "/models", headers=headers, method="GET")
         with urlopen(request, timeout=timeout) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except (OSError, URLError, TimeoutError, UnicodeDecodeError, ValueError) as exc:
