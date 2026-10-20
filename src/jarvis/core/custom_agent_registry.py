@@ -20,6 +20,10 @@ _SUSPICIOUS_TEXT_PATTERN = re.compile(
 _ALLOWED_ENTRY_KEYS = {"id", "name", "role", "description", "capabilities", "model", "enabled"}
 
 
+def _has_control_characters(value: str) -> bool:
+    return any(ord(character) < 32 or ord(character) == 127 for character in value)
+
+
 def custom_agent_config_path(path: str | Path | None = None) -> Path:
     """Resolve the custom-agent manifest path without creating it."""
     if path is not None:
@@ -86,10 +90,13 @@ def load_custom_agent_definitions(path: str | Path | None = None) -> list[Agent]
         if not isinstance(description, str) or len(description) > 500:
             raise ValueError(f"La description de {agent_id} dépasse 500 caractères.")
         if any(
-            _SUSPICIOUS_TEXT_PATTERN.search(value)
+            _has_control_characters(value) or _SUSPICIOUS_TEXT_PATTERN.search(value)
             for value in (name, role, description)
         ):
-            raise ValueError(f"Le texte de {agent_id} contient une URL ou un motif de secret interdit.")
+            raise ValueError(
+                f"Le texte de {agent_id} contient des caractères de contrôle, une URL "
+                "ou un motif de secret interdit."
+            )
 
         raw_capabilities = entry.get("capabilities", [])
         if not isinstance(raw_capabilities, list) or len(raw_capabilities) > MAX_CAPABILITIES:
@@ -104,8 +111,11 @@ def load_custom_agent_definitions(path: str | Path | None = None) -> list[Agent]
         model = entry.get("model", "")
         if not isinstance(model, str) or len(model.strip()) > 200:
             raise ValueError(f"Le modèle de {agent_id} doit être une chaîne de 200 caractères maximum.")
-        if model and _SUSPICIOUS_TEXT_PATTERN.search(model):
-            raise ValueError(f"Le modèle de {agent_id} contient une URL ou un motif de secret interdit.")
+        if _has_control_characters(model) or (model and _SUSPICIOUS_TEXT_PATTERN.search(model)):
+            raise ValueError(
+                f"Le modèle de {agent_id} contient des caractères de contrôle, une URL "
+                "ou un motif de secret interdit."
+            )
         enabled = entry.get("enabled", True)
         if not isinstance(enabled, bool):
             raise ValueError(f"Le champ 'enabled' de {agent_id} doit être booléen.")
