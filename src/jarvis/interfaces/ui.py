@@ -49,6 +49,9 @@ _HTML = r'''<!doctype html>
     .memory-item p { margin: 0 0 8px; white-space: pre-wrap; }
     .memory-item small { display: block; color: var(--muted); margin-bottom: 8px; }
     .memory-item button { width: auto; padding: 6px 10px; }
+    .memory-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .memory-actions button { width: auto; font-size: .78rem; padding: 7px 9px; }
+    #memory-delete-all { border-color: var(--danger); }
     .section-label { color: var(--muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; padding: 0 8px; }
     #sessions { display: flex; flex-direction: column; gap: 5px; overflow-y: auto; }
     .session-item { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; background: transparent; border-color: transparent; padding: 9px 10px; }
@@ -145,6 +148,11 @@ _HTML = r'''<!doctype html>
         </select>
       </label>
       <button id="memory-save" type="button">Enregistrer explicitement</button>
+      <div class="memory-actions">
+        <button id="memory-export" type="button">Exporter le profil JSON</button>
+        <button id="memory-delete-project" type="button" disabled>Effacer ce projet</button>
+        <button id="memory-delete-all" type="button">Effacer tout le profil</button>
+      </div>
       <p id="memory-status" class="hint">Chargement des souvenirs…</p>
       <ul id="memory-list" aria-live="polite"></ul>
     </details>
@@ -206,6 +214,9 @@ _HTML = r'''<!doctype html>
   const memoryContentInput = document.getElementById('memory-content');
   const memoryCategorySelect = document.getElementById('memory-category');
   const memorySaveButton = document.getElementById('memory-save');
+  const memoryExportButton = document.getElementById('memory-export');
+  const memoryDeleteProjectButton = document.getElementById('memory-delete-project');
+  const memoryDeleteAllButton = document.getElementById('memory-delete-all');
   const memoryStatus = document.getElementById('memory-status');
   const memoryList = document.getElementById('memory-list');
   const storageKey = 'jarvis-session-id';
@@ -275,6 +286,7 @@ _HTML = r'''<!doctype html>
       return;
     }
     localStorage.setItem(memoryScopeStorageKey, JSON.stringify(scope));
+    memoryDeleteProjectButton.disabled = !scope.project_id;
     status.textContent = 'Portée mémoire enregistrée sur cet appareil.';
     refreshUserMemories();
   }
@@ -381,6 +393,65 @@ _HTML = r'''<!doctype html>
     }
   }
 
+  async function exportUserMemories() {
+    const scope = getMemoryScope();
+    if (!scope.user_id || !isValidScopeId(scope.user_id)) {
+      memoryStatus.textContent = 'Renseignez un identifiant de profil mémoire valide.';
+      return;
+    }
+    memoryExportButton.disabled = true;
+    try {
+      const response = await fetch('/v1/memories/export?user_id=' + encodeURIComponent(scope.user_id));
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Impossible d’exporter les souvenirs.');
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {type: 'application/json;charset=utf-8'});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'jarvis-memory-' + scope.user_id + '.json';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      memoryStatus.textContent = payload.memories.length + ' souvenir(s) exporté(s). Les données sensibles sont exclues.';
+    } catch (error) {
+      memoryStatus.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      memoryExportButton.disabled = false;
+    }
+  }
+
+  async function deleteAllUserMemories(projectOnly) {
+    const scope = getMemoryScope();
+    if (!scope.user_id || !isValidScopeId(scope.user_id) || !isValidScopeId(scope.project_id)) {
+      memoryStatus.textContent = 'Renseignez des identifiants mémoire valides.';
+      return;
+    }
+    if (projectOnly && !scope.project_id) {
+      memoryStatus.textContent = 'Renseignez un identifiant de projet pour effacer ce projet.';
+      return;
+    }
+    const target = projectOnly
+      ? 'le projet "' + scope.project_id + '" du profil "' + scope.user_id + '"'
+      : 'tout le profil "' + scope.user_id + '", tous projets confondus';
+    if (!window.confirm('Supprimer définitivement ' + target + ' ? Cette action est irréversible.')) return;
+    const button = projectOnly ? memoryDeleteProjectButton : memoryDeleteAllButton;
+    button.disabled = true;
+    try {
+      const params = new URLSearchParams({user_id: scope.user_id, confirm: 'true'});
+      if (projectOnly) params.set('project_id', scope.project_id);
+      const response = await fetch('/v1/memories?' + params.toString(), {method: 'DELETE'});
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Impossible de supprimer les souvenirs.');
+      memoryStatus.textContent = payload.deleted_count + ' souvenir(s) supprimé(s).';
+      await refreshUserMemories();
+    } catch (error) {
+      memoryStatus.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      button.disabled = projectOnly && !getMemoryScope().project_id;
+    }
+  }
+
   async function forgetUserMemory(memory) {
     if (!window.confirm('Oublier ce souvenir ?\n\n' + memory.content)) return;
     const query = memoryScopeQuery();
@@ -398,8 +469,12 @@ _HTML = r'''<!doctype html>
   }
 
   loadMemoryScope();
+  memoryDeleteProjectButton.disabled = !projectIdInput.value.trim();
   [userIdInput, projectIdInput].forEach(control => control.addEventListener('change', saveMemoryScope));
   memorySaveButton.addEventListener('click', saveUserMemory);
+  memoryExportButton.addEventListener('click', exportUserMemories);
+  memoryDeleteProjectButton.addEventListener('click', () => deleteAllUserMemories(true));
+  memoryDeleteAllButton.addEventListener('click', () => deleteAllUserMemories(false));
 
   async function loadAvailableModels() {
     try {
