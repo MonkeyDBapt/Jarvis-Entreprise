@@ -179,11 +179,13 @@ _HTML = r'''<!doctype html>
         <div>
           <div id="status">Prêt.</div>
           <div class="hint">Entrée : envoyer · Maj+Entrée : nouvelle ligne</div>
-          <div class="hint">La dictée vocale dépend du navigateur et peut utiliser un service externe ; seul le texte transcrit est envoyé à JARVIS.</div>
+          <div class="hint">La dictée du navigateur peut utiliser un service externe. La dictée locale et la voix locale exigent des moteurs installés par vous ; aucun modèle n'est téléchargé.</div>
         </div>
         <div class="voice-controls">
           <button id="dictation-toggle" type="button" aria-pressed="false" title="Dictée du navigateur : peut utiliser un service vocal externe.">Dicter</button>
+          <button id="local-dictation-toggle" type="button" aria-pressed="false" title="Transcrire localement avec Whisper.cpp ; nécessite un moteur et un modèle installés.">Dictée locale</button>
           <button id="voice-toggle" type="button" aria-pressed="false" title="Lire les prochaines réponses à voix haute">Voix : désactivée</button>
+          <button id="local-voice-toggle" type="button" aria-pressed="false" title="Utiliser Piper installé localement pour lire les réponses">Voix locale : désactivée</button>
           <button id="send" type="submit">Envoyer</button>
         </div>
       </div>
@@ -204,6 +206,8 @@ _HTML = r'''<!doctype html>
   const runtimeStatus = document.getElementById('runtime-status');
   const voiceToggle = document.getElementById('voice-toggle');
   const dictationToggle = document.getElementById('dictation-toggle');
+  const localDictationToggle = document.getElementById('local-dictation-toggle');
+  const localVoiceToggle = document.getElementById('local-voice-toggle');
   const languageSelect = document.getElementById('preference-language');
   const toneSelect = document.getElementById('preference-tone');
   const detailSelect = document.getElementById('preference-detail');
@@ -222,10 +226,16 @@ _HTML = r'''<!doctype html>
   const storageKey = 'jarvis-session-id';
   const preferencesStorageKey = 'jarvis-interaction-preferences';
   const voiceStorageKey = 'jarvis-speak-responses';
+  const localVoiceStorageKey = 'jarvis-local-voice';
   const modelStorageKey = 'jarvis-selected-model';
   const memoryScopeStorageKey = 'jarvis-memory-scope';
   let preferences = {language: 'fr', tone: 'professional', detail: 'balanced'};
   let speakResponses = localStorage.getItem(voiceStorageKey) === 'true';
+  let localVoiceEnabled = localStorage.getItem(localVoiceStorageKey) === 'true';
+  let localVoiceStatus = {transcription_available: false, synthesis_available: false};
+  let localRecording = null;
+  let localSpeechAudio = null;
+  let localSpeechAudioUrl = null;
   let recognition = null;
   let listening = false;
 
@@ -515,9 +525,63 @@ _HTML = r'''<!doctype html>
   toneSelect.value = preferences.tone;
   detailSelect.value = preferences.detail;
 
-  function speakResponse(text) {
-    if (!speakResponses || !('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return;
-    window.speechSynthesis.cancel();
+  function stopSpeechPlayback() {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (localSpeechAudio) {
+      localSpeechAudio.pause();
+      localSpeechAudio.currentTime = 0;
+      localSpeechAudio = null;
+    }
+    if (localSpeechAudioUrl) {
+      URL.revokeObjectURL(localSpeechAudioUrl);
+      localSpeechAudioUrl = null;
+    }
+  }
+
+  async function speakResponse(text) {
+    if (!speakResponses) return;
+    if (localVoiceEnabled) {
+      if (!localVoiceStatus.synthesis_available) {
+        status.textContent = 'Voix locale indisponible : configurez Piper et un modèle local.';
+        return;
+      }
+      try {
+        stopSpeechPlayback();
+        const response = await fetch('/v1/voice/synthesize', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({text: String(text || '').slice(0, 4000)})
+        });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        localSpeechAudio = audio;
+        localSpeechAudioUrl = url;
+        audio.onended = () => {
+          URL.revokeObjectURL(url);
+          if (localSpeechAudio === audio) {
+            localSpeechAudio = null;
+            localSpeechAudioUrl = null;
+          }
+        };
+        audio.onerror = () => {
+          URL.revokeObjectURL(url);
+          if (localSpeechAudio === audio) {
+            localSpeechAudio = null;
+            localSpeechAudioUrl = null;
+          }
+          status.textContent = 'Lecture locale impossible ; vérifiez le moteur Piper.';
+        };
+        await audio.play();
+      } catch (_) {
+        stopSpeechPlayback();
+        status.textContent = 'Voix locale indisponible ; vérifiez Piper et son modèle local.';
+      }
+      return;
+    }
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return;
+    stopSpeechPlayback();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = preferences.language === 'en' ? 'en-US' : 'fr-FR';
     window.speechSynthesis.speak(utterance);
@@ -635,6 +699,206 @@ _HTML = r'''<!doctype html>
     }
   }
 
+  async function refreshLocalVoiceStatus() {
+    try {
+      const response = await fetch('/v1/voice/status', {headers: {Accept: 'application/json'}});
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      localVoiceStatus = await response.json();
+    } catch (_) {
+      localVoiceStatus = {transcription_available: false, synthesis_available: false};
+    }
+    localDictationToggle.disabled = !localVoiceStatus.transcription_available;
+    localDictationToggle.title = localVoiceStatus.transcription_available
+      ? 'Transcrire localement avec Whisper.cpp ; le microphone reste sur cet appareil.'
+      : 'Dictée locale indisponible : configurez JARVIS_WHISPER_CPP et JARVIS_WHISPER_MODEL.';
+    const browserVoiceAvailable = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+    voiceToggle.disabled = !browserVoiceAvailable && !localVoiceStatus.synthesis_available;
+    voiceToggle.title = browserVoiceAvailable || localVoiceStatus.synthesis_available
+      ? 'Lire les prochaines réponses à voix haute.'
+      : 'Aucun moteur de synthèse vocale disponible.';
+    localVoiceToggle.disabled = false;
+    localVoiceToggle.title = localVoiceStatus.synthesis_available
+      ? 'Utiliser Piper installé localement pour lire les réponses.'
+      : 'Voix locale indisponible : configurez JARVIS_PIPER_EXECUTABLE et JARVIS_PIPER_MODEL. Vous pouvez désactiver une préférence locale déjà enregistrée.';
+    localVoiceToggle.textContent = localVoiceEnabled
+      ? (localVoiceStatus.synthesis_available ? 'Voix locale : activée' : 'Voix locale : activée (indisponible)')
+      : 'Voix locale : désactivée';
+    localVoiceToggle.setAttribute('aria-pressed', String(localVoiceEnabled));
+  }
+
+  function resampleAudio(samples, sourceRate, targetRate) {
+    if (sourceRate === targetRate) return samples;
+    const outputLength = Math.max(1, Math.round(samples.length * targetRate / sourceRate));
+    const output = new Float32Array(outputLength);
+    const ratio = sourceRate / targetRate;
+    for (let index = 0; index < outputLength; index += 1) {
+      const position = index * ratio;
+      const left = Math.min(Math.floor(position), samples.length - 1);
+      const right = Math.min(left + 1, samples.length - 1);
+      const fraction = position - left;
+      output[index] = samples[left] * (1 - fraction) + samples[right] * fraction;
+    }
+    return output;
+  }
+
+  function encodeWav(samples, sampleRate) {
+    const buffer = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(buffer);
+    const writeText = (offset, value) => {
+      for (let index = 0; index < value.length; index += 1) {
+        view.setUint8(offset + index, value.charCodeAt(index));
+      }
+    };
+    writeText(0, 'RIFF');
+    view.setUint32(4, 36 + samples.length * 2, true);
+    writeText(8, 'WAVE');
+    writeText(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeText(36, 'data');
+    view.setUint32(40, samples.length * 2, true);
+    for (let index = 0; index < samples.length; index += 1) {
+      const value = Math.max(-1, Math.min(1, samples[index]));
+      view.setInt16(44 + index * 2, value < 0 ? value * 0x8000 : value * 0x7fff, true);
+    }
+    return new Blob([buffer], {type: 'audio/wav'});
+  }
+
+  async function startLocalRecording() {
+    if (!localVoiceStatus.transcription_available) {
+      status.textContent = 'Dictée locale indisponible : configurez Whisper.cpp et son modèle.';
+      return;
+    }
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!navigator.mediaDevices?.getUserMedia || !AudioContextClass) {
+      status.textContent = 'Ce navigateur ne permet pas la capture audio locale requise.';
+      return;
+    }
+    let acquiredStream = null;
+    let acquiredContext = null;
+    try {
+      if (listening && recognition) recognition.stop();
+      acquiredStream = await navigator.mediaDevices.getUserMedia({
+        audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true}
+      });
+      const stream = acquiredStream;
+      acquiredContext = new AudioContextClass();
+      const context = acquiredContext;
+      const source = context.createMediaStreamSource(stream);
+      const processor = context.createScriptProcessor(4096, 1, 1);
+      const silentGain = context.createGain();
+      silentGain.gain.value = 0;
+      const chunks = [];
+      processor.onaudioprocess = event => {
+        if (localRecording) chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+      };
+      source.connect(processor);
+      processor.connect(silentGain);
+      silentGain.connect(context.destination);
+      localRecording = {stream, context, sampleRate: context.sampleRate, source, processor, silentGain, chunks, timer: null};
+      localRecording.timer = window.setTimeout(() => {
+        if (localRecording) {
+          status.textContent = 'Limite de 60 secondes atteinte ; transcription locale en cours.';
+          stopLocalRecording();
+        }
+      }, 60000);
+      localDictationToggle.textContent = 'Arrêter dictée locale';
+      localDictationToggle.setAttribute('aria-pressed', 'true');
+      status.textContent = 'Enregistrement local actif. L’audio sera envoyé uniquement à l’API locale.';
+    } catch (_) {
+      if (acquiredStream) acquiredStream.getTracks().forEach(track => track.stop());
+      if (acquiredContext && acquiredContext.state !== 'closed') {
+        try { await acquiredContext.close(); } catch (_) {}
+      }
+      status.textContent = 'Impossible d’accéder au microphone. Vérifiez l’autorisation du navigateur.';
+    }
+  }
+
+  async function stopLocalRecording() {
+    if (!localRecording) return;
+    const recording = localRecording;
+    localRecording = null;
+    window.clearTimeout(recording.timer);
+    recording.processor.onaudioprocess = null;
+    try { recording.source.disconnect(); } catch (_) {}
+    try { recording.processor.disconnect(); } catch (_) {}
+    try { recording.silentGain.disconnect(); } catch (_) {}
+    recording.stream.getTracks().forEach(track => track.stop());
+    try { await recording.context.close(); } catch (_) {}
+    localDictationToggle.textContent = 'Dictée locale';
+    localDictationToggle.setAttribute('aria-pressed', 'false');
+
+    const totalLength = recording.chunks.reduce((total, chunk) => total + chunk.length, 0);
+    if (!totalLength) {
+      status.textContent = 'Aucun son capturé. Réessayez ou saisissez le texte manuellement.';
+      return;
+    }
+    const combined = new Float32Array(totalLength);
+    let offset = 0;
+    for (const chunk of recording.chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.length;
+    }
+    const samples = resampleAudio(combined, recording.sampleRate, 16000);
+    const wav = encodeWav(samples, 16000);
+    if (wav.size > 12 * 1024 * 1024) {
+      status.textContent = 'Audio trop volumineux ; réduisez la durée de la dictée.';
+      return;
+    }
+    status.textContent = 'Transcription locale en cours…';
+    try {
+      const response = await fetch('/v1/voice/transcribe', {
+        method: 'POST',
+        headers: {'Content-Type': 'audio/wav'},
+        body: wav
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || ('HTTP ' + response.status));
+      const transcript = String(result.text || '').trim();
+      if (!transcript) throw new Error('Aucun texte reconnu.');
+      const prefix = message.value.trim();
+      message.value = prefix ? prefix + ' ' + transcript : transcript;
+      message.focus();
+      status.textContent = 'Dictée locale ajoutée. Vérifiez le texte avant envoi.';
+    } catch (error) {
+      status.textContent = error instanceof Error
+        ? 'Dictée locale impossible : ' + error.message
+        : 'Dictée locale impossible ; vérifiez le moteur Whisper.cpp.';
+    }
+  }
+
+  localDictationToggle.addEventListener('click', () => {
+    if (localRecording) stopLocalRecording();
+    else startLocalRecording();
+  });
+
+  localVoiceToggle.textContent = localVoiceEnabled
+    ? 'Voix locale : activée'
+    : 'Voix locale : désactivée';
+  localVoiceToggle.setAttribute('aria-pressed', String(localVoiceEnabled));
+  localVoiceToggle.addEventListener('click', () => {
+    if (!localVoiceEnabled && !localVoiceStatus.synthesis_available) {
+      status.textContent = 'Voix locale indisponible : configurez Piper et son modèle local.';
+      return;
+    }
+    localVoiceEnabled = !localVoiceEnabled;
+    localStorage.setItem(localVoiceStorageKey, String(localVoiceEnabled));
+    localVoiceToggle.textContent = localVoiceEnabled ? 'Voix locale : activée' : 'Voix locale : désactivée';
+    localVoiceToggle.setAttribute('aria-pressed', String(localVoiceEnabled));
+    stopSpeechPlayback();
+    if (localVoiceEnabled) {
+      status.textContent = localVoiceStatus.synthesis_available
+        ? 'Voix locale activée : les réponses utilisent Piper local.'
+        : 'Voix locale sélectionnée mais indisponible : configurez Piper et son modèle.';
+    }
+  });
+  refreshLocalVoiceStatus();
+
   if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
     voiceToggle.disabled = true;
     voiceToggle.title = 'La synthèse vocale du navigateur n’est pas disponible.';
@@ -646,7 +910,7 @@ _HTML = r'''<!doctype html>
     localStorage.setItem(voiceStorageKey, String(speakResponses));
     voiceToggle.textContent = speakResponses ? 'Voix : activée' : 'Voix : désactivée';
     voiceToggle.setAttribute('aria-pressed', String(speakResponses));
-    if (!speakResponses && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (!speakResponses) stopSpeechPlayback();
   });
 
   [languageSelect, toneSelect, detailSelect].forEach(control => {
