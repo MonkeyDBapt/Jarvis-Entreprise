@@ -145,6 +145,10 @@ def main(argv: list[str] | None = None) -> int:
             print("Cette sauvegarde contient toute la base, y compris les sessions et les mémoires sensibles éventuelles.")
             return 0
 
+        print(
+            "AVERTISSEMENT : arrête JARVIS avant de restaurer sa base SQLite.",
+            file=sys.stderr,
+        )
         pre_restore = restore_backup(args.input, args.database, confirm=args.confirm)
         if pre_restore is not None:
             print(f"Base actuelle sauvegardée avant restauration : {pre_restore}")
