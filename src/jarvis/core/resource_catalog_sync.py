@@ -6,7 +6,7 @@ metadata snapshot and must never receive raw provider configuration or secrets.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Iterable
+from typing import TYPE_CHECKING
 
 from .agent_registry import AgentRegistry
 from .brick_registry import SpecializedBrickRegistry
@@ -16,15 +16,6 @@ from .tool_registry import ToolRegistry
 
 if TYPE_CHECKING:
     from jarvis.intelligence.registry import ModelRegistry
-
-
-_MANAGED_PREFIXES: dict[str, ResourceKind] = {
-    "model/": ResourceKind.MODEL,
-    "agent/": ResourceKind.AGENT,
-    "capability/": ResourceKind.CAPABILITY,
-    "tool/": ResourceKind.TOOL,
-    "brick/": ResourceKind.OTHER,
-}
 
 
 def _model_descriptors(registry: ModelRegistry) -> list[ResourceDescriptor]:
