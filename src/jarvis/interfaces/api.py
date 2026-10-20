@@ -592,6 +592,10 @@ def make_handler(application: ApiApplication):
 
         def do_DELETE(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
+            prefix = "/v1/memories/"
+            if parsed.path != "/v1/memories" and not parsed.path.startswith(prefix):
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                return
             if not application.memory_management_allowed():
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "User memory management is available only on loopback."})
                 return
@@ -622,10 +626,6 @@ def make_handler(application: ApiApplication):
                 )
                 return
 
-            prefix = "/v1/memories/"
-            if not parsed.path.startswith(prefix):
-                self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
-                return
             memory_id = unquote(parsed.path[len(prefix):]).strip("/")
             user_id = query.get("user_id", [""])[0]
             project_id = query.get("project_id", [None])[0]
