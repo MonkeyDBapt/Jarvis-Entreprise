@@ -15,7 +15,7 @@ La sauvegarde par défaut est créée dans le dossier de données JARVIS, sous `
 Pour choisir le chemin de sortie :
 
 ```powershell
-.\.venv\Scripts\python.exe -m jarvis.memory.backup_cli backup --output D:\\JARVIS-Backups\\memory.sqlite3
+.\.venv\Scripts\python.exe -m jarvis.memory.backup_cli backup --output D:\JARVIS-Backups\memory.sqlite3
 ```
 
 Si la base active est à un autre endroit, ajoute `--database CHEMIN` **avant** le sous-ordre `backup`.
@@ -25,7 +25,7 @@ Si la base active est à un autre endroit, ajoute `--database CHEMIN` **avant** 
 **Arrête JARVIS avant la restauration.** Les connexions SQLite actives peuvent empêcher le remplacement sous Windows ou continuer à utiliser l'ancienne base. La restauration exige `--confirm` et crée automatiquement une sauvegarde pré-restauration de la base actuelle avant de la remplacer.
 
 ```powershell
-.\.venv\Scripts\python.exe -m jarvis.memory.backup_cli restore --input .data\\backups\\memory-AAAA...sqlite3 --confirm
+.\.venv\Scripts\python.exe -m jarvis.memory.backup_cli restore --input .data\backups\memory-AAAA...sqlite3 --confirm
 ```
 
 La sauvegarde source est vérifiée avant toute modification. Si une base actuelle existe, sa copie de secours est placée dans `backups/pre-restore-...`. Si le remplacement échoue, la copie de secours reste disponible.
