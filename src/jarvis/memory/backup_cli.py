@@ -6,6 +6,7 @@ import argparse
 from contextlib import closing
 import os
 import sqlite3
+import shutil
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -115,7 +116,22 @@ def restore_backup(
             / "backups"
             / f"pre-restore-{_timestamp()}.sqlite3"
         )
-        create_backup(database_path, pre_restore_backup)
+        try:
+            create_backup(database_path, pre_restore_backup)
+        except (ValueError, sqlite3.Error) as exc:
+            # Keep a raw recovery copy when the current database is corrupt.
+            # The valid requested backup can still be restored afterwards.
+            pre_restore_backup.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(database_path, pre_restore_backup)
+            for suffix in ("-wal", "-shm"):
+                sidecar = Path(str(database_path) + suffix)
+                if sidecar.is_file():
+                    shutil.copy2(sidecar, Path(str(pre_restore_backup) + suffix))
+            print(
+                f"AVERTISSEMENT : la base actuelle n'a pas passé le contrôle SQLite "
+                f"({exc}). Une copie brute de récupération a été conservée : {pre_restore_backup}",
+                file=sys.stderr,
+            )
 
     create_backup(backup_path, database_path, overwrite=True)
     return pre_restore_backup
