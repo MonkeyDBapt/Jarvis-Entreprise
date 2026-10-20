@@ -107,6 +107,47 @@ class SQLiteMemoryStore(MemoryStore):
         memories.sort(key=lambda memory: memory.metadata.get("created_at", ""))
         return memories[-limit:]
 
+    def list_by_metadata(self, key: str, value: str) -> list[Memory]:
+        """Return all memories matching one metadata field, including inactive entries.
+
+        This optional capability supports complete user-controlled export and
+        deletion. Lifecycle filtering is intentionally left to the caller.
+        """
+        import re
+
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+            raise ValueError("metadata key must be a simple identifier")
+        path = "$." + key
+        try:
+            rows = self._connection.execute(
+                "SELECT id, content, memory_type, scope, metadata FROM memories "
+                "WHERE json_extract(metadata, ?) = ?",
+                (path, value),
+            ).fetchall()
+        except sqlite3.OperationalError:
+            # JSON1 is available in supported SQLite builds, but retain a safe
+            # Python fallback for custom SQLite distributions without the extension.
+            rows = self._connection.execute(
+                "SELECT id, content, memory_type, scope, metadata FROM memories"
+            ).fetchall()
+
+        memories: list[Memory] = []
+        for row in rows:
+            metadata = json.loads(row["metadata"])
+            if metadata.get(key) != value:
+                continue
+            memories.append(
+                Memory(
+                    id=row["id"],
+                    content=row["content"],
+                    memory_type=MemoryType(row["memory_type"]),
+                    scope=row["scope"],
+                    metadata=metadata,
+                )
+            )
+        memories.sort(key=lambda memory: str(memory.metadata.get("created_at", "")))
+        return memories
+
     def list_session_summaries(self, *, limit: int = 100) -> list[dict[str, object]]:
         """List persisted conversation sessions without exposing user-context memories."""
         if limit < 1:
