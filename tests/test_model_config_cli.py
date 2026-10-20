@@ -112,6 +112,10 @@ class ModelConfigCliTests(unittest.TestCase):
             model.configuration.provider_configuration["base_url"],
             "http://127.0.0.1:11434/v1",
         )
+        self.assertEqual(
+            model.configuration.provider_configuration["api_mode"],
+            "chat_completions",
+        )
         request = opener.call_args.args[0]
         self.assertEqual(request.full_url, "http://127.0.0.1:11434/api/tags")
         self.assertEqual(opener.call_args.kwargs["timeout"], 3.0)
