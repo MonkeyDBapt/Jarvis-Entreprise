@@ -7,6 +7,7 @@ import json
 import re
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, unquote, urlparse
 from typing import Any, Callable
 from uuid import uuid4
 
@@ -14,8 +15,9 @@ from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.interfaces.ui import content_bytes
 from jarvis.intelligence import ModelCapability, load_model_registry, model_usage_for_selection
 from jarvis.pipeline import ProcessingPipeline
+from jarvis.memory import SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextCategory, UserContextItem, UserContextMemory
 from jarvis.personality import profile_from_preferences
-from jarvis.runtime import HermesAdapter, bind_host, bind_port
+from jarvis.runtime import HermesAdapter, bind_host, bind_port, data_dir
 
 INTERFACE_ID = "api"
 
@@ -141,7 +143,9 @@ class ApiApplication:
         orchestrator_factory: Callable[[], Any] | None = None,
         *,
         pipeline_factory: Callable[[], ProcessingPipeline] | None = None,
+        memory_api_host: str | None = None,
     ) -> None:
+        self._memory_api_host = memory_api_host or bind_host()
         if pipeline_factory is not None and orchestrator_factory is not None:
             raise ValueError("provide pipeline_factory or orchestrator_factory, not both")
 
@@ -187,6 +191,130 @@ class ApiApplication:
             for model in registry.list()
             if model.supports(ModelCapability.TEXT_GENERATION)
         ]
+
+    def memory_management_allowed(self) -> bool:
+        """Only expose user-memory management over a loopback-bound API."""
+        host = self._memory_api_host.strip().lower()
+        return host in {"127.0.0.1", "localhost", "::1"}
+
+    def configure_memory_api_host(self, host: str) -> None:
+        """Bind memory endpoint policy to the actual HTTP server host."""
+        self._memory_api_host = host
+
+    def _open_user_context_memory(self) -> UserContextMemory:
+        path = data_dir() / "memory.sqlite3"
+        store = SQLiteMemoryStore(path)
+        retriever = SQLiteMemoryRetriever(path)
+        return UserContextMemory(store, retriever)
+
+    @staticmethod
+    def _user_memory_record(memory: Any) -> dict[str, object]:
+        metadata = memory.metadata
+        return {
+            "id": memory.id,
+            "content": memory.content,
+            "category": metadata.get("category", "preference"),
+            "project_id": metadata.get("project_id"),
+            "source": metadata.get("source", "explicit"),
+            "created_at": metadata.get("created_at"),
+            "updated_at": metadata.get("updated_at"),
+        }
+
+    def list_user_memories(
+        self,
+        user_id: str,
+        project_id: str | None = None,
+        *,
+        limit: int = 100,
+    ) -> list[dict[str, object]]:
+        if not self.memory_management_allowed():
+            raise PermissionError("La gestion de mémoire utilisateur est réservée à une API liée à la boucle locale.")
+        user_id = _optional_scope_id({"user_id": user_id}, "user_id") or ""
+        if not user_id:
+            raise ApiValidationError("user_id is required to list memories")
+        project_id = _optional_scope_id({"project_id": project_id}, "project_id")
+        if limit < 1 or limit > 200:
+            raise ApiValidationError("limit must be between 1 and 200")
+        memory = self._open_user_context_memory()
+        try:
+            items = memory.list_items(user_id=user_id, project_id=project_id, limit=limit)
+            records = []
+            for item in items:
+                stored = memory.store.get(item.memory_id) if item.memory_id else None
+                if stored is not None:
+                    records.append(self._user_memory_record(stored))
+            return records
+        finally:
+            memory.close()
+
+    def remember_user_memory(self, payload: dict[str, Any]) -> dict[str, object]:
+        if not self.memory_management_allowed():
+            raise PermissionError("La gestion de mémoire utilisateur est réservée à une API liée à la boucle locale.")
+        allowed_fields = {"user_id", "project_id", "content", "category", "sensitive"}
+        unknown_fields = set(payload) - allowed_fields
+        if unknown_fields:
+            raise ApiValidationError("Unknown memory fields: " + ", ".join(sorted(unknown_fields)))
+        user_id = _optional_scope_id(payload, "user_id")
+        if not user_id:
+            raise ApiValidationError("user_id is required to remember a memory")
+        project_id = _optional_scope_id(payload, "project_id")
+        content = payload.get("content")
+        if not isinstance(content, str) or not content.strip():
+            raise ApiValidationError("content must be a non-empty string")
+        if len(content.strip()) > 2000:
+            raise ApiValidationError("content must not exceed 2000 characters")
+        if payload.get("sensitive", False):
+            raise PermissionError("L'interface Web ne peut pas enregistrer de mémoire sensible.")
+        try:
+            category = UserContextCategory(payload.get("category", UserContextCategory.PREFERENCE.value))
+        except ValueError as exc:
+            raise ApiValidationError("category must be profile, preference, project or conversation") from exc
+
+        memory = self._open_user_context_memory()
+        try:
+            stored = memory.remember(
+                UserContextItem(
+                    content=content.strip(),
+                    category=category,
+                    user_id=user_id,
+                    project_id=project_id,
+                    source="explicit-web",
+                    sensitive=False,
+                ),
+                allow_sensitive=False,
+            )
+            return self._user_memory_record(stored)
+        finally:
+            memory.close()
+
+    def forget_user_memory(
+        self,
+        memory_id: str,
+        user_id: str,
+        project_id: str | None = None,
+    ) -> bool:
+        if not self.memory_management_allowed():
+            raise PermissionError("La gestion de mémoire utilisateur est réservée à une API liée à la boucle locale.")
+        if not memory_id or not _SCOPE_ID_PATTERN.fullmatch(memory_id):
+            raise ApiValidationError("memory_id must be a valid identifier")
+        user_id = _optional_scope_id({"user_id": user_id}, "user_id") or ""
+        if not user_id:
+            raise ApiValidationError("user_id is required to forget a memory")
+        project_id = _optional_scope_id({"project_id": project_id}, "project_id")
+        memory = self._open_user_context_memory()
+        try:
+            existing = memory.store.get(memory_id)
+            if existing is None:
+                return False
+            metadata = existing.metadata
+            if metadata.get("context_domain") != "user" or metadata.get("user_id") != user_id:
+                raise PermissionError("Cette mémoire n'appartient pas à l'identifiant utilisateur indiqué.")
+            allowed_projects = {project_id, None} if project_id is not None else {None}
+            if metadata.get("project_id") not in allowed_projects:
+                raise PermissionError("Cette mémoire appartient à un autre espace projet.")
+            return memory.forget(memory_id, user_id=user_id)
+        finally:
+            memory.close()
 
     async def handle_request(self, payload: dict[str, Any]) -> InterfaceOutput:
         try:
@@ -300,6 +428,27 @@ def make_handler(application: ApiApplication):
                     return
                 self._send_json(HTTPStatus.OK, {"models": models})
                 return
+            if urlparse(self.path).path == "/v1/memories":
+                if not application.memory_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "User memory management is available only on loopback."})
+                    return
+                query = parse_qs(urlparse(self.path).query)
+                user_id = query.get("user_id", [""])[0]
+                project_id = query.get("project_id", [None])[0]
+                try:
+                    limit = int(query.get("limit", ["100"])[0])
+                    memories = application.list_user_memories(user_id, project_id, limit=limit)
+                except (ApiValidationError, TypeError, ValueError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except Exception as exc:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS memory listing error: {exc}"})
+                    return
+                self._send_json(HTTPStatus.OK, {"memories": memories})
+                return
             if self.path == "/v1/sessions":
                 try:
                     sessions = asyncio.run(application.get_sessions())
@@ -332,8 +481,12 @@ def make_handler(application: ApiApplication):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
         def do_POST(self) -> None:  # noqa: N802
-            if self.path != "/v1/requests":
+            route = urlparse(self.path).path
+            if route not in {"/v1/requests", "/v1/memories"}:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                return
+            if route == "/v1/memories" and not application.memory_management_allowed():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "User memory management is available only on loopback."})
                 return
 
             try:
@@ -341,11 +494,28 @@ def make_handler(application: ApiApplication):
                 if length <= 0:
                     raise ValueError("request body is empty")
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(payload, dict):
+                    raise ValueError("request body must be a JSON object")
             except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
                 self._send_json(
                     HTTPStatus.BAD_REQUEST,
                     {"error": f"invalid JSON request: {exc}"},
                 )
+                return
+
+            if route == "/v1/memories":
+                try:
+                    memory = application.remember_user_memory(payload)
+                except (ApiValidationError, TypeError, ValueError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except Exception as exc:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS memory save error: {exc}"})
+                    return
+                self._send_json(HTTPStatus.CREATED, {"memory": memory})
                 return
 
             output = asyncio.run(application.handle_request(payload))
@@ -356,6 +526,35 @@ def make_handler(application: ApiApplication):
             else:
                 status = HTTPStatus.INTERNAL_SERVER_ERROR
             self._send_json(status, _output_dict(output))
+
+        def do_DELETE(self) -> None:  # noqa: N802
+            parsed = urlparse(self.path)
+            prefix = "/v1/memories/"
+            if not parsed.path.startswith(prefix):
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                return
+            if not application.memory_management_allowed():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "User memory management is available only on loopback."})
+                return
+            memory_id = unquote(parsed.path[len(prefix):]).strip("/")
+            query = parse_qs(parsed.query)
+            user_id = query.get("user_id", [""])[0]
+            project_id = query.get("project_id", [None])[0]
+            try:
+                deleted = application.forget_user_memory(memory_id, user_id, project_id)
+            except (ApiValidationError, TypeError, ValueError) as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+            except PermissionError as exc:
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                return
+            except Exception as exc:
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS memory deletion error: {exc}"})
+                return
+            if not deleted:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "memory not found"})
+                return
+            self._send_json(HTTPStatus.OK, {"deleted": True})
 
         def log_message(self, format: str, *args: Any) -> None:
             return
@@ -370,9 +569,10 @@ def create_server(
     application: ApiApplication | None = None,
 ) -> ThreadingHTTPServer:
     """Create a local HTTP server for the JARVIS browser/API interface."""
-    app = application or ApiApplication()
     resolved_host = bind_host() if host is None else host
     resolved_port = bind_port() if port is None else port
+    app = application or ApiApplication(memory_api_host=resolved_host)
+    app.configure_memory_api_host(resolved_host)
     return ThreadingHTTPServer((resolved_host, resolved_port), make_handler(app))
 
 

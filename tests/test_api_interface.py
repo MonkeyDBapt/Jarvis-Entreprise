@@ -52,6 +52,78 @@ class ApiInterfaceTests(unittest.TestCase):
         with self.assertRaises(ApiValidationError):
             build_input({"message": "Hello", "preferences": {"system_prompt": "unsafe"}})
 
+    def test_memory_management_is_scoped_and_rejects_sensitive_content(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict("os.environ", {"JARVIS_DATA_DIR": directory, "JARVIS_HOST": "127.0.0.1"}):
+                application = ApiApplication()
+                record = application.remember_user_memory({
+                    "user_id": "local-user",
+                    "project_id": "project-1",
+                    "content": "Prefer concise structured answers.",
+                    "category": "preference",
+                })
+                self.assertTrue(record["id"])
+                listed = application.list_user_memories("local-user", "project-1")
+                self.assertEqual([item["id"] for item in listed], [record["id"]])
+                self.assertEqual(application.list_user_memories("local-user", "project-2"), [])
+                with self.assertRaises(PermissionError):
+                    application.forget_user_memory(str(record["id"]), "other-user", "project-1")
+                with self.assertRaises(PermissionError):
+                    application.remember_user_memory({
+                        "user_id": "local-user",
+                        "content": "secret",
+                        "sensitive": True,
+                    })
+                self.assertTrue(application.forget_user_memory(str(record["id"]), "local-user", "project-1"))
+                self.assertEqual(application.list_user_memories("local-user", "project-1"), [])
+
+    def test_memory_management_is_disabled_for_non_loopback_bind_host(self):
+        with patch.dict("os.environ", {"JARVIS_HOST": "0.0.0.0"}):
+            application = ApiApplication()
+            self.assertFalse(application.memory_management_allowed())
+            with self.assertRaises(PermissionError):
+                application.list_user_memories("local-user")
+
+    def test_memory_http_endpoints_save_list_and_forget(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict("os.environ", {"JARVIS_DATA_DIR": directory, "JARVIS_HOST": "127.0.0.1"}):
+                server = create_server(host="127.0.0.1", port=0, application=ApiApplication())
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                connection = HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+                try:
+                    body = json.dumps({
+                        "user_id": "local-user",
+                        "project_id": "project-1",
+                        "content": "Keep project notes explicit.",
+                        "category": "project",
+                    })
+                    connection.request("POST", "/v1/memories", body=body, headers={"Content-Type": "application/json"})
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 201)
+                    saved = json.loads(response.read())["memory"]
+                    memory_id = saved["id"]
+
+                    connection.request("GET", "/v1/memories?user_id=local-user&project_id=project-1")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read())["memories"][0]["id"], memory_id)
+
+                    connection.request("DELETE", f"/v1/memories/{memory_id}?user_id=local-user&project_id=project-1")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertTrue(json.loads(response.read())["deleted"])
+
+                    connection.request("GET", "/v1/memories?user_id=local-user&project_id=project-1")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read())["memories"], [])
+                finally:
+                    connection.close()
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=2)
+
     def test_user_and_project_scope_ids_are_validated_and_forwarded(self):
         value = build_input({
             "message": "Hello",
@@ -142,6 +214,10 @@ class ApiInterfaceTests(unittest.TestCase):
             self.assertIn("preference-model", html)
             self.assertIn("preference-user-id", html)
             self.assertIn("preference-project-id", html)
+            self.assertIn("memory-content", html)
+            self.assertIn("memory-category", html)
+            self.assertIn("/v1/memories", html)
+            self.assertIn("Oublier", html)
             self.assertIn("user_id: memoryScope.user_id", html)
             self.assertIn("/v1/models", html)
             self.assertIn("model_selection_id", html)

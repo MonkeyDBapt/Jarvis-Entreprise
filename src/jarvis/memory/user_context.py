@@ -223,6 +223,72 @@ class UserContextMemory:
         collected.sort(key=lambda result: (-result.score, result.memory.id))
         return [result.memory for result in collected[:limit]]
 
+    def list_items(
+        self,
+        *,
+        user_id: str,
+        project_id: str | None = None,
+        limit: int = 100,
+        allow_sensitive: bool = False,
+    ) -> list[UserContextItem]:
+        """List active explicit memories for a user and optional project scope.
+
+        Project-scoped views include project memories and user-wide memories.
+        This operation requires a store implementing the optional list_scope
+        capability; it never falls back to unbounded retrieval.
+        """
+        if limit < 1 or limit > 200:
+            raise ValueError("La limite de mémoires utilisateur doit être comprise entre 1 et 200.")
+        if project_id is not None and not project_id.strip():
+            raise ValueError("project_id doit être un identifiant non vide ou None.")
+        scopes = [self._scope(user_id, project_id)]
+        if project_id is not None:
+            scopes.append(self._scope(user_id))
+        list_scope = getattr(self.store, "list_scope", None)
+        if not callable(list_scope):
+            raise NotImplementedError("Le stockage ne prend pas en charge la liste des mémoires par portée.")
+
+        collected: dict[str, Memory] = {}
+        for scope in scopes:
+            for memory in list_scope(scope, limit=limit):
+                metadata = memory.metadata
+                if metadata.get("context_domain") != "user":
+                    continue
+                if metadata.get("user_id") != user_id:
+                    continue
+                if metadata.get("project_id") not in ({project_id, None} if project_id is not None else {None}):
+                    continue
+                if metadata.get("sensitive", False) and not allow_sensitive:
+                    continue
+                if not self._is_active(memory):
+                    continue
+                collected[memory.id] = memory
+
+        ordered = sorted(
+            collected.values(),
+            key=lambda memory: (
+                str(memory.metadata.get("created_at") or ""),
+                memory.id,
+            ),
+            reverse=True,
+        )
+        items: list[UserContextItem] = []
+        for memory in ordered[:limit]:
+            try:
+                category = UserContextCategory(memory.metadata.get("category"))
+            except (TypeError, ValueError):
+                continue
+            items.append(UserContextItem(
+                content=memory.content,
+                category=category,
+                user_id=user_id,
+                project_id=memory.metadata.get("project_id"),
+                source=str(memory.metadata.get("source", "explicit")),
+                sensitive=bool(memory.metadata.get("sensitive", False)),
+                memory_id=memory.id,
+            ))
+        return items
+
     def build_context(
         self,
         query: str,

@@ -31,6 +31,25 @@ class UserContextMemoryTests(unittest.TestCase):
         self.assertEqual(self.memory.search("Python", user_id="user-1", project_id="p2"), [])
         self.assertEqual([m.content for m in self.memory.search("Réponses", user_id="user-1", project_id="p2")], ["Réponses courtes"])
 
+    def test_list_items_includes_global_and_project_scope_but_not_other_projects(self) -> None:
+        self.memory.remember(UserContextItem("Profil global", UserContextCategory.PROFILE, "user-1"))
+        self.memory.remember(UserContextItem("Projet un", UserContextCategory.PROJECT, "user-1", project_id="p1"))
+        self.memory.remember(UserContextItem("Projet deux", UserContextCategory.PROJECT, "user-1", project_id="p2"))
+        self.memory.remember(UserContextItem("Autre utilisateur", UserContextCategory.PROFILE, "user-2", project_id="p1"))
+        self.memory.remember(
+            UserContextItem("Secret", UserContextCategory.PROFILE, "user-1", project_id="p1", sensitive=True),
+            allow_sensitive=True,
+        )
+
+        items = self.memory.list_items(user_id="user-1", project_id="p1")
+        self.assertEqual({item.content for item in items}, {"Profil global", "Projet un"})
+        self.assertTrue(all(item.user_id == "user-1" for item in items))
+        self.assertNotIn("Secret", {item.content for item in items})
+        self.assertEqual(
+            {item.content for item in self.memory.list_items(user_id="user-1", project_id="p1", allow_sensitive=True)},
+            {"Profil global", "Projet un", "Secret"},
+        )
+
     def test_categories_and_context_are_explicit(self) -> None:
         self.memory.remember(UserContextItem("Préfère les réponses courtes", UserContextCategory.PREFERENCE, "user-1"))
         self.memory.remember(UserContextItem("Projet JARVIS", UserContextCategory.PROJECT, "user-1"))

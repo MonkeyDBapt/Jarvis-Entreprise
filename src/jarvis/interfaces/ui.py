@@ -43,6 +43,12 @@ _HTML = r'''<!doctype html>
     details.settings summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
     .setting { display: grid; gap: 5px; margin-top: 12px; color: var(--muted); font-size: .8rem; }
     .setting select { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); color: var(--text); }
+    #memory-content { min-height: 76px; max-height: 220px; resize: vertical; }
+    #memory-list { display: grid; gap: 8px; list-style: none; margin: 10px 0 0; padding: 0; }
+    .memory-item { border: 1px solid var(--border); border-radius: 10px; padding: 10px; overflow-wrap: anywhere; }
+    .memory-item p { margin: 0 0 8px; white-space: pre-wrap; }
+    .memory-item small { display: block; color: var(--muted); margin-bottom: 8px; }
+    .memory-item button { width: auto; padding: 6px 10px; }
     .section-label { color: var(--muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; padding: 0 8px; }
     #sessions { display: flex; flex-direction: column; gap: 5px; overflow-y: auto; }
     .session-item { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; background: transparent; border-color: transparent; padding: 9px 10px; }
@@ -124,6 +130,24 @@ _HTML = r'''<!doctype html>
       </label>
       <p class="hint">Ces préférences sont conservées dans ce navigateur et ne changent pas les permissions de JARVIS.</p>
     </details>
+    <details class="settings memory-panel">
+      <summary>Mémoire utilisateur</summary>
+      <p class="hint">Enregistrez uniquement les souvenirs que vous choisissez explicitement. N'y placez pas de mots de passe, de clés ni d'informations sensibles.</p>
+      <label class="setting" for="memory-content">Souvenir à enregistrer
+        <textarea id="memory-content" rows="3" maxlength="2000" placeholder="Ex. Je préfère les réponses courtes et structurées."></textarea>
+      </label>
+      <label class="setting" for="memory-category">Catégorie
+        <select id="memory-category">
+          <option value="preference">Préférence</option>
+          <option value="profile">Profil</option>
+          <option value="project">Projet</option>
+          <option value="conversation">Contexte de conversation</option>
+        </select>
+      </label>
+      <button id="memory-save" type="button">Enregistrer explicitement</button>
+      <p id="memory-status" class="hint">Chargement des souvenirs…</p>
+      <ul id="memory-list" aria-live="polite"></ul>
+    </details>
     <div class="section-label">Historique</div>
     <nav id="sessions" aria-label="Conversations enregistrées">
       <p class="muted" id="sessions-empty">Chargement des conversations…</p>
@@ -179,6 +203,11 @@ _HTML = r'''<!doctype html>
   const modelStatus = document.getElementById('model-status');
   const userIdInput = document.getElementById('preference-user-id');
   const projectIdInput = document.getElementById('preference-project-id');
+  const memoryContentInput = document.getElementById('memory-content');
+  const memoryCategorySelect = document.getElementById('memory-category');
+  const memorySaveButton = document.getElementById('memory-save');
+  const memoryStatus = document.getElementById('memory-status');
+  const memoryList = document.getElementById('memory-list');
   const storageKey = 'jarvis-session-id';
   const preferencesStorageKey = 'jarvis-interaction-preferences';
   const voiceStorageKey = 'jarvis-speak-responses';
@@ -247,10 +276,130 @@ _HTML = r'''<!doctype html>
     }
     localStorage.setItem(memoryScopeStorageKey, JSON.stringify(scope));
     status.textContent = 'Portée mémoire enregistrée sur cet appareil.';
+    refreshUserMemories();
+  }
+
+  function memoryScopeQuery() {
+    const scope = getMemoryScope();
+    const params = new URLSearchParams();
+    if (scope.user_id) params.set('user_id', scope.user_id);
+    if (scope.project_id) params.set('project_id', scope.project_id);
+    return params.toString();
+  }
+
+  function renderUserMemories(memories) {
+    memoryList.replaceChildren();
+    if (!memories.length) {
+      const empty = document.createElement('li');
+      empty.className = 'hint';
+      empty.textContent = 'Aucun souvenir enregistré pour cette portée.';
+      memoryList.appendChild(empty);
+      return;
+    }
+    memories.forEach(memory => {
+      const item = document.createElement('li');
+      item.className = 'memory-item';
+      const content = document.createElement('p');
+      content.textContent = '[' + memory.category + '] ' + memory.content;
+      const scope = document.createElement('small');
+      scope.textContent = memory.project_id ? 'Projet : ' + memory.project_id : 'Profil global';
+      const forget = document.createElement('button');
+      forget.type = 'button';
+      forget.textContent = 'Oublier';
+      forget.addEventListener('click', () => forgetUserMemory(memory));
+      item.append(content, scope, forget);
+      memoryList.appendChild(item);
+    });
+  }
+
+  async function refreshUserMemories() {
+    const scope = getMemoryScope();
+    if (!scope.user_id) {
+      memoryList.replaceChildren();
+      memoryStatus.textContent = 'Renseignez un identifiant de profil mémoire pour consulter les souvenirs.';
+      return;
+    }
+    if (!isValidScopeId(scope.user_id) || !isValidScopeId(scope.project_id)) {
+      memoryList.replaceChildren();
+      memoryStatus.textContent = 'Identifiants mémoire invalides.';
+      return;
+    }
+    try {
+      const query = memoryScopeQuery();
+      const response = await fetch('/v1/memories' + (query ? '?' + query : ''));
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Impossible de charger les souvenirs.');
+      const memories = Array.isArray(payload.memories) ? payload.memories : [];
+      renderUserMemories(memories);
+      memoryStatus.textContent = memories.length + ' souvenir(s) dans la portée actuelle.';
+    } catch (error) {
+      memoryList.replaceChildren();
+      memoryStatus.textContent = error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  async function saveUserMemory() {
+    const scope = getMemoryScope();
+    const content = memoryContentInput.value.trim();
+    if (!scope.user_id) {
+      memoryStatus.textContent = 'Renseignez un identifiant de profil mémoire.';
+      return;
+    }
+    if (!isValidScopeId(scope.user_id) || !isValidScopeId(scope.project_id)) {
+      memoryStatus.textContent = 'Identifiants mémoire invalides.';
+      return;
+    }
+    if (!content) {
+      memoryStatus.textContent = 'Saisissez un souvenir avant de l’enregistrer.';
+      return;
+    }
+    if (content.length > 2000) {
+      memoryStatus.textContent = 'Le souvenir ne doit pas dépasser 2000 caractères.';
+      return;
+    }
+    memorySaveButton.disabled = true;
+    try {
+      const response = await fetch('/v1/memories', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          user_id: scope.user_id,
+          project_id: scope.project_id || null,
+          content,
+          category: memoryCategorySelect.value
+        })
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Impossible d’enregistrer le souvenir.');
+      memoryContentInput.value = '';
+      memoryStatus.textContent = 'Souvenir enregistré explicitement.';
+      await refreshUserMemories();
+    } catch (error) {
+      memoryStatus.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      memorySaveButton.disabled = false;
+    }
+  }
+
+  async function forgetUserMemory(memory) {
+    if (!window.confirm('Oublier ce souvenir ?\n\n' + memory.content)) return;
+    const query = memoryScopeQuery();
+    try {
+      const response = await fetch('/v1/memories/' + encodeURIComponent(memory.id) + (query ? '?' + query : ''), {
+        method: 'DELETE'
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Impossible d’oublier ce souvenir.');
+      memoryStatus.textContent = 'Souvenir oublié.';
+      await refreshUserMemories();
+    } catch (error) {
+      memoryStatus.textContent = error instanceof Error ? error.message : String(error);
+    }
   }
 
   loadMemoryScope();
   [userIdInput, projectIdInput].forEach(control => control.addEventListener('change', saveMemoryScope));
+  memorySaveButton.addEventListener('click', saveUserMemory);
 
   async function loadAvailableModels() {
     try {
@@ -544,6 +693,7 @@ _HTML = r'''<!doctype html>
   refreshSessions();
   restoreSession();
   refreshRuntimeStatus();
+  refreshUserMemories();
 })();
 </script>
 </body>
