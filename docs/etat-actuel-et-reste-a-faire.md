@@ -83,7 +83,7 @@ Ces actions ne peuvent pas être validées à distance depuis le dépôt GitHub 
 | P2 | Catalogue générique des ressources | Synchronisation namespacée et sans secrets ainsi qu'un endpoint de découverte en lecture seule sont implémentés. Un registre persistant de métadonnées `custom/*` est disponible pour la découverte ; la persistance/exécution des agents et outils personnalisés reste à terminer. |
 | P2 | Entrées multimodales | Import sécurisé de fichiers, images et audio avec limites, validation, permissions et tests. |
 | P2 | Équipes d'agents | Répartition de tâches, dépendances, parallélisme contrôlé, consolidation des résultats, limites de ressources et gestion des échecs testés. |
-| P2 | Parcours d'installation guidé | Le lanceur Windows expose désormais des options explicites pour configurer un modèle, découvrir les modèles Ollama déjà installés et lancer une validation fournisseur réelle. La CI doit valider ces options avant fusion ; le test sur le PC cible reste requis. |
+| P2 | Parcours d'installation guidé | Le lanceur Windows expose désormais des options explicites pour configurer un modèle, découvrir les modèles Ollama déjà installés et lancer une validation fournisseur réelle. La PR #72 a passé la CI complète avant fusion ; la validation du commit post-fusion sur `main` doit être suivie séparément. Le test sur le PC cible reste requis. |
 | P3 | Distribution générique | Installation propre sur une machine neuve, configuration minimale, mise à jour et retour arrière documentés et testés. |
 
 ## 6. Règles de maintien
