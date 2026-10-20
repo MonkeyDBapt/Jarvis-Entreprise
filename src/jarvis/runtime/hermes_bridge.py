@@ -19,20 +19,32 @@ def main() -> int:
     provider_override = request.get("provider")
     base_url_override = request.get("base_url")
     api_mode_override = request.get("api_mode")
+    global_provider = model_config.get("provider")
+    provider_changed = bool(provider_override and provider_override != global_provider)
+
     if api_mode_override:
         api_mode = api_mode_override
-    elif provider_override or base_url_override:
-        # A per-model endpoint must not inherit an incompatible global transport.
+    elif provider_changed or base_url_override:
+        # A model-specific provider/endpoint must not inherit an incompatible global transport.
         api_mode = None
     else:
         api_mode = model_config.get("api_mode")
+
+    if base_url_override:
+        base_url = base_url_override
+    elif provider_changed:
+        # Let Hermes use the selected provider's own endpoint instead of leaking the global one.
+        base_url = None
+    else:
+        base_url = model_config.get("base_url")
+
     agent_kwargs = {
         "quiet_mode": True,
         "session_id": request.get("session_id"),
         "max_iterations": request.get("max_iterations", 20),
         "model": request.get("model") or model_config.get("default", ""),
-        "provider": provider_override or model_config.get("provider"),
-        "base_url": base_url_override or model_config.get("base_url"),
+        "provider": provider_override or global_provider,
+        "base_url": base_url,
         "api_mode": api_mode,
     }
     agent = AIAgent(**agent_kwargs)
