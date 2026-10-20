@@ -1,7 +1,10 @@
 [CmdletBinding()]
 param(
     [switch]$InstallHermes,
-    [switch]$CheckPythonOnly
+    [switch]$CheckPythonOnly,
+    [switch]$ConfigureModel,
+    [switch]$DiscoverOllama,
+    [switch]$ValidateProviderLive
 )
 
 $ErrorActionPreference = "Stop"
@@ -141,6 +144,34 @@ Cette option télécharge et installe Hermes dans .runtime.
     }
     & $Bash.Source (Join-Path $Root "scripts\setup_hermes.sh")
     if ($LASTEXITCODE -ne 0) { throw "L'installation Hermes a échoué. Consulte les messages ci-dessus." }
+}
+
+if ($ConfigureModel) {
+    Write-Host "Configuration guidée du registre local de modèles (aucune clé API ne sera enregistrée)..."
+    & $VenvPython -m jarvis.intelligence.config_cli configure
+    if ($LASTEXITCODE -ne 0) {
+        throw "La configuration guidée du modèle a échoué. Corrige les informations saisies puis relance."
+    }
+    & $VenvPython -m jarvis.intelligence.config_cli validate
+    if ($LASTEXITCODE -ne 0) { throw "Le registre de modèles est invalide." }
+}
+
+if ($DiscoverOllama) {
+    Write-Host "Découverte explicite des modèles Ollama déjà installés (aucun téléchargement de modèle)..."
+    & $VenvPython -m jarvis.intelligence.config_cli discover-ollama
+    if ($LASTEXITCODE -ne 0) {
+        throw "La découverte Ollama a échoué. Vérifie qu'Ollama est démarré et accessible sur son endpoint configuré."
+    }
+    & $VenvPython -m jarvis.intelligence.config_cli validate
+    if ($LASTEXITCODE -ne 0) { throw "Le registre de modèles est invalide après découverte Ollama." }
+}
+
+if ($ValidateProviderLive) {
+    Write-Host "Validation réelle du fournisseur configuré. Cette opération peut contacter un service distant et consommer du quota..."
+    & $VenvPython -m jarvis.doctor --live
+    if ($LASTEXITCODE -ne 0) {
+        throw "La validation réelle du fournisseur a échoué. Consulte les diagnostics puis relance après correction."
+    }
 }
 
 Write-Host "Vérification de l'installation locale..."
