@@ -72,6 +72,8 @@ Le runtime réel reste conditionné à l’installation de Hermes et à la confi
 
 ## Lancement local sous Windows
 
+Le parcours d'installation et de configuration facultative des modèles est documenté dans [Installation guidée sous Windows](docs/installation-windows.md).
+
 Après avoir cloné le dépôt et installé Python 3.10–3.14, ouvre PowerShell à la racine du dépôt :
 
 ```powershell
