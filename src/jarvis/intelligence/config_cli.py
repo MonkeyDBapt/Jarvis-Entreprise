@@ -88,6 +88,7 @@ def discover_ollama(path: Path, endpoint: str = "http://127.0.0.1:11434", timeou
     """Discover locally available Ollama models without downloading or overwriting any model."""
     try:
         parsed = urlsplit(endpoint.strip())
+        _ = parsed.port  # Validate malformed/out-of-range ports before making a request.
     except ValueError as exc:
         print(f"URL Ollama invalide : {exc}", file=sys.stderr)
         return 1
@@ -114,7 +115,7 @@ def discover_ollama(path: Path, endpoint: str = "http://127.0.0.1:11434", timeou
     try:
         with urlopen(request, timeout=timeout) as response:
             payload = json.loads(response.read().decode("utf-8"))
-    except (OSError, URLError, TimeoutError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (OSError, URLError, TimeoutError, ValueError, UnicodeDecodeError) as exc:
         print(f"Découverte Ollama impossible ({normalized_endpoint}) : {exc}", file=sys.stderr)
         return 1
 
