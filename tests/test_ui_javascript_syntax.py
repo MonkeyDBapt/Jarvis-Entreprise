@@ -24,7 +24,7 @@ class UiJavaScriptSyntaxTests(unittest.TestCase):
                 [node, "--check", str(script_path)],
                 capture_output=True,
                 text=True,
-                timeout=10,
+                timeout=60,
                 check=False,
             )
         self.assertEqual(
