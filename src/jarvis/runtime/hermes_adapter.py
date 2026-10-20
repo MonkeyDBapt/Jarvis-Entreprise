@@ -38,6 +38,77 @@ class HermesAdapter:
             else "Hermes runtime is not installed or the packaged bridge is unavailable",
         }
 
+    def list_provider_models(
+        self,
+        provider: str,
+        *,
+        force_refresh: bool = False,
+        timeout: float = 20.0,
+    ) -> tuple[str, list[str]]:
+        """Return a sanitized provider model catalog from the pinned Hermes runtime."""
+        if not isinstance(provider, str) or not provider.strip() or len(provider.strip()) > 80:
+            raise ValueError("Identifiant de fournisseur invalide.")
+        if not 0 < timeout <= 60:
+            raise ValueError("Le timeout de découverte doit être compris entre 0 et 60 secondes.")
+        if not (self.hermes_dir / "run_agent.py").is_file() or not self.bridge.is_file():
+            raise RuntimeError("Hermes n'est pas installé ou le pont local est indisponible.")
+
+        request = {
+            "action": "list_provider_models",
+            "provider": provider.strip(),
+            "force_refresh": force_refresh is True,
+        }
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(self.hermes_dir) + os.pathsep + env.get("PYTHONPATH", "")
+        try:
+            completed = subprocess.run(
+                [
+                    self.uv_executable,
+                    "run",
+                    "--project",
+                    str(self.hermes_dir),
+                    "python",
+                    str(self.bridge),
+                ],
+                input=json.dumps(request, ensure_ascii=False),
+                text=True,
+                capture_output=True,
+                cwd=self.hermes_dir,
+                env=env,
+                timeout=timeout,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise TimeoutError("La découverte du catalogue Hermes a dépassé le délai imparti.") from exc
+        if completed.returncode != 0:
+            # Hermes stderr may contain endpoint details; never relay it through the CLI.
+            raise RuntimeError(
+                f"La découverte du catalogue Hermes a échoué (code {completed.returncode})."
+            )
+        try:
+            payload = json.loads(completed.stdout)
+        except (json.JSONDecodeError, TypeError) as exc:
+            raise RuntimeError("Hermes a renvoyé une réponse de catalogue invalide.") from exc
+        if not isinstance(payload, dict):
+            raise RuntimeError("Hermes a renvoyé une réponse de catalogue invalide.")
+        resolved_provider = payload.get("provider")
+        models = payload.get("models")
+        if (
+            not isinstance(resolved_provider, str)
+            or not resolved_provider
+            or not isinstance(models, list)
+            or len(models) > 500
+            or any(
+                not isinstance(model_id, str)
+                or not model_id.strip()
+                or len(model_id.strip()) > 200
+                or any(ord(character) < 32 or ord(character) == 127 for character in model_id)
+                for model_id in models
+            )
+        ):
+            raise RuntimeError("Hermes a renvoyé un catalogue invalide.")
+        return resolved_provider, list(dict.fromkeys(model_id.strip() for model_id in models))
+
     def chat(
         self,
         message: str,
