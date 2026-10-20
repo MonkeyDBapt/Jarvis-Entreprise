@@ -319,6 +319,9 @@ def discover_openai_compatible(
     if not isinstance(candidates, list):
         print("Réponse invalide : liste 'data' ou 'models' absente.", file=sys.stderr)
         return 1
+    if len(candidates) > 500:
+        print("Le catalogue contient plus de 500 modèles ; réduis le catalogue côté fournisseur.", file=sys.stderr)
+        return 1
 
     existing_ids = {
         item.get("id")
