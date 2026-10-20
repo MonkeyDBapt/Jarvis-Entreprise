@@ -149,9 +149,14 @@ class ApiInterfaceTests(unittest.TestCase):
                     self.assertEqual(response.status, 400)
                     response.read()
 
+                    connection.request("DELETE", "/v1/memories?user_id=local-user&confirm=true")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 400)
+                    response.read()
+
                     connection.request(
                         "DELETE",
-                        "/v1/memories?user_id=local-user&project_id=project-2&confirm=true",
+                        "/v1/memories?user_id=local-user&project_id=project-2&confirm=true&scope=project",
                     )
                     response = connection.getresponse()
                     self.assertEqual(response.status, 200)
