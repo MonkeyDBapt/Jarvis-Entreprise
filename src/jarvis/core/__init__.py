@@ -27,6 +27,7 @@ from .permission import Permission
 from .permission_assignment import PermissionAssignment, PermissionAssignmentRegistry
 from .permission_registry import PermissionRegistry
 from .resource import ResourceCatalog, ResourceDescriptor, ResourceKind
+from .resource_catalog_sync import synchronize_resource_catalog
 from .security import SecurityController, SecurityControlledExecutor, SecurityRule
 from .supervision import SupervisionDecision, SupervisionEvaluator, SupervisionOutcome, SupervisionPolicy
 from .tool import Tool
@@ -49,7 +50,7 @@ __all__ = [
     "MemoryKind", "MemoryType", "Organization", "OrganizationManager",
     "Permission", "PermissionAssignment", "PermissionAssignmentRegistry",
     "PermissionRegistry", "Pole", "ResourceCatalog", "ResourceDescriptor",
-    "ResourceKind", "RiskLevel", "SecurityController",
+    "ResourceKind", "RiskLevel", "SecurityController", "synchronize_resource_catalog",
     "SecurityControlledExecutor", "SecurityRule", "SpecializedBrick",
     "SpecializedBrickControl", "SpecializedBrickIntegration",
     "SpecializedBrickRegistry", "SupervisionDecision", "SupervisionEvaluator",
