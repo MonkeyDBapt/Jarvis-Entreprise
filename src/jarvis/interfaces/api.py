@@ -607,8 +607,29 @@ def make_handler(application: ApiApplication):
                         {"error": "Bulk memory deletion requires confirm=true."},
                     )
                     return
+                scope = query.get("scope", [""])[0].casefold()
+                if scope not in {"project", "profile"}:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "Bulk memory deletion requires scope=project or scope=profile."},
+                    )
+                    return
                 user_id = query.get("user_id", [""])[0]
                 project_id = query.get("project_id", [None])[0]
+                if scope == "project" and not project_id:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "scope=project requires a non-empty project_id."},
+                    )
+                    return
+                if scope == "profile" and project_id:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "scope=profile must not include project_id."},
+                    )
+                    return
+                if scope == "profile":
+                    project_id = None
                 try:
                     deleted_count = application.forget_all_user_memories(user_id, project_id)
                 except (ApiValidationError, TypeError, ValueError) as exc:
