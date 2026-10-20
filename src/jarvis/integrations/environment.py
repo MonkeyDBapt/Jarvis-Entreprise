@@ -39,6 +39,7 @@ def build_tool_environment(
     github_allowed_repositories: set[str] | list[str] | None = None,
     web_allowed_hosts: set[str] | list[str] | None = None,
     github_token: str | None = None,
+    custom_tools_path: str | Path | None = None,
 ) -> ToolEnvironment:
     """Build the safe initial tool set and its generic resource descriptors.
 
@@ -70,7 +71,7 @@ def build_tool_environment(
     # Custom manifests may alias only these existing, sandboxed adapters.
     # The custom tool still requires its own explicit permission; it cannot
     # define code, commands, credentials, endpoints, or broaden adapter policy.
-    for tool in load_custom_tool_definitions():
+    for tool in load_custom_tool_definitions(custom_tools_path):
         registry.register(tool)
         adapter_type = str(tool.configuration["adapter_type"])
         boundary.register_adapter(_AliasedToolAdapter(tool.id, adapters_by_type[adapter_type]))
