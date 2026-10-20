@@ -661,6 +661,11 @@ def make_handler(application: ApiApplication):
             if route in {"/v1/voice/transcribe", "/v1/voice/synthesize"} and not application.local_voice_allowed():
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "Local voice endpoints are available only on loopback."})
                 return
+            if route == "/v1/voice/synthesize":
+                content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+                if content_type != "application/json":
+                    self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Content-Type must be application/json."})
+                    return
             if route == "/v1/voice/transcribe":
                 content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
                 if content_type not in {"audio/wav", "audio/x-wav"}:
