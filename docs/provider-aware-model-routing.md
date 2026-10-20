@@ -68,10 +68,9 @@ Pour un endpoint déjà démarré qui expose l'API `/models` compatible OpenAI (
 .\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli discover-openai-compatible --url http://127.0.0.1:1234/v1 --provider "LM Studio"
 ```
 
-Si le catalogue exige une authentification, définis d'abord la variable d'environnement attendue par le fournisseur, puis passe uniquement son **nom** à `--api-key-env` :
+Si le catalogue exige une authentification, configure la variable d'environnement attendue par le fournisseur via le mécanisme sécurisé de ton système, puis passe uniquement son **nom** à `--api-key-env`. Ne place pas la valeur de la clé dans la commande ni dans le registre :
 
 ```powershell
-$env:OPENAI_API_KEY = Read-Host "Clé API du fournisseur"
 .\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli discover-openai-compatible --url https://api.example.test/v1 --provider "Mon fournisseur" --api-key-env OPENAI_API_KEY
 ```
 
