@@ -247,6 +247,47 @@ class ApiApplication:
         finally:
             memory.close()
 
+    def export_user_memories(self, user_id: str) -> list[dict[str, object]]:
+        """Export all non-sensitive user-context memories without a UI listing limit."""
+        if not self.memory_management_allowed():
+            raise PermissionError("La gestion de mémoire utilisateur est réservée à une API liée à la boucle locale.")
+        user_id = _optional_scope_id({"user_id": user_id}, "user_id") or ""
+        if not user_id:
+            raise ApiValidationError("user_id is required to export memories")
+        memory = self._open_user_context_memory()
+        try:
+            items = memory.export_items(user_id=user_id, allow_sensitive=False)
+            return [
+                {
+                    "id": item.id,
+                    "content": item.content,
+                    "category": item.metadata.get("category", "unknown"),
+                    "user_id": user_id,
+                    "project_id": item.metadata.get("project_id"),
+                    "source": item.metadata.get("source", "explicit"),
+                    "created_at": item.metadata.get("created_at"),
+                    "updated_at": item.metadata.get("updated_at"),
+                    "lifecycle_state": item.metadata.get("lifecycle_state", "active"),
+                }
+                for item in items
+            ]
+        finally:
+            memory.close()
+
+    def forget_all_user_memories(self, user_id: str, project_id: str | None = None) -> int:
+        """Delete a project's memories or every memory belonging to one profile."""
+        if not self.memory_management_allowed():
+            raise PermissionError("La gestion de mémoire utilisateur est réservée à une API liée à la boucle locale.")
+        user_id = _optional_scope_id({"user_id": user_id}, "user_id") or ""
+        if not user_id:
+            raise ApiValidationError("user_id is required to delete memories")
+        project_id = _optional_scope_id({"project_id": project_id}, "project_id")
+        memory = self._open_user_context_memory()
+        try:
+            return memory.forget_all(user_id=user_id, project_id=project_id)
+        finally:
+            memory.close()
+
     def remember_user_memory(self, payload: dict[str, Any]) -> dict[str, object]:
         if not self.memory_management_allowed():
             raise PermissionError("La gestion de mémoire utilisateur est réservée à une API liée à la boucle locale.")
