@@ -12,6 +12,7 @@ from jarvis.core import (
     ResourceKind,
     SecurityController,
     ToolRegistry,
+    load_custom_tool_definitions,
 )
 
 from .filesystem import FileSystemIntegration
@@ -38,6 +39,7 @@ def build_tool_environment(
     github_allowed_repositories: set[str] | list[str] | None = None,
     web_allowed_hosts: set[str] | list[str] | None = None,
     github_token: str | None = None,
+    custom_tools_path: str | Path | None = None,
 ) -> ToolEnvironment:
     """Build the safe initial tool set and its generic resource descriptors.
 
@@ -52,19 +54,27 @@ def build_tool_environment(
     security = SecurityController()
     boundary = ToolIntegrationBoundary(registry, security)
 
-    boundary.register_adapter(
-        _FileToolAdapter(FileSystemIntegration(filesystem_root, allow_write=allow_filesystem_write))
-    )
-    boundary.register_adapter(
-        WebIntegration(allowed_hosts=web_allowed_hosts or set())
-    )
-    boundary.register_adapter(
-        GitHubIntegration(
+    adapters_by_type = {
+        "file_read": _FileToolAdapter(
+            FileSystemIntegration(filesystem_root, allow_write=allow_filesystem_write)
+        ),
+        "http_get": WebIntegration(allowed_hosts=web_allowed_hosts or set()),
+        "github_read": GitHubIntegration(
             token=github_token if github_token is not None else os.getenv("JARVIS_GITHUB_TOKEN"),
             allowed_repositories=github_allowed_repositories,
-        )
-    )
-    boundary.register_adapter(SystemIntegration())
+        ),
+        "system_info": SystemIntegration(),
+    }
+    for adapter in adapters_by_type.values():
+        boundary.register_adapter(adapter)
+
+    # Custom manifests may alias only these existing, sandboxed adapters.
+    # The custom tool still requires its own explicit permission; it cannot
+    # define code, commands, credentials, endpoints, or broaden adapter policy.
+    for tool in load_custom_tool_definitions(custom_tools_path):
+        registry.register(tool)
+        adapter_type = str(tool.configuration["adapter_type"])
+        boundary.register_adapter(_AliasedToolAdapter(tool.id, adapters_by_type[adapter_type]))
 
     catalog = ResourceCatalog(
         ResourceDescriptor(
@@ -92,3 +102,15 @@ class _FileToolAdapter:
         if not isinstance(payload, dict) or not isinstance(payload.get("path"), str):
             raise TypeError("file_read payload must contain a path")
         return {"content": self.integration.read_text(payload["path"])}
+
+
+
+class _AliasedToolAdapter:
+    """Expose one approved adapter under a custom tool ID without changing its policy."""
+
+    def __init__(self, tool_id: str, delegate) -> None:
+        self.tool_id = tool_id
+        self._delegate = delegate
+
+    def execute(self, payload=None):
+        return self._delegate.execute(payload)
