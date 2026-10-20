@@ -78,3 +78,31 @@ jobs:
           assert readiness["ready"], readiness
           print("Hermes runtime readiness OK")
           PY
+
+  windows:
+    name: Windows compatibility (Python 3.12)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+
+      - name: Validate launch surfaces
+        run: |
+          jarvis --help
+          jarvis-session --help
+          jarvis-api --help
+          jarvis-doctor --help
+
+      - name: Run tests
+        run: python -m unittest discover -s ./tests -p "test_*.py" -v

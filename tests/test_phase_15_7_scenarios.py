@@ -36,7 +36,11 @@ class Phase157UserScenariosTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def asyncTearDown(self) -> None:
-        self.tempdir.cleanup()
+        try:
+            assert self.pipeline.memory is not None
+            self.pipeline.memory.close()
+        finally:
+            self.tempdir.cleanup()
 
     async def test_new_user_request_completes_full_operational_path(self) -> None:
         result = await self.pipeline.process(
