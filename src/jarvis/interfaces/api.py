@@ -17,7 +17,7 @@ from jarvis.intelligence import ModelCapability, load_model_registry, model_usag
 from jarvis.capabilities import BUILTIN_CAPABILITIES
 from jarvis.core import (
     Agent, AgentRegistry, CapabilityRegistry, ResourceCatalog,
-    load_custom_resource_descriptors, synchronize_resource_catalog,
+    load_custom_resource_descriptors, load_custom_agent_definitions, synchronize_resource_catalog,
 )
 from jarvis.integrations.tool_boundary import build_default_tool_registry
 from jarvis.pipeline import ProcessingPipeline
@@ -208,6 +208,20 @@ class ApiApplication:
             return pipeline.list_sessions(limit=limit)
         finally:
             pipeline.close()
+
+    def get_custom_agents(self) -> list[dict[str, object]]:
+        """Expose enabled custom-agent profiles without runtime configuration or secrets."""
+        return [
+            {
+                "id": agent.id,
+                "name": agent.name,
+                "role": agent.role,
+                "description": agent.description,
+                "capabilities": list(agent.capabilities),
+                "enabled": True,
+            }
+            for agent in load_custom_agent_definitions()
+        ]
 
     def get_models(self) -> list[dict[str, object]]:
         """Expose configured text-generation models without provider secrets."""
@@ -571,6 +585,17 @@ def make_handler(application: ApiApplication):
                     "interface": INTERFACE_ID,
                     "runtime": readiness,
                 })
+                return
+            if self.path == "/v1/agents":
+                try:
+                    agents = application.get_custom_agents()
+                except Exception:
+                    self._send_json(
+                        HTTPStatus.INTERNAL_SERVER_ERROR,
+                        {"error": "Custom agent registry unavailable; validate the local configuration."},
+                    )
+                    return
+                self._send_json(HTTPStatus.OK, {"agents": agents})
                 return
             if self.path == "/v1/models":
                 try:
