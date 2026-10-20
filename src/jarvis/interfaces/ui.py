@@ -235,6 +235,7 @@ _HTML = r'''<!doctype html>
   let localVoiceStatus = {transcription_available: false, synthesis_available: false};
   let localRecording = null;
   let localSpeechAudio = null;
+  let localSpeechAudioUrl = null;
   let recognition = null;
   let listening = false;
 
@@ -531,6 +532,10 @@ _HTML = r'''<!doctype html>
       localSpeechAudio.currentTime = 0;
       localSpeechAudio = null;
     }
+    if (localSpeechAudioUrl) {
+      URL.revokeObjectURL(localSpeechAudioUrl);
+      localSpeechAudioUrl = null;
+    }
   }
 
   async function speakResponse(text) {
@@ -552,13 +557,20 @@ _HTML = r'''<!doctype html>
         const url = URL.createObjectURL(blob);
         const audio = new Audio(url);
         localSpeechAudio = audio;
+        localSpeechAudioUrl = url;
         audio.onended = () => {
           URL.revokeObjectURL(url);
-          if (localSpeechAudio === audio) localSpeechAudio = null;
+          if (localSpeechAudio === audio) {
+            localSpeechAudio = null;
+            localSpeechAudioUrl = null;
+          }
         };
         audio.onerror = () => {
           URL.revokeObjectURL(url);
-          if (localSpeechAudio === audio) localSpeechAudio = null;
+          if (localSpeechAudio === audio) {
+            localSpeechAudio = null;
+            localSpeechAudioUrl = null;
+          }
           status.textContent = 'Lecture locale impossible ; vérifiez le moteur Piper.';
         };
         await audio.play();
@@ -778,7 +790,7 @@ _HTML = r'''<!doctype html>
       source.connect(processor);
       processor.connect(silentGain);
       silentGain.connect(context.destination);
-      localRecording = {stream, context, source, processor, silentGain, chunks, timer: null};
+      localRecording = {stream, context, sampleRate: context.sampleRate, source, processor, silentGain, chunks, timer: null};
       localRecording.timer = window.setTimeout(() => {
         if (localRecording) {
           status.textContent = 'Limite de 60 secondes atteinte ; transcription locale en cours.';
@@ -818,7 +830,7 @@ _HTML = r'''<!doctype html>
       combined.set(chunk, offset);
       offset += chunk.length;
     }
-    const samples = resampleAudio(combined, recording.context.sampleRate, 16000);
+    const samples = resampleAudio(combined, recording.sampleRate, 16000);
     const wav = encodeWav(samples, 16000);
     if (wav.size > 12 * 1024 * 1024) {
       status.textContent = 'Audio trop volumineux ; réduisez la durée de la dictée.';
