@@ -83,7 +83,7 @@ class ModelConfigCliTests(unittest.TestCase):
             result = configure(path, input_fn=lambda _prompt: next(answers))
             registry = load_model_registry(path)
         self.assertEqual(result, 0)
-        configuration = registry.get("local-endpoint").configuration
+        configuration = registry.get("local-local-endpoint").configuration
         self.assertEqual(configuration.provider_configuration["hermes_provider"], "openai-api")
         self.assertEqual(configuration.provider_configuration["base_url"], "http://127.0.0.1:1234/v1")
         self.assertEqual(configuration.provider_configuration["api_mode"], "openai")
