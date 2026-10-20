@@ -249,7 +249,7 @@ def configure(path: Path, input_fn: Callable[[str], str] = input) -> int:
             "URL de base spécifique (vide = configuration Hermes actuelle) : "
         ).strip()
         api_mode = input_fn(
-            "Mode API spécifique (vide = configuration Hermes actuelle) : "
+            "Mode API/transport reconnu par Hermes (vide = auto-détection) : "
         ).strip()
         model_entry: dict[str, object] = {
             "id": stable_id,
