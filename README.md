@@ -108,7 +108,3 @@ Le registre optionnel est chargé depuis **.data/models.json** ou depuis le chem
 Il permet au cœur décisionnel de sélectionner parmi les modèles déclarés et à l'interface Web d'afficher un sélecteur. Sans registre, JARVIS conserve le modèle par défaut configuré dans Hermes.
 
 Exemple sans secrets : **config/models.example.json**. Guide et schéma : [docs/model-registry.md](docs/model-registry.md). Les identifiants doivent correspondre à un fournisseur déjà configuré dans Hermes ; le registre ne configure aucune clé API.
-
-## État actuel et prochaines étapes
-
-Le suivi des fonctions présentes, des limites connues et des actions restantes est centralisé dans [docs/etat-actuel-et-reste-a-faire.md](docs/etat-actuel-et-reste-a-faire.md). Ce document distingue la validation CI des tests réels sur le PC cible.
