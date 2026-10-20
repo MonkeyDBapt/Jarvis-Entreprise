@@ -1,6 +1,6 @@
 # Routage de modèles avec fournisseur propre
 
-Le registre de modèles peut maintenant déclarer, pour chaque modèle, des paramètres de routage Hermes facultatifs. Les valeurs vides dans le questionnaire conservent la configuration globale Hermes.
+Le registre de modèles peut déclarer, pour chaque modèle, des paramètres de routage Hermes facultatifs. Les champs fournisseur et URL vides conservent les valeurs globales ; si un fournisseur ou une URL propre est fourni sans mode de transport, le pont évite d'hériter d'un mode global potentiellement incompatible et laisse Hermes choisir.
 
 ## Configuration guidée
 
