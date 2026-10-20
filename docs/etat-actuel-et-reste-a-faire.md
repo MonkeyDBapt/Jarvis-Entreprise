@@ -41,12 +41,11 @@ Le moyen recommandé évite d'éditer le JSON à la main. Depuis PowerShell, à 
 
 ```powershell
 .\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli configure
-.\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli discover-ollama
 .\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli list
 .\.venv\Scripts\python.exe -m jarvis.doctor
 ```
 
-Le questionnaire demande l'identifiant exact d'un modèle appelable par Hermes, son type, ses capacités et, si nécessaire, des overrides de fournisseur/endpoint/transport. Il n'enregistre aucun secret. `discover-ollama` importe seulement les modèles déjà installés sur Ollama ; il n'en télécharge aucun et n'attribue que `text_generation`. Déclare uniquement les capacités réellement prises en charge : reasoning, tool_use, etc. Ne les invente pas pour forcer une sélection.
+Le questionnaire demande l'identifiant exact d'un modèle appelable par Hermes, son type, ses capacités et, si nécessaire, des overrides de fournisseur/endpoint/transport. Il n'enregistre aucun secret. Si Ollama est déjà démarré et contient des modèles installés, la commande facultative `python -m jarvis.intelligence.config_cli discover-ollama` les importe sans téléchargement et n'attribue que `text_generation`. Déclare uniquement les capacités réellement prises en charge : reasoning, tool_use, etc. Ne les invente pas pour forcer une sélection.
 
 Le registre est enregistré dans **.data/models.json**, ou à l'emplacement défini par **JARVIS_MODELS_CONFIG**. Vérifie ensuite le fournisseur réel avec :
 
