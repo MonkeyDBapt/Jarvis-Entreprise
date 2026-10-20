@@ -22,7 +22,7 @@ _ALLOWED_ENTRY_KEYS = {"id", "name", "role", "description", "capabilities", "mod
 
 
 def _has_control_characters(value: str) -> bool:
-    return any(ord(character) < 32 or ord(character) == 127 for character in value)
+    return any(\n        ord(character) < 32\n        or ord(character) == 127\n        or 0xD800 <= ord(character) <= 0xDFFF\n        for character in value\n    )
 
 
 def custom_agent_config_path(path: str | Path | None = None) -> Path:
@@ -60,7 +60,7 @@ def save_custom_agent_manifest(
         raise ValueError("Le registre d'agents doit être un objet JSON.")
     try:
         serialized = json.dumps(document, ensure_ascii=False, indent=2) + "\n"
-    except (TypeError, ValueError, RecursionError) as exc:
+    except (TypeError, ValueError, RecursionError, UnicodeError) as exc:
         raise ValueError("Le registre d'agents ne peut pas être sérialisé en JSON.") from exc
     if len(serialized.encode("utf-8")) > MAX_FILE_BYTES:
         raise ValueError(f"Le registre d'agents personnalisés dépasse {MAX_FILE_BYTES} octets.")
