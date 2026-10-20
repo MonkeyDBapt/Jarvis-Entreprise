@@ -38,9 +38,9 @@ Ce document distingue les fonctions présentes dans le dépôt des fonctions ré
 Le moyen recommandé évite d'éditer le JSON à la main. Depuis PowerShell, à la racine du dépôt :
 
 ```powershell
-.\.venv\Scripts\jarvis-models.exe configure
-.\.venv\Scripts\jarvis-models.exe list
-.\.venv\Scripts\jarvis-doctor.exe
+.\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli configure
+.\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli list
+.\.venv\Scripts\python.exe -m jarvis.doctor
 ```
 
 Le questionnaire demande l'identifiant exact d'un modèle déjà configuré et appelable par Hermes, ainsi que son type et ses capacités réelles. Il n'enregistre aucun secret. Déclare uniquement les capacités réellement prises en charge : text_generation, reasoning, tool_use, etc. Ne les invente pas pour forcer une sélection.
@@ -48,7 +48,7 @@ Le questionnaire demande l'identifiant exact d'un modèle déjà configuré et a
 Le registre est enregistré dans **.data/models.json**, ou à l'emplacement défini par **JARVIS_MODELS_CONFIG**. Vérifie ensuite le fournisseur réel avec :
 
 ```powershell
-.\.venv\Scripts\jarvis-doctor.exe --live
+.\.venv\Scripts\python.exe -m jarvis.doctor --live
 ```
 
 Ce test envoie une vraie requête au modèle par défaut configuré dans Hermes ; il peut nécessiter un fournisseur actif et consommer des ressources ou du quota. Il ne remplace pas un test de chaque modèle listé.
