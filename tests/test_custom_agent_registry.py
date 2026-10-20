@@ -102,13 +102,11 @@ class CustomAgentRegistryTests(unittest.TestCase):
                 ],
             }, path)
             loaded = load_custom_agent_manifest(path)
+            enabled_ids = [agent.id for agent in load_custom_agent_definitions(path)]
 
         self.assertEqual(saved, loaded)
         self.assertEqual(len(loaded["agents"]), 2)
-        self.assertEqual(
-            [agent.id for agent in load_custom_agent_definitions(path)],
-            ["custom/enabled"],
-        )
+        self.assertEqual(enabled_ids, ["custom/enabled"])
 
     def test_invalid_manifest_does_not_overwrite_existing_file(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
