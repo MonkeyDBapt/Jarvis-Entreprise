@@ -13,6 +13,7 @@ from unittest.mock import patch
 from jarvis.intelligence.config_cli import (
     MAX_REMOTE_MODEL_CATALOG_BYTES,
     configure,
+    discover_hermes_provider,
     discover_ollama,
     discover_openai_compatible,
     main,
@@ -94,6 +95,38 @@ class ModelConfigCliTests(unittest.TestCase):
         self.assertEqual(configuration.provider_configuration["hermes_provider"], "openai-api")
         self.assertEqual(configuration.provider_configuration["base_url"], "http://127.0.0.1:1234/v1")
         self.assertEqual(configuration.provider_configuration["api_mode"], "chat_completions")
+
+    def test_discover_hermes_provider_imports_only_confirmed_models(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            with patch("jarvis.runtime.HermesAdapter") as adapter_class:
+                adapter_class.return_value.list_provider_models.return_value = (
+                    "openai-api",
+                    ["gpt-example", "gpt-rejected"],
+                )
+                answers = iter(["y", "n"])
+                result = discover_hermes_provider(
+                    path,
+                    "openai-api",
+                    input_fn=lambda _prompt: next(answers),
+                )
+            registry = load_model_registry(path)
+
+        self.assertEqual(result, 0)
+        self.assertEqual(len(registry), 1)
+        model = registry.get("hermes-openai-api-gpt-example")
+        self.assertEqual(model.model_id, "gpt-example")
+        self.assertEqual(model.configuration.provider_configuration["hermes_provider"], "openai-api")
+        adapter_class.return_value.list_provider_models.assert_called_once_with(
+            "openai-api", force_refresh=False, timeout=20.0
+        )
+
+    def test_discover_hermes_provider_rejects_invalid_provider_without_runtime_call(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("jarvis.runtime.HermesAdapter") as adapter_class:
+                result = discover_hermes_provider(Path(directory) / "models.json", "bad provider")
+        self.assertEqual(result, 1)
+        adapter_class.assert_not_called()
 
     def test_discover_ollama_adds_models_with_local_endpoint_overrides(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
