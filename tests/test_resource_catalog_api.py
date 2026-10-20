@@ -61,6 +61,35 @@ class ResourceCatalogApiTests(unittest.TestCase):
                 self.assertIn("model/model-two", refreshed_ids)
                 self.assertNotIn("model/model-one", refreshed_ids)
 
+    def test_api_includes_persistent_custom_metadata_without_exposing_configuration(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            resources_path = root / "resources.json"
+            resources_path.write_text(json.dumps({
+                "version": 1,
+                "resources": [{
+                    "id": "custom/calendar",
+                    "kind": "service",
+                    "name": "Local calendar",
+                    "description": "Calendar capability metadata",
+                    "capabilities": ["calendar.read"],
+                    "enabled": True,
+                }],
+            }), encoding="utf-8")
+            with patch.dict("os.environ", {
+                "JARVIS_CUSTOM_RESOURCES_CONFIG": str(resources_path),
+                "JARVIS_MODELS_CONFIG": str(root / "missing-models.json"),
+                "JARVIS_HOST": "127.0.0.1",
+            }):
+                resources = ApiApplication().get_resources()
+
+        custom = next(item for item in resources if item["id"] == "custom/calendar")
+        self.assertEqual(custom["kind"], "service")
+        self.assertEqual(custom["capabilities"], ["calendar.read"])
+        self.assertEqual(custom["metadata"], {"catalog_source": "custom_resource_registry"})
+        self.assertNotIn("endpoint", custom)
+        self.assertNotIn("configuration", custom)
+
     def test_read_only_http_endpoint_returns_safe_resource_inventory(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "models.json"
