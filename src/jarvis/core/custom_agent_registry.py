@@ -59,7 +59,7 @@ def save_custom_agent_manifest(
     if not isinstance(document, dict):
         raise ValueError("Le registre d'agents doit être un objet JSON.")
     try:
-        serialized = json.dumps(document, ensure_ascii=False, indent=2) + "\\n"
+        serialized = json.dumps(document, ensure_ascii=False, indent=2) + "\n"
     except (TypeError, ValueError, RecursionError) as exc:
         raise ValueError("Le registre d'agents ne peut pas être sérialisé en JSON.") from exc
     if len(serialized.encode("utf-8")) > MAX_FILE_BYTES:
@@ -72,7 +72,7 @@ def save_custom_agent_manifest(
         with tempfile.NamedTemporaryFile(
             mode="w",
             encoding="utf-8",
-            newline="\\n",
+            newline="\n",
             prefix=config_path.name + ".",
             suffix=".tmp",
             dir=config_path.parent,
