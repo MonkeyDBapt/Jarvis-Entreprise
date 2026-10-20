@@ -422,6 +422,27 @@ def make_handler(application: ApiApplication):
                     return
                 self._send_json(HTTPStatus.OK, {"models": models})
                 return
+            if urlparse(self.path).path == "/v1/memories":
+                if not application.memory_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "User memory management is available only on loopback."})
+                    return
+                query = parse_qs(urlparse(self.path).query)
+                user_id = query.get("user_id", [""])[0]
+                project_id = query.get("project_id", [None])[0]
+                try:
+                    limit = int(query.get("limit", ["100"])[0])
+                    memories = application.list_user_memories(user_id, project_id, limit=limit)
+                except (ApiValidationError, TypeError, ValueError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except Exception as exc:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS memory listing error: {exc}"})
+                    return
+                self._send_json(HTTPStatus.OK, {"memories": memories})
+                return
             if self.path == "/v1/sessions":
                 try:
                     sessions = asyncio.run(application.get_sessions())
@@ -454,8 +475,12 @@ def make_handler(application: ApiApplication):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
         def do_POST(self) -> None:  # noqa: N802
-            if self.path != "/v1/requests":
+            route = urlparse(self.path).path
+            if route not in {"/v1/requests", "/v1/memories"}:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                return
+            if route == "/v1/memories" and not application.memory_management_allowed():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "User memory management is available only on loopback."})
                 return
 
             try:
@@ -463,11 +488,28 @@ def make_handler(application: ApiApplication):
                 if length <= 0:
                     raise ValueError("request body is empty")
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(payload, dict):
+                    raise ValueError("request body must be a JSON object")
             except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
                 self._send_json(
                     HTTPStatus.BAD_REQUEST,
                     {"error": f"invalid JSON request: {exc}"},
                 )
+                return
+
+            if route == "/v1/memories":
+                try:
+                    memory = application.remember_user_memory(payload)
+                except (ApiValidationError, TypeError, ValueError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except Exception as exc:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS memory save error: {exc}"})
+                    return
+                self._send_json(HTTPStatus.CREATED, {"memory": memory})
                 return
 
             output = asyncio.run(application.handle_request(payload))
@@ -478,6 +520,35 @@ def make_handler(application: ApiApplication):
             else:
                 status = HTTPStatus.INTERNAL_SERVER_ERROR
             self._send_json(status, _output_dict(output))
+
+        def do_DELETE(self) -> None:  # noqa: N802
+            parsed = urlparse(self.path)
+            prefix = "/v1/memories/"
+            if not parsed.path.startswith(prefix):
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                return
+            if not application.memory_management_allowed():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "User memory management is available only on loopback."})
+                return
+            memory_id = unquote(parsed.path[len(prefix):]).strip("/")
+            query = parse_qs(parsed.query)
+            user_id = query.get("user_id", [""])[0]
+            project_id = query.get("project_id", [None])[0]
+            try:
+                deleted = application.forget_user_memory(memory_id, user_id, project_id)
+            except (ApiValidationError, TypeError, ValueError) as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+            except PermissionError as exc:
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                return
+            except Exception as exc:
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS memory deletion error: {exc}"})
+                return
+            if not deleted:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "memory not found"})
+                return
+            self._send_json(HTTPStatus.OK, {"deleted": True})
 
         def log_message(self, format: str, *args: Any) -> None:
             return
