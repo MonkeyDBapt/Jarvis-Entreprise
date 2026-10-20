@@ -6,7 +6,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from jarvis.core import (\n    load_custom_agent_definitions, load_custom_agent_manifest, save_custom_agent_manifest,\n)
+from jarvis.core import (
+    load_custom_agent_definitions, load_custom_agent_manifest, save_custom_agent_manifest,
+)
 
 
 class CustomAgentRegistryTests(unittest.TestCase):
