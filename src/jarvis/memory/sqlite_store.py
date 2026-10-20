@@ -205,6 +205,18 @@ class SQLiteMemoryStore(MemoryStore):
         self._connection.commit()
         return cursor.rowcount > 0
 
+    def delete_many(self, memory_ids: list[str]) -> int:
+        """Delete a set of records atomically and return the number removed."""
+        identifiers = [memory_id for memory_id in memory_ids if isinstance(memory_id, str) and memory_id]
+        if not identifiers:
+            return 0
+        with self._connection:
+            cursor = self._connection.executemany(
+                "DELETE FROM memories WHERE id = ?",
+                [(memory_id,) for memory_id in identifiers],
+            )
+        return max(cursor.rowcount, 0)
+
     def count(self) -> int:
         row = self._connection.execute("SELECT COUNT(*) AS count FROM memories").fetchone()
         return int(row["count"])
