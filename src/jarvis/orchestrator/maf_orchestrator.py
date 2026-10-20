@@ -27,6 +27,7 @@ from jarvis.core import (
     AutonomyPolicy,
     AutonomyThresholds,
     CompetenceEvidence,
+    Capability,
     CapabilityAssignmentManager,
     CapabilityExecutor,
     CapabilityRegistry,
@@ -36,8 +37,13 @@ from jarvis.core import (
     Organization,
     OrganizationManager,
     PermissionAssignmentRegistry,
+    ResourceCatalog,
+    ResourceDescriptor,
+    ResourceKind,
     SecurityController,
     SecurityControlledExecutor,
+    Tool,
+    ToolRegistry,
 )
 from jarvis.intelligence import (
     ModelControlConstraints,
@@ -170,6 +176,7 @@ class JarvisOrchestrator:
         lifecycle: AgentLifecycleManager | None = None,
         assignment: AgentAssignmentManager | None = None,
         capability_registry: CapabilityRegistry | None = None,
+        tool_registry: ToolRegistry | None = None,
         capability_assignment: CapabilityAssignmentManager | None = None,
         capability_executor: CapabilityExecutor | None = None,
         security_controller: SecurityController | None = None,
@@ -197,6 +204,8 @@ class JarvisOrchestrator:
         self.coordinator = AgentCoordinator(self.assignment, self.lifecycle)
 
         self.capability_registry = capability_registry or CapabilityRegistry()
+        self.tool_registry = tool_registry or ToolRegistry()
+        self._resource_catalog = ResourceCatalog()
         self.capability_assignment = capability_assignment or CapabilityAssignmentManager(
             self.registry, self.capability_registry
         )
@@ -244,6 +253,79 @@ class JarvisOrchestrator:
         self.resource_resolver = ResourceResolver(self.coordinator)
         self.verifier = verifier or OrchestrationVerifier()
         self.workflow = WorkflowBuilder(start_executor=self.hermes_executor).build()
+        self.refresh_resource_catalog()
+
+    @property
+    def resource_catalog(self) -> ResourceCatalog:
+        """Return a freshly synchronized, provider-neutral resource catalog."""
+        return self.refresh_resource_catalog()
+
+    def refresh_resource_catalog(self) -> ResourceCatalog:
+        """Rebuild the catalog from specialized registries without copying secrets."""
+        resources: list[ResourceDescriptor] = []
+        if self.model_registry is not None:
+            for model in self.model_registry.list():
+                resources.append(ResourceDescriptor(
+                    id=f"model:{model.id}",
+                    kind=ResourceKind.MODEL,
+                    name=model.name,
+                    description=model.description,
+                    capabilities=tuple(capability.value for capability in model.capabilities),
+                    metadata={
+                        "provider": model.provider,
+                        "model_type": model.model_type.value,
+                        "model_id": model.model_id,
+                    },
+                    enabled=True,
+                ))
+        for agent in self.registry.list_agents():
+            try:
+                lifecycle_state = self.lifecycle.get_state(agent.id).value
+            except KeyError:
+                lifecycle_state = "unmanaged"
+            resources.append(ResourceDescriptor(
+                id=f"agent:{agent.id}",
+                kind=ResourceKind.AGENT,
+                name=agent.name,
+                description=agent.description,
+                capabilities=tuple(agent.capabilities),
+                metadata={"role": agent.role, "lifecycle_state": lifecycle_state},
+                enabled=lifecycle_state == "active",
+            ))
+        for capability in self.capability_registry.list_capabilities():
+            resources.append(ResourceDescriptor(
+                id=f"capability:{capability.id}",
+                kind=ResourceKind.CAPABILITY,
+                name=capability.name,
+                description=capability.description,
+                capabilities=(capability.id,),
+                constraints={
+                    "risk_level": capability.risk_level,
+                    "permission_action": capability.permission_action,
+                    "permission_resource": capability.permission_resource,
+                },
+                enabled=True,
+            ))
+        for tool in self.tool_registry.list_tools():
+            resources.append(ResourceDescriptor(
+                id=f"tool:{tool.id}",
+                kind=ResourceKind.TOOL,
+                name=tool.name,
+                description=tool.description,
+                capabilities=tool.capabilities,
+                enabled=tool.enabled,
+            ))
+        self._resource_catalog = ResourceCatalog(sorted(resources, key=lambda resource: resource.id))
+        return self._resource_catalog
+
+    def list_resources(
+        self,
+        *,
+        kind: ResourceKind | None = None,
+        enabled_only: bool = False,
+    ) -> list[ResourceDescriptor]:
+        """List a fresh resource snapshot, optionally filtered by kind or state."""
+        return self.resource_catalog.list(kind=kind, enabled_only=enabled_only)
 
     def _register_observability_metrics(self) -> None:
         definitions = (
@@ -294,6 +376,17 @@ class JarvisOrchestrator:
         """Register an agent and initialize its lifecycle state."""
         self.registry.register(agent)
         self.lifecycle.register(agent.id)
+        self.refresh_resource_catalog()
+
+    def register_capability(self, capability: Capability) -> None:
+        """Register capability metadata and refresh resource discovery."""
+        self.capability_registry.register(capability)
+        self.refresh_resource_catalog()
+
+    def register_tool(self, tool: Tool) -> None:
+        """Register a tool declaration and refresh resource discovery."""
+        self.tool_registry.register(tool)
+        self.refresh_resource_catalog()
 
     def resolve_agent(self, request: OrchestrationRequest) -> Agent:
         """Resolve exactly one active agent for an orchestration request."""
