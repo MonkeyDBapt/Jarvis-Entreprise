@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import closing
 import os
 import sqlite3
 import sys
@@ -20,7 +21,7 @@ def _timestamp() -> str:
 def _validate_database(path: Path) -> None:
     if not path.is_file():
         raise FileNotFoundError(f"Base SQLite introuvable : {path}")
-    with sqlite3.connect(str(path)) as connection:
+    with closing(sqlite3.connect(str(path))) as connection:
         result = connection.execute("PRAGMA integrity_check").fetchone()
         if result is None or result[0] != "ok":
             raise ValueError(f"Intégrité SQLite invalide pour {path}: {result!r}")
@@ -55,7 +56,9 @@ def create_backup(source_path: Path, destination_path: Path, *, overwrite: bool 
             delete=False,
         ) as temporary:
             temporary_path = Path(temporary.name)
-        with sqlite3.connect(str(source_path)) as source, sqlite3.connect(str(temporary_path)) as target:
+        with closing(sqlite3.connect(str(source_path))) as source, closing(
+            sqlite3.connect(str(temporary_path))
+        ) as target:
             source.backup(target)
             result = target.execute("PRAGMA integrity_check").fetchone()
             if result is None or result[0] != "ok":
