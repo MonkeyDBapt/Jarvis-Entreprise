@@ -237,8 +237,8 @@ class UserContextMemory:
         This operation requires a store implementing the optional list_scope
         capability; it never falls back to unbounded retrieval.
         """
-        if limit < 1:
-            raise ValueError("La limite de mémoires utilisateur doit être supérieure à zéro.")
+        if limit < 1 or limit > 200:
+            raise ValueError("La limite de mémoires utilisateur doit être comprise entre 1 et 200.")
         if project_id is not None and not project_id.strip():
             raise ValueError("project_id doit être un identifiant non vide ou None.")
         scopes = [self._scope(user_id, project_id)]
@@ -267,7 +267,7 @@ class UserContextMemory:
         ordered = sorted(
             collected.values(),
             key=lambda memory: (
-                memory.metadata.get("created_at", ""),
+                str(memory.metadata.get("created_at") or ""),
                 memory.id,
             ),
             reverse=True,
@@ -276,7 +276,7 @@ class UserContextMemory:
         for memory in ordered[:limit]:
             try:
                 category = UserContextCategory(memory.metadata.get("category"))
-            except ValueError:
+            except (TypeError, ValueError):
                 continue
             items.append(UserContextItem(
                 content=memory.content,
