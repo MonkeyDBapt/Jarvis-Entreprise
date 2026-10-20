@@ -4,7 +4,7 @@ JARVIS peut charger des définitions d'outils personnalisés depuis un manifeste
 
 ## Fichier et activation
 
-Par défaut, le manifeste est **.data/tools.json**. Tu peux choisir un autre chemin avec la variable d'environnement `JARVIS_CUSTOM_TOOLS_CONFIG`, ou fournir explicitement `custom_tools_path` à `build_tool_environment(...)`.
+Par défaut, le manifeste est **.data/tools.json**. Tu peux choisir un autre chemin avec la variable d'environnement `JARVIS_CUSTOM_TOOLS_CONFIG`, ou fournir explicitement `custom_tools_path` à `build_tool_environment(...)`. Le manifeste est chargé par cette fabrique d'intégration ; il n'est pas encore injecté automatiquement dans tous les agents du pipeline conversationnel principal.
 
 Exemple minimal :
 
