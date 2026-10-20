@@ -37,7 +37,7 @@ Laisser les trois champs vides préserve les valeurs par défaut de Hermes. Ces 
 }
 ```
 
-Le champ `provider` reste une étiquette de catalogue. Les paramètres d'exécution facultatifs sont placés sous `configuration.provider_configuration`. Lorsqu'un modèle est choisi dans JARVIS, ces paramètres sont transmis au pont Hermes ; les requêtes sans sélection explicite continuent d'utiliser les valeurs par défaut existantes.
+Le champ `provider` reste une étiquette de catalogue. Les paramètres d'exécution facultatifs sont placés sous `configuration.provider_configuration`. Lorsqu'un modèle est choisi dans JARVIS, ces paramètres sont transmis au pont Hermes ; les requêtes sans sélection explicite continuent d'utiliser les valeurs par défaut existantes. Si un modèle remplace le fournisseur global sans définir de `base_url`, JARVIS laisse Hermes choisir l'endpoint natif du fournisseur au lieu de réutiliser l'endpoint global potentiellement incompatible. Si le fournisseur reste identique, les valeurs globales sont conservées.
 
 ## Vérification
 

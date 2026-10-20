@@ -81,6 +81,26 @@ class HermesBridgeConfigTests(unittest.TestCase):
         self.assertEqual(kwargs["base_url"], "https://global.example/v1")
         self.assertEqual(kwargs["api_mode"], "anthropic_messages")
 
+    def test_provider_override_does_not_inherit_global_base_url(self) -> None:
+        kwargs, response = self._run_bridge({
+            "message": "Bonjour",
+            "model": "gpt-example",
+            "provider": "openai-api",
+        })
+        self.assertEqual(response["final_response"], "ok")
+        self.assertEqual(kwargs["provider"], "openai-api")
+        self.assertIsNone(kwargs["base_url"])
+        self.assertIsNone(kwargs["api_mode"])
+
+    def test_same_provider_override_preserves_global_endpoint(self) -> None:
+        kwargs, _ = self._run_bridge({
+            "message": "Bonjour",
+            "provider": "global-provider",
+        })
+        self.assertEqual(kwargs["provider"], "global-provider")
+        self.assertEqual(kwargs["base_url"], "https://global.example/v1")
+        self.assertEqual(kwargs["api_mode"], "anthropic_messages")
+
     def test_explicit_model_transport_overrides_global_transport(self) -> None:
         kwargs, _ = self._run_bridge({
             "message": "Bonjour",
