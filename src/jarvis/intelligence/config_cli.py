@@ -120,14 +120,36 @@ def configure(path: Path, input_fn: Callable[[str], str] = input) -> int:
             input_fn,
             require_text_generation=model_type not in {ModelType.EMBEDDING, ModelType.RERANKING},
         )
-        entries.append({
+        # Optional per-model overrides; empty answers preserve Hermes' current defaults.
+        hermes_provider = input_fn(
+            "Fournisseur Hermes à utiliser pour ce modèle (vide = configuration Hermes actuelle) : "
+        ).strip()
+        base_url = input_fn(
+            "URL de base spécifique (vide = configuration Hermes actuelle) : "
+        ).strip()
+        api_mode = input_fn(
+            "Mode API spécifique (vide = configuration Hermes actuelle) : "
+        ).strip()
+        model_entry: dict[str, object] = {
             "id": stable_id,
             "name": name,
             "provider": provider,
             "model_id": model_id,
             "model_type": model_type.value,
             "capabilities": [capability.value for capability in capabilities],
-        })
+        }
+        provider_configuration = {
+            key: value
+            for key, value in (
+                ("hermes_provider", hermes_provider),
+                ("base_url", base_url),
+                ("api_mode", api_mode),
+            )
+            if value
+        }
+        if provider_configuration:
+            model_entry["configuration"] = {"provider_configuration": provider_configuration}
+        entries.append(model_entry)
         added += 1
         another = input_fn("Ajouter un autre modèle ? [y/N] : ").strip().casefold()
         if another not in {"y", "yes", "o", "oui"}:
