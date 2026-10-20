@@ -1,8 +1,11 @@
 import asyncio
 import json
+import tempfile
 import threading
 import unittest
+from pathlib import Path
 from http.client import HTTPConnection
+from unittest.mock import patch
 
 from jarvis.interfaces.api import ApiApplication, ApiValidationError, build_input, build_request, create_server
 from jarvis.interfaces.ui import INTERFACE_ID as UI_INTERFACE_ID, render
@@ -49,6 +52,43 @@ class ApiInterfaceTests(unittest.TestCase):
         with self.assertRaises(ApiValidationError):
             build_input({"message": "Hello", "preferences": {"system_prompt": "unsafe"}})
 
+    def test_model_registry_endpoint_and_explicit_selection(self):
+        document = {
+            "version": 1,
+            "models": [
+                {
+                    "id": "general",
+                    "name": "General",
+                    "provider": "local",
+                    "model_id": "provider-general-v1",
+                    "capabilities": ["text_generation"],
+                },
+                {
+                    "id": "embedding",
+                    "name": "Embedding",
+                    "provider": "local",
+                    "model_id": "provider-embedding-v1",
+                    "model_type": "embedding",
+                    "capabilities": ["embeddings"],
+                },
+            ],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "models.json"
+            config.write_text(json.dumps(document), encoding="utf-8")
+            with patch.dict("os.environ", {"JARVIS_MODELS_CONFIG": str(config)}):
+                application = ApiApplication()
+                models = application.get_models()
+                value = build_input({"message": "Hello", "model_selection_id": "general"})
+                request = build_request(value)
+                self.assertEqual([item["id"] for item in models], ["general"])
+                self.assertEqual(request.model_usage.model_id, "general")
+                self.assertEqual(request.model_usage.required_capabilities[0].value, "text_generation")
+                with self.assertRaises(ApiValidationError):
+                    build_input({"message": "Hello", "model_selection_id": "missing"})
+                with self.assertRaises(ApiValidationError):
+                    build_input({"message": "Hello", "model": "explicit", "model_selection_id": "general"})
+
     def test_application_maps_successful_orchestration_to_output(self):
         fake = FakeOrchestrator()
         application = ApiApplication(lambda: fake)
@@ -85,6 +125,9 @@ class ApiInterfaceTests(unittest.TestCase):
             self.assertIn("preference-language", html)
             self.assertIn("preferences: getPreferences()", html)
             self.assertIn("dictation-toggle", html)
+            self.assertIn("preference-model", html)
+            self.assertIn("/v1/models", html)
+            self.assertIn("model_selection_id", html)
             self.assertIn("SpeechRecognition", html)
             self.assertIn("peut utiliser un service externe", html)
             self.assertEqual(UI_INTERFACE_ID, "ui")
@@ -103,6 +146,10 @@ class ApiInterfaceTests(unittest.TestCase):
             self.assertIn(readiness["status"], ("ready", "not_ready"))
             self.assertIn("runtime", readiness)
 
+            connection.request("GET", "/v1/models")
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.read()), {"models": []})
 
             body = json.dumps({"message": "Bonjour", "request_id": "r3"})
             connection.request("POST", "/v1/requests", body=body, headers={"Content-Type": "application/json"})

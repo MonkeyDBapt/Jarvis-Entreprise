@@ -6,6 +6,7 @@ from .model import Model, ModelCapability, ModelType
 from .registry import ModelRegistry
 from .routing import ModelRouter, ModelSelectionRequest, ModelSelectionResult
 from .strategy import ModelUsageRequest, ModelUsageStrategy
+from .config_loader import load_model_registry, model_config_path, model_usage_for_selection
 
 __all__ = [
     "Model",
@@ -19,4 +20,7 @@ __all__ = [
     "ModelType",
     "ModelUsageRequest",
     "ModelUsageStrategy",
+    "load_model_registry",
+    "model_config_path",
+    "model_usage_for_selection",
 ]

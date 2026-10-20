@@ -88,6 +88,12 @@ _HTML = r'''<!doctype html>
     <button id="new-session" type="button">＋ Nouvelle session · Nouvelle conversation</button>
     <details class="settings">
       <summary>Personnalisation</summary>
+      <label class="setting" for="preference-model">Modèle de réponse
+        <select id="preference-model">
+          <option value="">Automatique (JARVIS)</option>
+        </select>
+      </label>
+      <div id="model-status" class="hint">Chargement des modèles déclarés…</div>
       <label class="setting" for="preference-language">Langue de réponse
         <select id="preference-language">
           <option value="fr">Français</option>
@@ -162,9 +168,12 @@ _HTML = r'''<!doctype html>
   const languageSelect = document.getElementById('preference-language');
   const toneSelect = document.getElementById('preference-tone');
   const detailSelect = document.getElementById('preference-detail');
+  const modelSelect = document.getElementById('preference-model');
+  const modelStatus = document.getElementById('model-status');
   const storageKey = 'jarvis-session-id';
   const preferencesStorageKey = 'jarvis-interaction-preferences';
   const voiceStorageKey = 'jarvis-speak-responses';
+  const modelStorageKey = 'jarvis-selected-model';
   let preferences = {language: 'fr', tone: 'professional', detail: 'balanced'};
   let speakResponses = localStorage.getItem(voiceStorageKey) === 'true';
   let recognition = null;
@@ -193,6 +202,43 @@ _HTML = r'''<!doctype html>
     localStorage.setItem(preferencesStorageKey, JSON.stringify(preferences));
     status.textContent = 'Préférences enregistrées sur cet appareil.';
   }
+
+  function saveModelSelection() {
+    localStorage.setItem(modelStorageKey, modelSelect.value);
+    status.textContent = modelSelect.value
+      ? 'Modèle préféré enregistré sur cet appareil.'
+      : 'Sélection automatique des modèles activée.';
+  }
+
+  async function loadAvailableModels() {
+    try {
+      const response = await fetch('/v1/models', {headers: {Accept: 'application/json'}});
+      const payload = await response.json();
+      if (!response.ok || !Array.isArray(payload.models)) throw new Error('Liste de modèles invalide');
+      const models = payload.models;
+      models.forEach(model => {
+        const option = document.createElement('option');
+        option.value = model.id;
+        option.textContent = model.name + ' (' + model.provider + ')';
+        modelSelect.appendChild(option);
+      });
+      const saved = localStorage.getItem(modelStorageKey) || '';
+      const available = models.some(model => model.id === saved);
+      modelSelect.value = available ? saved : '';
+      modelStatus.textContent = models.length
+        ? models.length + ' modèle(s) de génération déclarés.'
+        : 'Aucun modèle déclaré : JARVIS utilisera le modèle configuré par défaut.';
+      if (saved && !available) {
+        localStorage.removeItem(modelStorageKey);
+        status.textContent = 'Le modèle précédemment choisi n’est plus disponible ; retour à la sélection automatique.';
+      }
+    } catch (_) {
+      modelStatus.textContent = 'Liste des modèles indisponible. La sélection automatique reste disponible.';
+    }
+  }
+
+  modelSelect.addEventListener('change', saveModelSelection);
+  loadAvailableModels();
 
   preferences = loadPreferences();
   languageSelect.value = preferences.language;
@@ -427,7 +473,7 @@ _HTML = r'''<!doctype html>
         headers: {'Content-Type': 'application/json'},
         // Do not force multi-step planning for every chat turn. When omitted,
         // the decision core retains control over whether planning is necessary.
-        body: JSON.stringify({message: text, session_id: sessionId, preferences: getPreferences()})
+        body: JSON.stringify({message: text, session_id: sessionId, preferences: getPreferences(), model_selection_id: modelSelect.value || null})
       });
       const data = await result.json();
       if (!result.ok || !data.success) {

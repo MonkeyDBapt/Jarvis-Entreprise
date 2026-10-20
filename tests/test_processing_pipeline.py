@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from jarvis.interfaces.contracts import InterfaceInput
 from jarvis.pipeline import ProcessingPipeline
@@ -65,6 +69,33 @@ class ProcessingPipelineTests(unittest.TestCase):
             self.assertEqual(request.personality_profile.detail_level, "détaillé")
         finally:
             pipeline.close()
+
+    def test_pipeline_builds_explicit_model_usage_from_registry_id(self) -> None:
+        document = {
+            "models": [{
+                "id": "reasoner",
+                "name": "Reasoner",
+                "provider": "local",
+                "model_id": "provider-reasoner-v1",
+                "model_type": "reasoning",
+                "capabilities": ["text_generation", "reasoning"],
+            }]
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "models.json"
+            config.write_text(json.dumps(document), encoding="utf-8")
+            with patch.dict("os.environ", {"JARVIS_MODELS_CONFIG": str(config)}):
+                pipeline = ProcessingPipeline("api", orchestrator_factory=FakeOrchestrator)
+                try:
+                    request = pipeline.build_request(InterfaceInput(
+                        interface_id="api",
+                        payload={"message": "Raisonne", "model_selection_id": "reasoner"},
+                        request_id="request-model-selection",
+                    ))
+                finally:
+                    pipeline.close()
+        self.assertEqual(request.model_usage.model_id, "reasoner")
+        self.assertEqual(request.model_usage.model_type.value, "reasoning")
 
     def test_pipeline_normalizes_processing_errors(self) -> None:
         value = InterfaceInput(
