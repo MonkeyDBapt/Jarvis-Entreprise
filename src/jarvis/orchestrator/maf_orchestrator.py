@@ -641,11 +641,17 @@ class JarvisOrchestrator:
                         "max_parallel_steps doit être un entier compris entre 2 et 4."
                     )
 
+                resolved_steps = {
+                    item.id: item
+                    for item in self.resource_resolver.resolve(
+                        plan, default_agent_id=request.agent_id
+                    )
+                }
+
                 async def execute_plan_step(step, prior_results):
-                    resolved_step = self.resource_resolver.resolve(
-                        ExecutionPlan(plan.goal, plan.analysis, (step,), plan.strategy, plan.metadata),
-                        default_agent_id=request.agent_id,
-                    )[0]
+                    resolved_step = resolved_steps.get(step.id)
+                    if resolved_step is None:
+                        raise RuntimeError(f"No resolved resource for step '{step.id}'.")
                     if not resolved_step.agent_id:
                         raise RuntimeError(f"No agent resolved for step '{step.id}'.")
                     step_agent = self.registry.get(resolved_step.agent_id)
@@ -767,6 +773,12 @@ class JarvisOrchestrator:
                             ) or "verification failed",
                             completed_results=tuple(completed),
                         )
+                        resolved_steps = {
+                            item.id: item
+                            for item in self.resource_resolver.resolve(
+                                plan, default_agent_id=request.agent_id
+                            )
+                        }
                 if agent is None:
                     raise RuntimeError("Le plan ne contient aucune étape exécutable.")
                 result = "\n\n".join(f"[{step_id}]\n{output}" for step_id, output in completed)
