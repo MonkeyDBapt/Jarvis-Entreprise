@@ -149,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
     path = model_config_path(args.path)
 
     if args.command == "configure":
-        return configure(path)
+        return configure(path, input_fn=input)
     try:
         registry = load_model_registry(path)
     except ValueError as exc:
