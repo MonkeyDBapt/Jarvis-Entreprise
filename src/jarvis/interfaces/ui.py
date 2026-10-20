@@ -780,13 +780,15 @@ _HTML = r'''<!doctype html>
       return;
     }
     let acquiredStream = null;
+    let acquiredContext = null;
     try {
       if (listening && recognition) recognition.stop();
       acquiredStream = await navigator.mediaDevices.getUserMedia({
         audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true}
       });
       const stream = acquiredStream;
-      const context = new AudioContextClass();
+      acquiredContext = new AudioContextClass();
+      const context = acquiredContext;
       const source = context.createMediaStreamSource(stream);
       const processor = context.createScriptProcessor(4096, 1, 1);
       const silentGain = context.createGain();
@@ -810,6 +812,9 @@ _HTML = r'''<!doctype html>
       status.textContent = 'Enregistrement local actif. L’audio sera envoyé uniquement à l’API locale.';
     } catch (_) {
       if (acquiredStream) acquiredStream.getTracks().forEach(track => track.stop());
+      if (acquiredContext && acquiredContext.state !== 'closed') {
+        try { await acquiredContext.close(); } catch (_) {}
+      }
       status.textContent = 'Impossible d’accéder au microphone. Vérifiez l’autorisation du navigateur.';
     }
   }
