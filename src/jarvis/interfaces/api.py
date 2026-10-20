@@ -23,6 +23,25 @@ class ApiValidationError(ValueError):
     """Raised when an API request does not satisfy the interface contract."""
 
 
+_SCOPE_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+
+def _optional_scope_id(payload: dict[str, Any], field_name: str) -> str | None:
+    value = payload.get(field_name)
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ApiValidationError(f"{field_name} must be a string or null")
+    value = value.strip()
+    if not value:
+        return None
+    if not _SCOPE_ID_PATTERN.fullmatch(value):
+        raise ApiValidationError(
+            f"{field_name} must be 1-128 characters using letters, digits, dots, underscores or hyphens"
+        )
+    return value
+
+
 def build_input(payload: dict[str, Any]) -> InterfaceInput:
     if not isinstance(payload, dict):
         raise ApiValidationError("request body must be a JSON object")
@@ -51,11 +70,17 @@ def build_input(payload: dict[str, Any]) -> InterfaceInput:
         except ValueError as exc:
             raise ApiValidationError(str(exc)) from exc
 
+    user_id = _optional_scope_id(payload, "user_id")
+    project_id = _optional_scope_id(payload, "project_id")
     request_payload: dict[str, Any] = {
         "message": message,
         "model": model,
         "task_id": payload.get("task_id"),
     }
+    if user_id:
+        request_payload["user_id"] = user_id
+    if project_id:
+        request_payload["project_id"] = project_id
     if model_selection_id:
         request_payload["model_selection_id"] = model_selection_id
     preferences = payload.get("preferences", {})
@@ -97,6 +122,8 @@ def build_request(value: InterfaceInput):
         task_id=value.payload.get("task_id"),
         correlation_id=value.correlation_id,
         personality_profile=profile_from_preferences(value.payload.get("preferences")),
+        user_id=value.payload.get("user_id"),
+        project_id=value.payload.get("project_id"),
         model_usage=(
             model_usage_for_selection(value.payload["model_selection_id"])
             if value.payload.get("model_selection_id")
