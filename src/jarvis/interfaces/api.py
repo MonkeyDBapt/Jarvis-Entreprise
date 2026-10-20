@@ -33,7 +33,8 @@ from jarvis.memory import SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextC
 from jarvis.personality import profile_from_preferences
 from jarvis.runtime import HermesAdapter, bind_host, bind_port, data_dir
 
-INTERFACE_ID = "api"\nMAX_CUSTOM_AGENT_MANIFEST_BYTES = 1_048_576
+INTERFACE_ID = "api"
+MAX_CUSTOM_AGENT_MANIFEST_BYTES = 1_048_576
 
 
 class ApiValidationError(ValueError):
