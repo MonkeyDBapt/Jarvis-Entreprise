@@ -23,7 +23,7 @@ def wav_bytes(*, sample_rate: int = 16000, channels: int = 1, sample_width: int 
         wav.setnchannels(channels)
         wav.setsampwidth(sample_width)
         wav.setframerate(sample_rate)
-        wav.writeframes(b"\x00" * sample_rate * channels * sample_width // 10)
+        wav.writeframes(b"\x00" * (sample_rate * channels * sample_width // 10))
     return output.getvalue()
 
 
