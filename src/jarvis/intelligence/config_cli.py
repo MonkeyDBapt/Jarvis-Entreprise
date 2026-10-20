@@ -8,12 +8,12 @@ import os
 import re
 import sys
 import tempfile
-from urllib.error import URLError
-from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
 import unicodedata
+from urllib.error import URLError
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 from .config_loader import load_model_registry, model_config_path
 from .model import ModelCapability, ModelType
@@ -21,6 +21,7 @@ from .model import ModelCapability, ModelType
 
 _CAPABILITY_CHOICES = tuple(ModelCapability)
 _MODEL_TYPE_CHOICES = tuple(ModelType)
+MAX_REMOTE_MODEL_CATALOG_BYTES = 2 * 1024 * 1024
 
 
 def _slug(value: str) -> str:
@@ -84,7 +85,11 @@ def _write_config(path: Path, document: dict[str, object]) -> None:
         temporary_path.unlink(missing_ok=True)
 
 
-def discover_ollama(path: Path, endpoint: str = "http://127.0.0.1:11434", timeout: float = 3.0) -> int:
+def discover_ollama(
+    path: Path,
+    endpoint: str = "http://127.0.0.1:11434",
+    timeout: float = 3.0,
+) -> int:
     """Discover locally available Ollama models without downloading or overwriting any model."""
     try:
         parsed = urlsplit(endpoint.strip())
@@ -115,7 +120,7 @@ def discover_ollama(path: Path, endpoint: str = "http://127.0.0.1:11434", timeou
     try:
         with urlopen(request, timeout=timeout) as response:
             payload = json.loads(response.read().decode("utf-8"))
-    except (OSError, URLError, TimeoutError, ValueError, UnicodeDecodeError) as exc:
+    except (OSError, TimeoutError, ValueError, UnicodeDecodeError) as exc:
         print(f"Découverte Ollama impossible ({normalized_endpoint}) : {exc}", file=sys.stderr)
         return 1
 
@@ -157,7 +162,13 @@ def discover_ollama(path: Path, endpoint: str = "http://127.0.0.1:11434", timeou
             continue
         name = name.strip()
         stable_id = "ollama-" + _slug(name)
-        if stable_id in existing_ids or ("ollama", name) in existing_pairs:
+        if ("ollama", name) in existing_pairs:
+            continue
+        if stable_id in existing_ids:
+            print(
+                f"Identifiant '{stable_id}' déjà utilisé ; le modèle Ollama '{name}' est ignoré.",
+                file=sys.stderr,
+            )
             continue
         if any(candidate["id"] == stable_id for candidate in discovered):
             print(f"Identifiant ambigu ignoré pour le modèle Ollama '{name}'.", file=sys.stderr)
@@ -171,9 +182,9 @@ def discover_ollama(path: Path, endpoint: str = "http://127.0.0.1:11434", timeou
             "capabilities": [ModelCapability.TEXT_GENERATION.value],
             "configuration": {
                 "provider_configuration": {
-                    "hermes_provider": "openai-api",
+                    "hermes_provider": "custom",
                     "base_url": normalized_endpoint + "/v1",
-                    "api_mode": "openai",
+                    "api_mode": "chat_completions",
                 }
             },
         })
@@ -191,6 +202,196 @@ def discover_ollama(path: Path, endpoint: str = "http://127.0.0.1:11434", timeou
 
     print(f"{len(discovered)} modèle(s) Ollama ajouté(s) dans {path}. Aucun modèle n'a été téléchargé.")
     print("Les capacités sont limitées à text_generation ; vérifie chaque modèle avant d'ajouter d'autres capacités.")
+    return 0
+
+
+def discover_openai_compatible(
+    path: Path,
+    base_url: str,
+    *,
+    provider_label: str = "custom",
+    hermes_provider: str = "openai-api",
+    api_mode: str = "chat_completions",
+    api_key_env: str | None = None,
+    timeout: float = 5.0,
+    input_fn: Callable[[str], str] = input,
+) -> int:
+    """Discover models from an explicitly selected OpenAI-compatible endpoint.
+
+    Each model requires user confirmation because a /models catalog does not
+    reliably distinguish text-generation models from embeddings or other types.
+    API keys are read from the environment for the request and are never persisted.
+    """
+    if not 0 < timeout <= 30:
+        print("Le timeout doit être compris entre 0 et 30 secondes.", file=sys.stderr)
+        return 1
+    for field_name, value in (
+        ("provider", provider_label),
+        ("hermes_provider", hermes_provider),
+        ("api_mode", api_mode),
+    ):
+        if (
+            not isinstance(value, str)
+            or not value.strip()
+            or len(value.strip()) > 100
+            or any(ord(character) < 32 for character in value)
+        ):
+            print(f"Le champ {field_name} doit contenir de 1 à 100 caractères sans contrôle.", file=sys.stderr)
+            return 1
+    provider_label = provider_label.strip()
+    hermes_provider = hermes_provider.strip()
+    api_mode = api_mode.strip()
+    if not isinstance(base_url, str) or not base_url.strip() or any(ord(character) < 32 or character.isspace() for character in base_url):
+        print("L'URL de base doit être un texte HTTP(S) non vide sans caractères de contrôle.", file=sys.stderr)
+        return 1
+
+    try:
+        parsed = urlsplit(base_url.strip())
+        _ = parsed.port
+    except ValueError as exc:
+        print(f"URL de base invalide : {exc}", file=sys.stderr)
+        return 1
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or parsed.path.rstrip("/").casefold().endswith("/models")
+    ):
+        print(
+            "URL invalide : indique une base HTTP(S) sans identifiants, paramètres, fragment ni suffixe /models.",
+            file=sys.stderr,
+        )
+        return 1
+
+    api_key: str | None = None
+    if api_key_env:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", api_key_env):
+            print("--api-key-env doit être un nom de variable d'environnement valide.", file=sys.stderr)
+            return 1
+        api_key = os.environ.get(api_key_env)
+        if not api_key or not api_key.strip():
+            print(f"La variable {api_key_env} n'est pas définie ; aucune requête n'a été envoyée.", file=sys.stderr)
+            return 1
+        if "\r" in api_key or "\n" in api_key:
+            print(f"La variable {api_key_env} contient des caractères non autorisés.", file=sys.stderr)
+            return 1
+
+    if path.exists():
+        try:
+            load_model_registry(path)
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (ValueError, OSError, UnicodeError) as exc:
+            print(f"Registre existant invalide ; aucune modification effectuée : {exc}", file=sys.stderr)
+            return 1
+    else:
+        document = {"version": 1, "models": []}
+    entries = document.get("models")
+    if not isinstance(entries, list):
+        print("Le registre doit contenir une liste 'models'.", file=sys.stderr)
+        return 1
+
+    normalized_base_url = base_url.strip().rstrip("/")
+    headers = {"Accept": "application/json"}
+    if api_key is not None:
+        headers["Authorization"] = f"Bearer {api_key}"
+    try:
+        request = Request(normalized_base_url + "/models", headers=headers, method="GET")
+        with urlopen(request, timeout=timeout) as response:
+            raw_payload = response.read(MAX_REMOTE_MODEL_CATALOG_BYTES + 1)
+        if len(raw_payload) > MAX_REMOTE_MODEL_CATALOG_BYTES:
+            print(
+                f"Le catalogue dépasse la limite de {MAX_REMOTE_MODEL_CATALOG_BYTES} octets.",
+                file=sys.stderr,
+            )
+            return 1
+        payload = json.loads(raw_payload.decode("utf-8"))
+    except (OSError, URLError, TimeoutError, UnicodeDecodeError, ValueError) as exc:
+        print(f"Découverte impossible sur {normalized_base_url} : {type(exc).__name__}.", file=sys.stderr)
+        return 1
+
+    if not isinstance(payload, dict):
+        print("Réponse invalide : un objet JSON est attendu.", file=sys.stderr)
+        return 1
+    candidates = payload.get("data", payload.get("models"))
+    if not isinstance(candidates, list):
+        print("Réponse invalide : liste 'data' ou 'models' absente.", file=sys.stderr)
+        return 1
+    if len(candidates) > 500:
+        print("Le catalogue contient plus de 500 modèles ; réduis le catalogue côté fournisseur.", file=sys.stderr)
+        return 1
+
+    existing_ids = {
+        item.get("id")
+        for item in entries
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    }
+    existing_pairs = {
+        (item.get("provider"), item.get("model_id"))
+        for item in entries
+        if isinstance(item, dict)
+    }
+    discovered: list[dict[str, object]] = []
+    seen_pairs: set[tuple[str, str]] = set()
+    candidate_ids: set[str] = set()
+    provider_slug = _slug(provider_label)
+    for item in candidates:
+        if not isinstance(item, dict):
+            continue
+        model_id = item.get("id") or item.get("name")
+        if not isinstance(model_id, str) or not model_id.strip() or len(model_id.strip()) > 200 or any(ord(character) < 32 or ord(character) == 127 for character in model_id):
+            continue
+        model_id = model_id.strip()
+        pair = (provider_label, model_id)
+        if pair in existing_pairs or pair in seen_pairs:
+            continue
+        seen_pairs.add(pair)
+        answer = input_fn(
+            f"Importer '{model_id}' comme modèle de génération de texte ? [y/N] : "
+        ).strip().casefold()
+        if answer not in {"y", "yes", "o", "oui"}:
+            continue
+
+        base_id = f"remote-{provider_slug}-{_slug(model_id)}"
+        stable_id = base_id
+        suffix = 2
+        while stable_id in existing_ids or stable_id in candidate_ids:
+            stable_id = f"{base_id}-{suffix}"
+            suffix += 1
+        candidate_ids.add(stable_id)
+        discovered.append({
+            "id": stable_id,
+            "name": model_id,
+            "provider": provider_label.strip(),
+            "model_id": model_id,
+            "model_type": ModelType.LLM.value,
+            "capabilities": [ModelCapability.TEXT_GENERATION.value],
+            "configuration": {
+                "provider_configuration": {
+                    "hermes_provider": hermes_provider.strip(),
+                    "base_url": normalized_base_url,
+                    "api_mode": api_mode.strip(),
+                }
+            },
+        })
+
+    if not discovered:
+        print("Aucun nouveau modèle sélectionné ; le registre reste inchangé.")
+        return 0
+    entries.extend(discovered)
+    try:
+        _write_config(path, document)
+    except (OSError, ValueError) as exc:
+        print(f"Impossible d'enregistrer les modèles découverts : {exc}", file=sys.stderr)
+        return 1
+
+    print(
+        f"{len(discovered)} modèle(s) ajouté(s) depuis {normalized_base_url}. "
+        "Aucune clé API n'a été enregistrée."
+    )
+    print("Vérifie chaque modèle avec 'jarvis-doctor --live --model-selection <id>'.")
     return 0
 
 
@@ -241,7 +442,7 @@ def configure(path: Path, input_fn: Callable[[str], str] = input) -> int:
             "URL de base spécifique (vide = configuration Hermes actuelle) : "
         ).strip()
         api_mode = input_fn(
-            "Mode API spécifique (vide = configuration Hermes actuelle) : "
+            "Mode API/transport reconnu par Hermes (vide = auto-détection pour un endpoint propre) : "
         ).strip()
         model_entry: dict[str, object] = {
             "id": stable_id,
@@ -284,6 +485,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--path", type=Path, help="chemin du registre JSON (par défaut : JARVIS_MODELS_CONFIG ou .data/models.json)")
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("configure", help="ajouter un modèle par questions guidées")
+    compatible_parser = subparsers.add_parser(
+        "discover-openai-compatible",
+        help="découvrir des modèles depuis un endpoint explicitement choisi compatible OpenAI",
+    )
+    compatible_parser.add_argument("--url", required=True, help="URL de base, par exemple http://127.0.0.1:1234/v1")
+    compatible_parser.add_argument("--provider", default="custom", help="étiquette JARVIS du fournisseur")
+    compatible_parser.add_argument("--hermes-provider", default="openai-api", help="identifiant de fournisseur Hermes")
+    compatible_parser.add_argument("--api-mode", default="chat_completions", help="mode API Hermes")
+    compatible_parser.add_argument("--api-key-env", help="nom de variable d'environnement contenant la clé API (jamais enregistrée)")
+    compatible_parser.add_argument("--timeout", type=float, default=5.0, help="timeout de la requête de catalogue (max 30 s)")
     discover_parser = subparsers.add_parser(
         "discover-ollama", help="découvrir les modèles déjà présents dans un serveur Ollama"
     )
@@ -299,6 +510,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "configure":
         return configure(path, input_fn=input)
+    if args.command == "discover-openai-compatible":
+        return discover_openai_compatible(
+            path,
+            args.url,
+            provider_label=args.provider,
+            hermes_provider=args.hermes_provider,
+            api_mode=args.api_mode,
+            api_key_env=args.api_key_env,
+            timeout=args.timeout,
+            input_fn=input,
+        )
     if args.command == "discover-ollama":
         return discover_ollama(path, endpoint=args.url)
     try:
