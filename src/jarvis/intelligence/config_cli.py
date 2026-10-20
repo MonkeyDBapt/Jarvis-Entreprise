@@ -228,9 +228,20 @@ def discover_openai_compatible(
         ("hermes_provider", hermes_provider),
         ("api_mode", api_mode),
     ):
-        if not isinstance(value, str) or not value.strip() or len(value.strip()) > 100:
-            print(f"Le champ {field_name} doit contenir de 1 à 100 caractères.", file=sys.stderr)
+        if (
+            not isinstance(value, str)
+            or not value.strip()
+            or len(value.strip()) > 100
+            or any(ord(character) < 32 for character in value)
+        ):
+            print(f"Le champ {field_name} doit contenir de 1 à 100 caractères sans contrôle.", file=sys.stderr)
             return 1
+    provider_label = provider_label.strip()
+    hermes_provider = hermes_provider.strip()
+    api_mode = api_mode.strip()
+    if not isinstance(base_url, str) or not base_url.strip() or any(ord(character) < 32 for character in base_url):
+        print("L'URL de base doit être un texte HTTP(S) non vide sans caractères de contrôle.", file=sys.stderr)
+        return 1
 
     try:
         parsed = urlsplit(base_url.strip())
@@ -261,6 +272,9 @@ def discover_openai_compatible(
         api_key = os.environ.get(api_key_env)
         if not api_key or not api_key.strip():
             print(f"La variable {api_key_env} n'est pas définie ; aucune requête n'a été envoyée.", file=sys.stderr)
+            return 1
+        if "\\r" in api_key or "\\n" in api_key:
+            print(f"La variable {api_key_env} contient des caractères non autorisés.", file=sys.stderr)
             return 1
 
     if path.exists():
