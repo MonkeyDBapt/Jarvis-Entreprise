@@ -443,8 +443,8 @@ _HTML = r'''<!doctype html>
       const response = await fetch('/v1/memories?' + params.toString(), {method: 'DELETE'});
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'Impossible de supprimer les souvenirs.');
-      memoryStatus.textContent = payload.deleted_count + ' souvenir(s) supprimé(s).';
       await refreshUserMemories();
+      memoryStatus.textContent = payload.deleted_count + ' souvenir(s) supprimé(s).';
     } catch (error) {
       memoryStatus.textContent = error instanceof Error ? error.message : String(error);
     } finally {
