@@ -21,6 +21,7 @@ from .model import ModelCapability, ModelType
 
 _CAPABILITY_CHOICES = tuple(ModelCapability)
 _MODEL_TYPE_CHOICES = tuple(ModelType)
+MAX_REMOTE_MODEL_CATALOG_BYTES = 2 * 1024 * 1024
 
 
 def _slug(value: str) -> str:
@@ -299,7 +300,14 @@ def discover_openai_compatible(
     try:
         request = Request(normalized_base_url + "/models", headers=headers, method="GET")
         with urlopen(request, timeout=timeout) as response:
-            payload = json.loads(response.read().decode("utf-8"))
+            raw_payload = response.read(MAX_REMOTE_MODEL_CATALOG_BYTES + 1)
+        if len(raw_payload) > MAX_REMOTE_MODEL_CATALOG_BYTES:
+            print(
+                f"Le catalogue dépasse la limite de {MAX_REMOTE_MODEL_CATALOG_BYTES} octets.",
+                file=sys.stderr,
+            )
+            return 1
+        payload = json.loads(raw_payload.decode("utf-8"))
     except (OSError, URLError, TimeoutError, UnicodeDecodeError, ValueError) as exc:
         print(f"Découverte impossible sur {normalized_base_url} : {type(exc).__name__}.", file=sys.stderr)
         return 1
