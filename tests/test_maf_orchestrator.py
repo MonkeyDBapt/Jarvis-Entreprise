@@ -98,6 +98,7 @@ class MafOrchestratorTests(unittest.TestCase):
         asyncio.run(orchestrator.run(OrchestrationRequest(
             message="Analyse ces sources",
             agent_id="custom/researcher",
+            planning=False,
         )))
 
         self.assertEqual(hermes.calls[0]["model"], "custom-research-model")
@@ -130,6 +131,7 @@ class MafOrchestratorTests(unittest.TestCase):
         asyncio.run(orchestrator.run(OrchestrationRequest(
             message="Analyse",
             agent_id="custom/researcher",
+            planning=False,
         )))
 
         self.assertEqual(hermes.calls[0]["model"], "custom-research-model")
