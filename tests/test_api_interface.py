@@ -83,6 +83,10 @@ class ApiInterfaceTests(unittest.TestCase):
             self.assertFalse(application.memory_management_allowed())
             with self.assertRaises(PermissionError):
                 application.list_user_memories("local-user")
+            with self.assertRaises(PermissionError):
+                application.export_user_memories("local-user")
+            with self.assertRaises(PermissionError):
+                application.forget_all_user_memories("local-user")
 
     def test_memory_http_endpoints_save_list_and_forget(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -115,6 +119,56 @@ class ApiInterfaceTests(unittest.TestCase):
                     self.assertTrue(json.loads(response.read())["deleted"])
 
                     connection.request("GET", "/v1/memories?user_id=local-user&project_id=project-1")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read())["memories"], [])
+
+                    for payload in (
+                        {"user_id": "local-user", "content": "Global profile", "category": "profile"},
+                        {"user_id": "local-user", "project_id": "project-2", "content": "Other project", "category": "project"},
+                    ):
+                        connection.request(
+                            "POST",
+                            "/v1/memories",
+                            body=json.dumps(payload),
+                            headers={"Content-Type": "application/json"},
+                        )
+                        response = connection.getresponse()
+                        self.assertEqual(response.status, 201)
+                        response.read()
+
+                    connection.request("GET", "/v1/memories/export?user_id=local-user")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.getheader("Cache-Control"), "no-store")
+                    exported = json.loads(response.read())
+                    self.assertFalse(exported["sensitive_included"])
+                    self.assertEqual({item["content"] for item in exported["memories"]}, {"Global profile", "Other project"})
+
+                    connection.request("DELETE", "/v1/memories?user_id=local-user&project_id=project-2")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 400)
+                    response.read()
+
+                    connection.request("DELETE", "/v1/memories?user_id=local-user&confirm=true")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 400)
+                    response.read()
+
+                    connection.request(
+                        "DELETE",
+                        "/v1/memories?user_id=local-user&project_id=project-2&confirm=true&scope=project",
+                    )
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read())["deleted_count"], 1)
+
+                    connection.request("DELETE", "/v1/memories?user_id=local-user&confirm=true&scope=profile")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read())["deleted_count"], 1)
+
+                    connection.request("GET", "/v1/memories/export?user_id=local-user")
                     response = connection.getresponse()
                     self.assertEqual(response.status, 200)
                     self.assertEqual(json.loads(response.read())["memories"], [])
@@ -218,6 +272,9 @@ class ApiInterfaceTests(unittest.TestCase):
             self.assertIn("memory-category", html)
             self.assertIn("/v1/memories", html)
             self.assertIn("Oublier", html)
+            self.assertIn("memory-export", html)
+            self.assertIn("memory-delete-project", html)
+            self.assertIn("memory-delete-all", html)
             self.assertIn("user_id: memoryScope.user_id", html)
             self.assertIn("/v1/models", html)
             self.assertIn("model_selection_id", html)

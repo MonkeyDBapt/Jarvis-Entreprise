@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
+from jarvis.core.memory import Memory, MemoryType
 from jarvis.interfaces.memory_retriever import MemorySearchResult
 from jarvis.memory import SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextCategory, UserContextItem, UserContextMemory
 from jarvis.memory.lifecycle import expiration_metadata
@@ -193,6 +194,90 @@ class UserContextMemoryTests(unittest.TestCase):
                 UserContextItem("Contexte déplacé", UserContextCategory.PROJECT, "user-1", project_id="p2"),
                 user_id="user-1",
             )
+
+    def test_export_includes_inactive_entries_but_excludes_sensitive_by_default(self) -> None:
+        global_item = self.memory.remember(
+            UserContextItem("Profil global", UserContextCategory.PROFILE, "user-1")
+        )
+        project_one = self.memory.remember(
+            UserContextItem("Projet un", UserContextCategory.PROJECT, "user-1", project_id="p1")
+        )
+        project_two = self.memory.remember(
+            UserContextItem("Projet deux archivé", UserContextCategory.PROJECT, "user-1", project_id="p2")
+        )
+        self.memory.remember(
+            UserContextItem("Secret privé", UserContextCategory.PROFILE, "user-1", sensitive=True),
+            allow_sensitive=True,
+        )
+        archived = self.store.get(project_two.id)
+        assert archived is not None
+        archived.metadata["lifecycle_state"] = "archived"
+        self.store.save(archived)
+
+        exported = self.memory.export_items(user_id="user-1")
+        self.assertEqual(
+            {item.content for item in exported},
+            {"Profil global", "Projet un", "Projet deux archivé"},
+        )
+        project_export = self.memory.export_items(user_id="user-1", project_id="p1")
+        self.assertEqual({item.content for item in project_export}, {"Profil global", "Projet un"})
+        self.assertEqual(global_item.metadata["context_domain"], "user")
+        self.assertEqual(project_one.metadata["project_id"], "p1")
+
+    def test_forget_all_removes_all_user_projects_and_inactive_entries_only(self) -> None:
+        self.memory.remember(UserContextItem("Profil global", UserContextCategory.PROFILE, "user-1"))
+        project_one = self.memory.remember(
+            UserContextItem("Projet un", UserContextCategory.PROJECT, "user-1", project_id="p1")
+        )
+        archived = self.memory.remember(
+            UserContextItem("Projet archivé", UserContextCategory.PROJECT, "user-1", project_id="p2")
+        )
+        self.memory.remember(UserContextItem("Autre utilisateur", UserContextCategory.PROFILE, "user-2"))
+        stored = self.store.get(archived.id)
+        assert stored is not None
+        stored.metadata["lifecycle_state"] = "archived"
+        self.store.save(stored)
+
+        deleted = self.memory.forget_all(user_id="user-1")
+
+        self.assertEqual(deleted, 3)
+        self.assertIsNone(self.store.get(project_one.id))
+        self.assertIsNone(self.store.get(archived.id))
+        self.assertEqual(
+            [memory.content for memory in self.store.list_by_metadata("user_id", "user-2")],
+            ["Autre utilisateur"],
+        )
+
+    def test_forget_all_does_not_delete_operational_memory(self) -> None:
+        self.memory.remember(UserContextItem("User context", UserContextCategory.PROFILE, "user-1"))
+        operational = Memory(
+            id="operational-memory",
+            content="Operational data",
+            memory_type=MemoryType.LONG_TERM,
+            scope="user:user-1",
+            metadata={"user_id": "user-1", "source": "operational"},
+        )
+        self.store.save(operational)
+
+        self.assertEqual(self.memory.forget_all(user_id="user-1"), 1)
+        self.assertIsNotNone(self.store.get("operational-memory"))
+
+    def test_forget_all_project_scope_preserves_global_and_other_projects(self) -> None:
+        self.memory.remember(UserContextItem("Profil global", UserContextCategory.PROFILE, "user-1"))
+        project_one = self.memory.remember(
+            UserContextItem("Projet un", UserContextCategory.PROJECT, "user-1", project_id="p1")
+        )
+        project_two = self.memory.remember(
+            UserContextItem("Projet deux", UserContextCategory.PROJECT, "user-1", project_id="p2")
+        )
+
+        self.assertEqual(self.memory.forget_all(user_id="user-1", project_id="p1"), 1)
+        self.assertIsNotNone(self.store.get(project_two.id))
+        self.assertEqual(
+            {item.content for item in self.memory.export_items(user_id="user-1")},
+            {"Profil global", "Projet deux"},
+        )
+        self.assertIsNone(self.store.get(project_one.id))
 
     def test_context_is_bounded(self) -> None:
         self.memory.remember(UserContextItem("A" * 100, UserContextCategory.PROFILE, "user-1"))

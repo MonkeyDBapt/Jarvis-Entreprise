@@ -289,6 +289,75 @@ class UserContextMemory:
             ))
         return items
 
+    def export_items(
+        self,
+        *,
+        user_id: str,
+        project_id: str | None = None,
+        allow_sensitive: bool = False,
+    ) -> list[Memory]:
+        """Return all matching user-context memories for an explicit export.
+
+        With no project_id, export every project and the global profile. With
+        a project_id, export that project plus global profile entries. Inactive
+        and expired entries are included so an export is not silently partial.
+        Sensitive entries are excluded unless explicitly authorized.
+        """
+        self._scope(user_id, project_id)
+        user_id = user_id.strip()
+        if project_id is not None:
+            project_id = project_id.strip()
+            if not project_id:
+                raise ValueError("project_id doit être un identifiant non vide ou None.")
+        list_by_metadata = getattr(self.store, "list_by_metadata", None)
+        if not callable(list_by_metadata):
+            raise NotImplementedError("Le stockage ne prend pas en charge l'export complet des mémoires.")
+        candidates = list_by_metadata("user_id", user_id)
+        collected: list[Memory] = []
+        for memory in candidates:
+            metadata = memory.metadata
+            if metadata.get("context_domain") != "user" or metadata.get("user_id") != user_id:
+                continue
+            if project_id is not None and metadata.get("project_id") not in {None, project_id}:
+                continue
+            if metadata.get("sensitive", False) and not allow_sensitive:
+                continue
+            collected.append(memory)
+        collected.sort(key=lambda memory: (str(memory.metadata.get("created_at", "")), memory.id))
+        return collected
+
+    def forget_all(self, *, user_id: str, project_id: str | None = None) -> int:
+        """Delete user context for one project or the user's entire profile.
+
+        A project_id deletes only entries belonging to that project. Omitting
+        project_id deletes all user-context entries across all projects,
+        including global profile memories and inactive/expired entries.
+        """
+        self._scope(user_id, project_id)
+        user_id = user_id.strip()
+        if project_id is not None:
+            project_id = project_id.strip()
+            if not project_id:
+                raise ValueError("project_id doit être un identifiant non vide ou None.")
+        list_by_metadata = getattr(self.store, "list_by_metadata", None)
+        if not callable(list_by_metadata):
+            raise NotImplementedError("Le stockage ne prend pas en charge la suppression complète des mémoires.")
+        candidates = list_by_metadata("user_id", user_id)
+        memory_ids = [
+            memory.id
+            for memory in candidates
+            if memory.metadata.get("context_domain") == "user"
+            and memory.metadata.get("user_id") == user_id
+            and (project_id is None or memory.metadata.get("project_id") == project_id)
+        ]
+        delete_many = getattr(self.store, "delete_many", None)
+        if callable(delete_many):
+            return int(delete_many(memory_ids))
+        deleted = 0
+        for memory_id in memory_ids:
+            deleted += int(self.store.delete(memory_id))
+        return deleted
+
     def build_context(
         self,
         query: str,

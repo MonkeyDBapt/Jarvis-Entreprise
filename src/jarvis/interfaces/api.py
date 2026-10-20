@@ -247,6 +247,47 @@ class ApiApplication:
         finally:
             memory.close()
 
+    def export_user_memories(self, user_id: str) -> list[dict[str, object]]:
+        """Export all non-sensitive user-context memories without a UI listing limit."""
+        if not self.memory_management_allowed():
+            raise PermissionError("La gestion de mémoire utilisateur est réservée à une API liée à la boucle locale.")
+        user_id = _optional_scope_id({"user_id": user_id}, "user_id") or ""
+        if not user_id:
+            raise ApiValidationError("user_id is required to export memories")
+        memory = self._open_user_context_memory()
+        try:
+            items = memory.export_items(user_id=user_id, allow_sensitive=False)
+            return [
+                {
+                    "id": item.id,
+                    "content": item.content,
+                    "category": item.metadata.get("category", "unknown"),
+                    "user_id": user_id,
+                    "project_id": item.metadata.get("project_id"),
+                    "source": item.metadata.get("source", "explicit"),
+                    "created_at": item.metadata.get("created_at"),
+                    "updated_at": item.metadata.get("updated_at"),
+                    "lifecycle_state": item.metadata.get("lifecycle_state", "active"),
+                }
+                for item in items
+            ]
+        finally:
+            memory.close()
+
+    def forget_all_user_memories(self, user_id: str, project_id: str | None = None) -> int:
+        """Delete a project's memories or every memory belonging to one profile."""
+        if not self.memory_management_allowed():
+            raise PermissionError("La gestion de mémoire utilisateur est réservée à une API liée à la boucle locale.")
+        user_id = _optional_scope_id({"user_id": user_id}, "user_id") or ""
+        if not user_id:
+            raise ApiValidationError("user_id is required to delete memories")
+        project_id = _optional_scope_id({"project_id": project_id}, "project_id")
+        memory = self._open_user_context_memory()
+        try:
+            return memory.forget_all(user_id=user_id, project_id=project_id)
+        finally:
+            memory.close()
+
     def remember_user_memory(self, payload: dict[str, Any]) -> dict[str, object]:
         if not self.memory_management_allowed():
             raise PermissionError("La gestion de mémoire utilisateur est réservée à une API liée à la boucle locale.")
@@ -392,6 +433,8 @@ def make_handler(application: ApiApplication):
             data = _json_bytes(body)
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -427,6 +470,28 @@ def make_handler(application: ApiApplication):
                     )
                     return
                 self._send_json(HTTPStatus.OK, {"models": models})
+                return
+            if urlparse(self.path).path == "/v1/memories/export":
+                if not application.memory_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "User memory management is available only on loopback."})
+                    return
+                query = parse_qs(urlparse(self.path).query)
+                user_id = query.get("user_id", [""])[0]
+                try:
+                    memories = application.export_user_memories(user_id)
+                except (ApiValidationError, TypeError, ValueError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except Exception as exc:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS memory export error: {exc}"})
+                    return
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"user_id": user_id, "memories": memories, "sensitive_included": False},
+                )
                 return
             if urlparse(self.path).path == "/v1/memories":
                 if not application.memory_management_allowed():
@@ -530,14 +595,61 @@ def make_handler(application: ApiApplication):
         def do_DELETE(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
             prefix = "/v1/memories/"
-            if not parsed.path.startswith(prefix):
+            if parsed.path != "/v1/memories" and not parsed.path.startswith(prefix):
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
                 return
             if not application.memory_management_allowed():
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "User memory management is available only on loopback."})
                 return
-            memory_id = unquote(parsed.path[len(prefix):]).strip("/")
             query = parse_qs(parsed.query)
+            if parsed.path == "/v1/memories":
+                if query.get("confirm", [""])[0].casefold() != "true":
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "Bulk memory deletion requires confirm=true."},
+                    )
+                    return
+                scope = query.get("scope", [""])[0].casefold()
+                if scope not in {"project", "profile"}:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "Bulk memory deletion requires scope=project or scope=profile."},
+                    )
+                    return
+                user_id = query.get("user_id", [""])[0]
+                project_id = query.get("project_id", [None])[0]
+                if scope == "project" and not project_id:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "scope=project requires a non-empty project_id."},
+                    )
+                    return
+                if scope == "profile" and project_id:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "scope=profile must not include project_id."},
+                    )
+                    return
+                if scope == "profile":
+                    project_id = None
+                try:
+                    deleted_count = application.forget_all_user_memories(user_id, project_id)
+                except (ApiValidationError, TypeError, ValueError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except Exception as exc:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS memory deletion error: {exc}"})
+                    return
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"deleted_count": deleted_count, "user_id": user_id, "project_id": project_id},
+                )
+                return
+
+            memory_id = unquote(parsed.path[len(prefix):]).strip("/")
             user_id = query.get("user_id", [""])[0]
             project_id = query.get("project_id", [None])[0]
             try:

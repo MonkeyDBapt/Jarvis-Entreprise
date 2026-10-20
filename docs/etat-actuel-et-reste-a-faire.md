@@ -16,7 +16,8 @@ Ce document distingue les fonctions présentes dans le dépôt des fonctions ré
 - Mémoire explicite : l'interface permet de consulter, enregistrer et oublier des souvenirs non sensibles dans la portée utilisateur/projet courante. Les identifiants sont locaux au navigateur ; l'API de gestion mémoire est désactivée si le serveur n'est pas lié à une adresse loopback. Aucun souvenir n'est enregistré automatiquement depuis les conversations.
 - Lecture vocale facultative par la synthèse du navigateur.
 - Dictée vocale facultative par l'API de reconnaissance du navigateur ; le texte reconnu reste modifiable avant envoi.
-- Registre de modèles local optionnel, sélecteur Web de modèles déclarés et routage automatique à partir des capacités requises.
+- Registre de modèles local optionnel, sélecteur Web et routage automatique par capacités. Les modèles peuvent déclarer des overrides Hermes (`hermes_provider`, `base_url`, `api_mode`) sans exposer de secrets.
+- Découverte explicite des modèles déjà installés dans Ollama via `discover-ollama` ; aucun modèle n'est téléchargé et les capacités sont déclarées de façon conservatrice.
 - Exemple de configuration de modèles sans secret et vérification du registre par `jarvis-doctor`.
 
 ## 2. Conditions et limites connues
@@ -25,11 +26,11 @@ Ce document distingue les fonctions présentes dans le dépôt des fonctions ré
 |---|---|---|
 | Fournisseur / modèle | Hermes peut être installé sans qu'un fournisseur ou un modèle utilisable soit configuré. | Une réponse réelle doit être testée avec `jarvis-doctor --live`. |
 | Sélection automatique | Elle fonctionne uniquement si le registre local contient des modèles correctement déclarés. | Sans registre, JARVIS conserve le modèle par défaut d'Hermes. |
-| Découverte des modèles | Le registre est déclaré manuellement dans `.data/models.json` ou via `JARVIS_MODELS_CONFIG`. | JARVIS ne découvre pas encore automatiquement tous les modèles configurés dans Hermes/Ollama/autres fournisseurs. |
+| Découverte des modèles | `discover-ollama` peut importer explicitement les modèles déjà présents sur un endpoint Ollama choisi. Les autres fournisseurs restent déclarés manuellement. | Pas de synchronisation automatique au démarrage ni de découverte exhaustive des catalogues Hermes/remote ; les capacités avancées doivent être confirmées. |
 | Dictée vocale | Dépend de `SpeechRecognition` ou `webkitSpeechRecognition`. | Le navigateur peut envoyer l'audio à un service externe ; ce n'est pas une transcription locale garantie. |
 | Lecture vocale | Utilise la synthèse vocale du navigateur et ses voix installées. | La qualité, la voix et la disponibilité dépendent du navigateur. |
 | Fichiers / images / audio | L'import direct de fichiers, l'analyse d'images et la conversation audio bidirectionnelle ne sont pas validés comme fonctions complètes de l'interface. | Ces capacités restent à concevoir/intégrer et tester. |
-| Mémoire utilisateur | L'interface permet de définir la portée utilisateur/projet, consulter les souvenirs non sensibles, en enregistrer explicitement et les oublier. Les endpoints de gestion mémoire sont limités à une API liée à la boucle locale. | La continuité, l'isolation, la sauvegarde/restauration et la politique de rétention doivent encore être validées sur le PC cible. Les souvenirs sensibles ne sont pas exposés dans ce panneau. |
+| Mémoire utilisateur | L'interface permet de consulter/enregistrer/ oublier explicitement, exporter le profil JSON non sensible et supprimer un projet ou tout le profil avec confirmation. Les suppressions incluent les entrées archivées/expirées, restent limitées au contexte utilisateur et sont exposées uniquement sur loopback. | Sauvegarde/restauration, politique de rétention et validation de la base réelle restent à faire. L'export exclut les entrées sensibles et ne couvre pas l'historique des sessions ni les sauvegardes externes. |
 | Inventaire unifié | Le contrat générique ResourceCatalog et les registres spécialisés existent. | Le catalogue générique n'est pas encore synchronisé automatiquement avec tous les registres de modèles, agents, capacités et outils. |
 | Équipes d'agents | La sélection d'agents et la résolution des étapes existent. | La coordination parallèle d'équipes d'agents n'est pas activée. |
 | Installation | Le script PowerShell et l'installation Hermes sont présents. | Le parcours complet n'a pas été exécuté sur le PC Windows cible ; la configuration d'un fournisseur reste dépendante de la machine. |
@@ -44,7 +45,7 @@ Le moyen recommandé évite d'éditer le JSON à la main. Depuis PowerShell, à 
 .\.venv\Scripts\python.exe -m jarvis.doctor
 ```
 
-Le questionnaire demande l'identifiant exact d'un modèle déjà configuré et appelable par Hermes, ainsi que son type et ses capacités réelles. Il n'enregistre aucun secret. Déclare uniquement les capacités réellement prises en charge : text_generation, reasoning, tool_use, etc. Ne les invente pas pour forcer une sélection.
+Le questionnaire demande l'identifiant exact d'un modèle appelable par Hermes, son type, ses capacités et, si nécessaire, des overrides de fournisseur/endpoint/transport. Il n'enregistre aucun secret. Si Ollama est déjà démarré et contient des modèles installés, la commande facultative `python -m jarvis.intelligence.config_cli discover-ollama` les importe sans téléchargement et n'attribue que `text_generation`. Déclare uniquement les capacités réellement prises en charge : reasoning, tool_use, etc. Ne les invente pas pour forcer une sélection.
 
 Le registre est enregistré dans **.data/models.json**, ou à l'emplacement défini par **JARVIS_MODELS_CONFIG**. Vérifie ensuite le fournisseur réel avec :
 
@@ -66,15 +67,16 @@ Ces actions ne peuvent pas être validées à distance depuis le dépôt GitHub 
 2. **Fournisseur réel :** exécuter `jarvis-doctor --live` depuis l'environnement du projet ; corriger la configuration Hermes si le test échoue.
 3. **Modèle local :** confirmer les caractéristiques exactes du PC (RAM, CPU/GPU disponible, espace disque) avant de choisir un modèle local. Ne pas installer de modèle volumineux à l'aveugle.
 4. **Navigateur et mémoire :** vérifier les réglages, la persistance, la lecture vocale, la dictée et le panneau mémoire. Tester l'enregistrement explicite, la consultation, l'oubli et l'isolation utilisateur/projet après redémarrage. N'activer la dictée que si les conditions de confidentialité du navigateur conviennent.
-5. **Coûts et confidentialité :** confirmer que le fournisseur sélectionné est local ou distant selon le choix de l'utilisateur et qu'aucune clé n'est ajoutée au dépôt.
+5. **Mémoire :** tester export JSON, suppression d'un projet et suppression complète du profil sur la base locale ; confirmer qu'aucun autre utilisateur, projet ou historique de session n'est supprimé.
+6. **Coûts et confidentialité :** confirmer que le fournisseur sélectionné est local ou distant selon le choix de l'utilisateur et qu'aucune clé n'est ajoutée au dépôt.
 
 ## 5. Priorités techniques restantes
 
 | Priorité | Travail | Critère de clôture |
 |---|---|---|
 | P0 | Validation réelle sur le PC cible | Installation, redémarrage, modèle réel, sessions et interface validés ; compte rendu conservé. |
-| P1 | Découverte automatique des modèles disponibles dans Hermes | Le registre est généré/synchronisé sans recopier les modèles manuellement, avec validation des capacités et sans exposer de secrets. |
-| P1 | Gouvernance de la mémoire | Définir et tester les règles de rétention, sauvegarde/restauration, export et suppression complète, tout en conservant la séparation utilisateur/projet. |
+| P1 | Découverte des modèles | La découverte explicite Ollama est disponible ; restent à faire la découverte/synchronisation des catalogues Hermes et autres fournisseurs, sans démarrage implicite ni téléchargement. |
+| P1 | Gouvernance de la mémoire | Export JSON non sensible et suppression complète du contexte utilisateur/projet sont implémentés ; restent la rétention configurable et la sauvegarde/restauration testées. |
 | P1 | Voix entièrement locale | STT/TTS local, activation contrôlée, interruption et historique texte/voix testés sans service vocal externe. |
 | P2 | Catalogue générique des ressources | Synchronisation contrôlée des modèles, agents, capacités, outils et services dans un inventaire commun avec identifiants namespacés, état et métadonnées sans secrets. |
 | P2 | Entrées multimodales | Import sécurisé de fichiers, images et audio avec limites, validation, permissions et tests. |
