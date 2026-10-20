@@ -423,6 +423,7 @@ class ApiInterfaceTests(unittest.TestCase):
                     )
                     response = connection.getresponse()
                     self.assertEqual(response.status, 403)
+                    response.read()
                     self.assertFalse(manifest.exists())
 
                     connection.request(
