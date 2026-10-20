@@ -350,6 +350,9 @@ class UserContextMemory:
             and memory.metadata.get("user_id") == user_id
             and (project_id is None or memory.metadata.get("project_id") == project_id)
         ]
+        delete_many = getattr(self.store, "delete_many", None)
+        if callable(delete_many):
+            return int(delete_many(memory_ids))
         deleted = 0
         for memory_id in memory_ids:
             deleted += int(self.store.delete(memory_id))
