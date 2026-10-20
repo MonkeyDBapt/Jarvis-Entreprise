@@ -4,7 +4,7 @@
 
 JARVIS peut choisir automatiquement un modèle compatible lorsque le registre local est renseigné. Il peut aussi utiliser un modèle choisi explicitement depuis les réglages de l'interface Web.
 
-Le registre décrit des modèles que le runtime Hermes sait déjà appeler. Il ne télécharge pas les modèles, ne configure pas le fournisseur et ne stocke aucune clé API.
+Le registre décrit des modèles que le runtime Hermes sait déjà appeler. La commande de découverte Ollama peut importer les modèles déjà présents sur une instance choisie, mais ne les télécharge pas. Le registre ne configure pas les credentials du fournisseur et ne stocke aucune clé API.
 
 ## Installation de la configuration
 
@@ -18,7 +18,7 @@ Le moyen recommandé évite d'éditer le JSON à la main. Depuis le terminal de 
 
 Le questionnaire demande le nom du modèle, son identifiant exact accepté par Hermes, une étiquette de fournisseur, le type et les capacités déclarées. Il n'enregistre aucun credential. Si plusieurs modèles sont disponibles, le questionnaire permet de les ajouter un par un. Les capacités doivent correspondre aux fonctions réellement prises en charge.
 
-Le fichier par défaut est **.data/models.json**. Pour utiliser un autre emplacement, définis la variable d'environnement **JARVIS_MODELS_CONFIG** avant de lancer JARVIS. Le fichier **config/models.example.json** reste disponible comme exemple manuel ; si tu le copies, remplace l'identifiant d'exemple avant utilisation.
+Le fichier par défaut est **.data/models.json**. Pour utiliser un autre emplacement, définis la variable d'environnement **JARVIS_MODELS_CONFIG** avant de lancer JARVIS. Le fichier **config/models.example.json** reste disponible comme exemple manuel ; si tu le copies, remplace l'identifiant d'exemple avant utilisation. Si Ollama est déjà installé, démarré et contient des modèles, tu peux les importer explicitement avec `python -m jarvis.intelligence.config_cli discover-ollama`.
 
 ## Schéma
 
@@ -53,7 +53,7 @@ Le premier diagnostic vérifie le fichier et le registre sans contacter le fourn
 
 ## Limites actuelles
 
-Le registre est déclaré manuellement : JARVIS ne découvre pas encore automatiquement les modèles disponibles dans Hermes, Ollama ou un fournisseur externe. Les identifiants doivent correspondre à une configuration Hermes déjà fonctionnelle. Le routage et le sélecteur Web ne garantissent pas qu'un fournisseur répond réellement avant le premier appel.
+La découverte automatique au démarrage est volontairement désactivée. `discover-ollama` interroge uniquement l'endpoint Ollama choisi et importe les modèles déjà installés ; il ne télécharge rien et ne garantit pas les capacités avancées des modèles. Les catalogues Hermes et des fournisseurs distants autres qu'Ollama restent à déclarer manuellement. Les identifiants doivent correspondre à une configuration Hermes fonctionnelle. Le routage et le sélecteur Web ne garantissent pas qu'un fournisseur répond réellement avant le premier appel.
 
 ## Tester un modèle précis
 
