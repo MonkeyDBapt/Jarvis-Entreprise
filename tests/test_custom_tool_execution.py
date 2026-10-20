@@ -61,6 +61,7 @@ class CustomToolExecutionTests(unittest.TestCase):
             environment = build_tool_environment(
                 filesystem_root=root / "sandbox",
                 custom_tools_path=manifest,
+                web_allowed_hosts={"example.com"},
             )
             environment.security.allow(
                 "user-1", "read", "tool:custom/disabled-system"
