@@ -25,6 +25,13 @@ class HermesBridgeConfigTests(unittest.TestCase):
         run_agent.AIAgent = FakeAIAgent  # type: ignore[attr-defined]
         hermes_cli = types.ModuleType("hermes_cli")
         hermes_cli.__path__ = []  # type: ignore[attr-defined]
+        hermes_auth = types.ModuleType("hermes_cli.auth")
+        hermes_auth.PROVIDER_REGISTRY = {"openai-api": object(), "openai": object()}  # type: ignore[attr-defined]
+        hermes_models = types.ModuleType("hermes_cli.models")
+        hermes_models.normalize_provider = lambda provider: provider  # type: ignore[attr-defined]
+        hermes_models.cached_provider_model_ids = (  # type: ignore[attr-defined]
+            lambda provider, force_refresh=False: ["gpt-example", "bad" + chr(10) + "model", "gpt-example"]
+        )
         hermes_config = types.ModuleType("hermes_cli.config")
         hermes_config.load_config_readonly = lambda: {  # type: ignore[attr-defined]
             "model": {
@@ -52,6 +59,8 @@ class HermesBridgeConfigTests(unittest.TestCase):
                 "run_agent": run_agent,
                 "hermes_cli": hermes_cli,
                 "hermes_cli.config": hermes_config,
+                "hermes_cli.auth": hermes_auth,
+                "hermes_cli.models": hermes_models,
             }),
             patch("sys.stdin", stdin),
             patch("sys.stdout", stdout),
@@ -60,6 +69,16 @@ class HermesBridgeConfigTests(unittest.TestCase):
             spec.loader.exec_module(bridge)
             self.assertEqual(bridge.main(), 0)
         return captured, json.loads(stdout.getvalue())
+
+    def test_list_provider_models_returns_only_sanitized_catalog_data(self) -> None:
+        kwargs, response = self._run_bridge({
+            "action": "list_provider_models",
+            "provider": "openai-api",
+            "force_refresh": True,
+        })
+        self.assertEqual(kwargs, {})
+        self.assertEqual(response["provider"], "openai-api")
+        self.assertEqual(response["models"], ["gpt-example"])
 
     def test_model_specific_endpoint_does_not_inherit_global_api_mode(self) -> None:
         kwargs, response = self._run_bridge({

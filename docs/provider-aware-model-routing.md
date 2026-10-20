@@ -60,6 +60,18 @@ La commande ajoute seulement les modèles absents du registre, conserve les entr
 **Limite d'exécution :** Hermes indique qu'un agent avec outils nécessite au moins 64 000 tokens de contexte ; Ollama peut démarrer avec une fenêtre bien plus petite selon la mémoire disponible. La découverte n'augmente pas automatiquement cette valeur. Vérifie la capacité de la machine et configure le contexte côté Ollama si nécessaire avant de compter sur le modèle pour les tâches agentiques.
 
 
+## Découverte depuis le catalogue Hermes
+
+Pour importer des modèles exposés par le catalogue intégré à la version Hermes installée, utilise un identifiant de fournisseur reconnu par Hermes :
+
+```powershell
+.\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli discover-hermes-provider --provider openai-api
+```
+
+Ajoute `--refresh` pour forcer l'actualisation du catalogue côté Hermes ou `--timeout 30` pour définir un délai maximal. Une requête réseau peut être nécessaire selon l'état du cache Hermes et le fournisseur choisi. La commande est toujours explicite ; elle n'est pas exécutée au démarrage.
+
+JARVIS ne reçoit que l'identifiant du fournisseur et une liste de noms de modèles assainis. Les sorties d'erreur brutes de Hermes ne sont pas retransmises, car elles pourraient contenir des détails privés. Chaque modèle doit être confirmé individuellement avant d'être ajouté, et reçoit uniquement `text_generation`. Aucun secret n'est écrit dans le registre. La disponibilité réelle d'un modèle reste à vérifier avec `jarvis-doctor --live --model-selection <id>`.
+
 ## Découverte d'un catalogue compatible OpenAI
 
 Pour un endpoint déjà démarré qui expose l'API `/models` compatible OpenAI (par exemple un serveur local choisi par l'utilisateur), JARVIS peut importer explicitement son catalogue :
