@@ -8,6 +8,7 @@ from jarvis.core.memory import Memory, MemoryType
 from jarvis.interfaces.memory_retriever import MemorySearchResult
 from jarvis.memory import SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextCategory, UserContextItem, UserContextMemory
 from jarvis.memory.lifecycle import expiration_metadata
+from jarvis.memory.retention import MemoryRetentionPolicy
 
 
 class UserContextMemoryTests(unittest.TestCase):
@@ -22,6 +23,86 @@ class UserContextMemoryTests(unittest.TestCase):
         self.retriever.close()
         self.store.close()
         self.tempdir.cleanup()
+
+    def test_retention_policy_is_opt_in_and_applies_per_category(self) -> None:
+        policy = MemoryRetentionPolicy({"preference": 7})
+        managed = UserContextMemory(self.store, self.retriever, retention_policy=policy)
+
+        preference = managed.remember(
+            UserContextItem("Préférence temporaire", UserContextCategory.PREFERENCE, "user-retention")
+        )
+        project = managed.remember(
+            UserContextItem("Projet sans limite", UserContextCategory.PROJECT, "user-retention")
+        )
+
+        self.assertEqual(preference.metadata["retention_policy_days"], 7)
+        created = datetime.fromisoformat(preference.metadata["created_at"])
+        expires = datetime.fromisoformat(preference.metadata["expires_at"])
+        self.assertGreaterEqual(expires - created, timedelta(days=6, hours=23))
+        self.assertLessEqual(expires - created, timedelta(days=7, seconds=2))
+        self.assertNotIn("expires_at", project.metadata)
+        self.assertNotIn("retention_policy_days", project.metadata)
+
+    def test_retention_policy_renews_only_policy_managed_expiration_on_update(self) -> None:
+        policy = MemoryRetentionPolicy({"preference": 7})
+        managed = UserContextMemory(self.store, self.retriever, retention_policy=policy)
+        memory = managed.remember(
+            UserContextItem("Ancienne préférence", UserContextCategory.PREFERENCE, "user-retention")
+        )
+        old_expiration = memory.metadata["expires_at"]
+        updated = managed.remember(
+            UserContextItem(
+                "Préférence modifiée",
+                UserContextCategory.PREFERENCE,
+                "user-retention",
+                memory_id=memory.id,
+            )
+        )
+        self.assertGreaterEqual(updated.metadata["expires_at"], old_expiration)
+        self.assertEqual(updated.metadata["retention_policy_days"], 7)
+
+        manual = self.store.get(updated.id)
+        assert manual is not None
+        manual.metadata.update(expiration_metadata(datetime.now(timezone.utc) + timedelta(days=2)))
+        manual.metadata.pop("retention_policy_days", None)
+        self.store.save(manual)
+        updated_manual = managed.remember(
+            UserContextItem(
+                "Expiration manuelle conservée",
+                UserContextCategory.PREFERENCE,
+                "user-retention",
+                memory_id=manual.id,
+            )
+        )
+        self.assertNotIn("retention_policy_days", updated_manual.metadata)
+        self.assertEqual(
+            updated_manual.metadata["expires_at"],
+            manual.metadata["expires_at"],
+        )
+
+    def test_user_context_reads_retention_policy_from_environment(self) -> None:
+        with patch.dict("os.environ", {"JARVIS_MEMORY_RETENTION_DAYS_CONVERSATION": "14"}):
+            managed = UserContextMemory(self.store, self.retriever)
+            memory = managed.remember(
+                UserContextItem("Contexte à durée limitée", UserContextCategory.CONVERSATION, "user-env")
+            )
+        self.assertEqual(memory.metadata["retention_policy_days"], 14)
+        self.assertIn("expires_at", memory.metadata)
+
+    def test_retention_policy_environment_validation(self) -> None:
+        policy = MemoryRetentionPolicy.from_environment({
+            "JARVIS_MEMORY_RETENTION_DAYS_PREFERENCE": "30",
+            "JARVIS_MEMORY_RETENTION_DAYS_PROJECT": "365",
+        })
+        self.assertEqual(policy.days_for("preference"), 30)
+        self.assertEqual(policy.days_for("project"), 365)
+        self.assertIsNone(policy.days_for("profile"))
+        for invalid in ("0", "-1", "abc", "36501"):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValueError):
+                    MemoryRetentionPolicy.from_environment({
+                        "JARVIS_MEMORY_RETENTION_DAYS_PREFERENCE": invalid,
+                    })
 
     def test_context_is_scoped_to_user_and_project(self) -> None:
         self.memory.remember(UserContextItem("Python", UserContextCategory.PREFERENCE, "user-1", project_id="p1"))
