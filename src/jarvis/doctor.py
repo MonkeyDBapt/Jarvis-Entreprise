@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from jarvis.runtime import HermesAdapter, data_dir
-from jarvis.intelligence import load_model_registry, model_config_path
+from jarvis.intelligence import ModelCapability, load_model_registry, model_config_path
 
 
 def check_package() -> tuple[bool, str]:
