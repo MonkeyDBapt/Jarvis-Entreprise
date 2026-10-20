@@ -9,6 +9,7 @@ import re
 import sys
 import tempfile
 import unicodedata
+from urllib.error import URLError
 from pathlib import Path
 from typing import Callable
 from urllib.parse import urlsplit
