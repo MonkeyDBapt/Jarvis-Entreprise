@@ -239,6 +239,8 @@ class UserContextMemory:
         """
         if limit < 1:
             raise ValueError("La limite de mémoires utilisateur doit être supérieure à zéro.")
+        if project_id is not None and not project_id.strip():
+            raise ValueError("project_id doit être un identifiant non vide ou None.")
         scopes = [self._scope(user_id, project_id)]
         if project_id is not None:
             scopes.append(self._scope(user_id))
@@ -248,7 +250,7 @@ class UserContextMemory:
 
         collected: dict[str, Memory] = {}
         for scope in scopes:
-            for memory in list_scope(scope, limit=10000):
+            for memory in list_scope(scope, limit=limit):
                 metadata = memory.metadata
                 if metadata.get("context_domain") != "user":
                     continue
