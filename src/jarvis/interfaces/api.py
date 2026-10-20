@@ -314,6 +314,11 @@ class ApiApplication:
         host = self._memory_api_host.strip().lower()
         return host in {"127.0.0.1", "localhost", "::1"}
 
+    def custom_agents_allowed(self) -> bool:
+        """Only expose personalized agent profiles over a loopback-bound API."""
+        host = self._memory_api_host.strip().lower()
+        return host in {"127.0.0.1", "localhost", "::1"}
+
     def configure_memory_api_host(self, host: str) -> None:
         """Bind memory endpoint policy to the actual HTTP server host."""
         self._memory_api_host = host
@@ -587,6 +592,12 @@ def make_handler(application: ApiApplication):
                 })
                 return
             if self.path == "/v1/agents":
+                if not application.custom_agents_allowed():
+                    self._send_json(
+                        HTTPStatus.FORBIDDEN,
+                        {"error": "Custom agent profiles are available only on loopback."},
+                    )
+                    return
                 try:
                     agents = application.get_custom_agents()
                 except Exception:
