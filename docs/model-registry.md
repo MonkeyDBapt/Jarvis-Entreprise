@@ -11,9 +11,9 @@ Le registre décrit des modèles que le runtime Hermes sait déjà appeler. Il n
 Le moyen recommandé évite d'éditer le JSON à la main. Depuis le terminal de l'environnement virtuel, lance :
 
 ```powershell
-.\.venv\Scripts\jarvis-models.exe configure
-.\.venv\Scripts\jarvis-models.exe list
-.\.venv\Scripts\jarvis-doctor.exe
+.\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli configure
+.\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli list
+.\.venv\Scripts\python.exe -m jarvis.doctor
 ```
 
 Le questionnaire demande le nom du modèle, son identifiant exact accepté par Hermes, une étiquette de fournisseur, le type et les capacités déclarées. Il n'enregistre aucun credential. Si plusieurs modèles sont disponibles, le questionnaire permet de les ajouter un par un. Les capacités doivent correspondre aux fonctions réellement prises en charge.
