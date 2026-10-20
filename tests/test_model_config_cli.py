@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import contextlib
 import io
+from unittest.mock import patch
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from jarvis.intelligence.config_cli import configure, main
+from jarvis.intelligence.config_cli import configure, discover_ollama, main
 from jarvis.intelligence import load_model_registry
 
 
@@ -87,6 +88,70 @@ class ModelConfigCliTests(unittest.TestCase):
         self.assertEqual(configuration.provider_configuration["hermes_provider"], "openai-api")
         self.assertEqual(configuration.provider_configuration["base_url"], "http://127.0.0.1:1234/v1")
         self.assertEqual(configuration.provider_configuration["api_mode"], "openai")
+
+    def test_discover_ollama_adds_models_with_local_endpoint_overrides(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            response = io.BytesIO(json.dumps({
+                "models": [
+                    {"name": "qwen3:4b"},
+                    {"name": "llama3.2:latest"},
+                ]
+            }).encode("utf-8"))
+            with patch("jarvis.intelligence.config_cli.urlopen", return_value=response) as opener:
+                result = discover_ollama(path, endpoint="http://127.0.0.1:11434")
+            registry = load_model_registry(path)
+
+        self.assertEqual(result, 0)
+        self.assertEqual(len(registry), 2)
+        model = registry.get("ollama-qwen3-4b")
+        self.assertEqual(model.model_id, "qwen3:4b")
+        self.assertEqual({cap.value for cap in model.capabilities}, {"text_generation"})
+        self.assertEqual(model.configuration.provider_configuration["hermes_provider"], "openai-api")
+        self.assertEqual(
+            model.configuration.provider_configuration["base_url"],
+            "http://127.0.0.1:11434/v1",
+        )
+        request = opener.call_args.args[0]
+        self.assertEqual(request.full_url, "http://127.0.0.1:11434/api/tags")
+        self.assertEqual(opener.call_args.kwargs["timeout"], 3.0)
+
+    def test_discover_ollama_preserves_existing_models_and_is_idempotent(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            path.write_text(json.dumps({
+                "version": 1,
+                "models": [{
+                    "id": "manual-model",
+                    "name": "Manual model",
+                    "provider": "custom",
+                    "model_id": "manual-v1",
+                    "capabilities": ["text_generation"],
+                }],
+            }), encoding="utf-8")
+            payload = {"models": [{"name": "qwen3:4b"}]}
+            with patch(
+                "jarvis.intelligence.config_cli.urlopen",
+                side_effect=[io.BytesIO(json.dumps(payload).encode()), io.BytesIO(json.dumps(payload).encode())],
+            ):
+                self.assertEqual(discover_ollama(path), 0)
+                self.assertEqual(discover_ollama(path), 0)
+            registry = load_model_registry(path)
+
+        self.assertEqual(len(registry), 2)
+        self.assertEqual(registry.get("manual-model").model_id, "manual-v1")
+
+    def test_discover_ollama_rejects_unsafe_or_malformed_endpoints_without_network_access(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            with patch("jarvis.intelligence.config_cli.urlopen") as opener:
+                for endpoint in (
+                    "http://user:password@127.0.0.1:11434",
+                    "http://127.0.0.1:99999",
+                ):
+                    self.assertEqual(discover_ollama(path, endpoint=endpoint), 1)
+        self.assertFalse(path.exists())
+        opener.assert_not_called()
 
     def test_configure_refuses_placeholder_model_id(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
