@@ -629,19 +629,28 @@ class JarvisOrchestrator:
                 plan = self.planner.plan(request.message, task=task)
                 completed: list[tuple[str, str]] = []
                 revisions = 0
-                pending = list(plan.execution_order())
                 agent = None
-                while pending:
-                    step = pending.pop(0)
+                parallel_enabled = task.metadata.get("parallel") is True
+                max_parallel_steps = task.metadata.get("max_parallel_steps", 3)
+                if parallel_enabled and (
+                    isinstance(max_parallel_steps, bool)
+                    or not isinstance(max_parallel_steps, int)
+                    or not 2 <= max_parallel_steps <= 4
+                ):
+                    raise ValueError(
+                        "max_parallel_steps doit être un entier compris entre 2 et 4."
+                    )
+
+                async def execute_plan_step(step, prior_results):
                     resolved_step = self.resource_resolver.resolve(
                         ExecutionPlan(plan.goal, plan.analysis, (step,), plan.strategy, plan.metadata),
                         default_agent_id=request.agent_id,
                     )[0]
                     if not resolved_step.agent_id:
                         raise RuntimeError(f"No agent resolved for step '{step.id}'.")
-                    agent = self.registry.get(resolved_step.agent_id)
-                    if not self.lifecycle.is_active(agent.id):
-                        raise ValueError(f"L'agent '{agent.id}' n'est pas actif.")
+                    step_agent = self.registry.get(resolved_step.agent_id)
+                    if not self.lifecycle.is_active(step_agent.id):
+                        raise ValueError(f"L'agent '{step_agent.id}' n'est pas actif.")
 
                     step_request = OrchestrationRequest(
                         message=step.prompt,
@@ -651,7 +660,7 @@ class JarvisOrchestrator:
                         max_iterations=request.max_iterations,
                         max_resource_attempts=request.max_resource_attempts,
                         timeout=request.timeout,
-                        agent_id=agent.id,
+                        agent_id=step_agent.id,
                         selection=request.selection,
                         task=request.task,
                         memory_limit=request.memory_limit,
@@ -672,37 +681,92 @@ class JarvisOrchestrator:
                         project_id=request.project_id,
                         personality_profile=request.personality_profile,
                     )
-                    if completed:
-                        previous = "\n\n".join(f"[{step_id}]\n{output}" for step_id, output in completed)
-                        step_request = OrchestrationRequest(
-                            **{**step_request.__dict__, "message": step_request.message + "\n\n<jarvis_prior_step_results>\n" + previous + "\n</jarvis_prior_step_results>"}
+                    if prior_results:
+                        previous = "\n\n".join(
+                            f"[{step_id}]\n{output}" for step_id, output in prior_results
+                        )
+                        step_request = replace(
+                            step_request,
+                            message=(
+                                step_request.message
+                                + "\n\n<jarvis_prior_step_results>\n"
+                                + previous
+                                + "\n</jarvis_prior_step_results>"
+                            ),
                         )
                     context = self.build_memory_context(step_request)
                     response = await self._run_workflow_with_fallback(
                         step_request,
-                        agent,
+                        step_agent,
                         context,
                     )
                     outputs = response.get_outputs()
                     if not outputs:
-                        raise RuntimeError(f"Le workflow M.A.F. n'a produit aucune sortie pour {step.id}.")
+                        raise RuntimeError(
+                            f"Le workflow M.A.F. n'a produit aucune sortie pour {step.id}."
+                        )
                     step_result = str(outputs[-1])
-                    report = self.verifier.verify(step.id, step_result, step.verification_contains)
-                    if not report.passed:
+                    report = self.verifier.verify(
+                        step.id, step_result, step.verification_contains
+                    )
+                    return step_agent, step.id, step_result, report
+
+                while True:
+                    completed_ids = {step_id for step_id, _ in completed}
+                    remaining = [
+                        step for step in plan.execution_order()
+                        if step.id not in completed_ids
+                    ]
+                    if not remaining:
+                        break
+                    ready = [
+                        step for step in remaining
+                        if set(step.depends_on) <= completed_ids
+                    ]
+                    if not ready:
+                        raise RuntimeError("Aucune étape prête : le plan contient des dépendances non résolues.")
+                    wave = ready[:max_parallel_steps] if parallel_enabled else ready[:1]
+                    prior_results = tuple(completed)
+                    wave_results = await asyncio.gather(
+                        *(execute_plan_step(step, prior_results) for step in wave),
+                        return_exceptions=True,
+                    )
+                    failures = [item for item in wave_results if isinstance(item, BaseException)]
+                    if failures:
+                        raise failures[0]
+
+                    verification_failures = []
+                    for item in wave_results:
+                        step_agent, step_id, step_result, report = item
+                        agent = step_agent
+                        if report.passed:
+                            completed.append((step_id, step_result))
+                        else:
+                            verification_failures.append((step_id, report))
+
+                    if verification_failures:
+                        if len(verification_failures) > 1:
+                            failed_ids = ", ".join(step_id for step_id, _ in verification_failures)
+                            raise RuntimeError(
+                                "La vérification de plusieurs étapes parallèles a échoué "
+                                f"({failed_ids}) ; aucune révision automatique ambiguë n'est tentée."
+                            )
+                        failed_step_id, report = verification_failures[0]
                         if revisions >= request.max_plan_revisions:
-                            raise RuntimeError(f"La vérification de l'étape '{step.id}' a échoué après {revisions} révision(s).")
+                            raise RuntimeError(
+                                f"La vérification de l'étape '{failed_step_id}' a échoué "
+                                f"après {revisions} révision(s)."
+                            )
                         revisions += 1
                         plan = self.planner.revise(
                             plan,
-                            failed_step=step.id,
-                            failure="; ".join(check.name for check in report.checks if check.status.value == "failed") or "verification failed",
+                            failed_step=failed_step_id,
+                            failure="; ".join(
+                                check.name for check in report.checks
+                                if check.status.value == "failed"
+                            ) or "verification failed",
                             completed_results=tuple(completed),
                         )
-                        pending = list(plan.execution_order())
-                        completed_ids = {step_id for step_id, _ in completed}
-                        pending = [item for item in pending if item.id not in completed_ids]
-                        continue
-                    completed.append((step.id, step_result))
                 if agent is None:
                     raise RuntimeError("Le plan ne contient aucune étape exécutable.")
                 result = "\n\n".join(f"[{step_id}]\n{output}" for step_id, output in completed)
