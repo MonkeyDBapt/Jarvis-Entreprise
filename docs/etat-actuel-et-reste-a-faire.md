@@ -31,7 +31,7 @@ Ce document distingue les fonctions présentes dans le dépôt des fonctions ré
 | Lecture vocale | Utilise la synthèse vocale du navigateur et ses voix installées. | La qualité, la voix et la disponibilité dépendent du navigateur. |
 | Fichiers / images / audio | L'import direct de fichiers, l'analyse d'images et la conversation audio bidirectionnelle ne sont pas validés comme fonctions complètes de l'interface. | Ces capacités restent à concevoir/intégrer et tester. |
 | Mémoire utilisateur | L'interface permet de consulter/enregistrer/oublier explicitement, exporter le profil JSON non sensible et supprimer un projet ou tout le profil avec confirmation. Un CLI sauvegarde/restaure la base SQLite avec contrôle d'intégrité et sauvegarde pré-restauration. | La politique de rétention et la validation sur la base réelle restent à faire. L'export JSON exclut les entrées sensibles ; la sauvegarde SQLite inclut toute la base, y compris les données sensibles éventuelles. La restauration exige l'arrêt de JARVIS. |
-| Inventaire unifié | Le contrat générique ResourceCatalog et les registres spécialisés existent. | Le catalogue générique n'est pas encore synchronisé automatiquement avec tous les registres de modèles, agents, capacités et outils. |
+| Inventaire unifié | `synchronize_resource_catalog` synchronise explicitement les registres de modèles, agents, capacités, outils et briques, avec namespaces, suppression des entrées obsolètes et exclusion des configurations sensibles. | La synchronisation reste déclenchée par l'appelant ; elle ne s'exécute pas automatiquement à chaque modification d'un registre. |
 | Équipes d'agents | La sélection d'agents et la résolution des étapes existent. | La coordination parallèle d'équipes d'agents n'est pas activée. |
 | Installation | Le script PowerShell et l'installation Hermes sont présents. | Le parcours complet n'a pas été exécuté sur le PC Windows cible ; la configuration d'un fournisseur reste dépendante de la machine. |
 
@@ -75,10 +75,10 @@ Ces actions ne peuvent pas être validées à distance depuis le dépôt GitHub 
 | Priorité | Travail | Critère de clôture |
 |---|---|---|
 | P0 | Validation réelle sur le PC cible | Installation, redémarrage, modèle réel, sessions et interface validés ; compte rendu conservé. |
-| P1 | Découverte des modèles | La découverte explicite Ollama est disponible ; restent à faire la découverte/synchronisation des catalogues Hermes et autres fournisseurs, sans démarrage implicite ni téléchargement. |
+| P1 | Découverte des modèles | La découverte explicite Ollama est implémentée et couverte par la CI ; restent la découverte/synchronisation des catalogues Hermes et autres fournisseurs, sans démarrage implicite ni téléchargement. |
 | P1 | Gouvernance de la mémoire | Export JSON, suppression complète et CLI de sauvegarde/restauration avec contrôles sont implémentés ; restent la rétention configurable et la validation réelle sur le PC cible. |
 | P1 | Voix entièrement locale | STT/TTS local, activation contrôlée, interruption et historique texte/voix testés sans service vocal externe. |
-| P2 | Catalogue générique des ressources | Synchronisation contrôlée des modèles, agents, capacités, outils et services dans un inventaire commun avec identifiants namespacés, état et métadonnées sans secrets. |
+| P2 | Catalogue générique des ressources | Synchronisation explicite des modèles, agents, capacités, outils et briques dans un inventaire namespacé sans configuration sensible : implémentée et validée par la CI. Une synchronisation automatique reste hors périmètre actuel. |
 | P2 | Entrées multimodales | Import sécurisé de fichiers, images et audio avec limites, validation, permissions et tests. |
 | P2 | Équipes d'agents | Répartition de tâches, dépendances, parallélisme contrôlé, consolidation des résultats, limites de ressources et gestion des échecs testés. |
 | P2 | Parcours d'installation guidé | Détection du système, configuration du fournisseur/modèle, validation de disponibilité et diagnostic lisible sans secrets. |
