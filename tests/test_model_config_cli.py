@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import contextlib
 import io
-from unittest.mock import patch
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from jarvis.intelligence.config_cli import configure, discover_ollama, main
+from jarvis.intelligence.config_cli import configure, discover_ollama, discover_openai_compatible, main
 from jarvis.intelligence import load_model_registry
 
 
@@ -78,7 +78,7 @@ class ModelConfigCliTests(unittest.TestCase):
                 "1",
                 "openai-api",
                 "http://127.0.0.1:1234/v1",
-                "openai",
+                "chat_completions",
                 "n",
             ])
             result = configure(path, input_fn=lambda _prompt: next(answers))
@@ -87,7 +87,7 @@ class ModelConfigCliTests(unittest.TestCase):
         configuration = registry.get("local-local-endpoint").configuration
         self.assertEqual(configuration.provider_configuration["hermes_provider"], "openai-api")
         self.assertEqual(configuration.provider_configuration["base_url"], "http://127.0.0.1:1234/v1")
-        self.assertEqual(configuration.provider_configuration["api_mode"], "openai")
+        self.assertEqual(configuration.provider_configuration["api_mode"], "chat_completions")
 
     def test_discover_ollama_adds_models_with_local_endpoint_overrides(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -107,10 +107,14 @@ class ModelConfigCliTests(unittest.TestCase):
         model = registry.get("ollama-qwen3-4b")
         self.assertEqual(model.model_id, "qwen3:4b")
         self.assertEqual({cap.value for cap in model.capabilities}, {"text_generation"})
-        self.assertEqual(model.configuration.provider_configuration["hermes_provider"], "openai-api")
+        self.assertEqual(model.configuration.provider_configuration["hermes_provider"], "custom")
         self.assertEqual(
             model.configuration.provider_configuration["base_url"],
             "http://127.0.0.1:11434/v1",
+        )
+        self.assertEqual(
+            model.configuration.provider_configuration["api_mode"],
+            "chat_completions",
         )
         request = opener.call_args.args[0]
         self.assertEqual(request.full_url, "http://127.0.0.1:11434/api/tags")
@@ -141,7 +145,7 @@ class ModelConfigCliTests(unittest.TestCase):
         self.assertEqual(len(registry), 2)
         self.assertEqual(registry.get("manual-model").model_id, "manual-v1")
 
-    def test_discover_ollama_rejects_credentials_in_endpoint_without_network_access(self) -> None:
+    def test_discover_ollama_rejects_unsafe_or_malformed_endpoints_without_network_access(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "models.json"
             with patch("jarvis.intelligence.config_cli.urlopen") as opener:
@@ -172,6 +176,125 @@ class ModelConfigCliTests(unittest.TestCase):
                 result = discover_ollama(path)
             self.assertEqual(result, 1)
             self.assertEqual(path.read_text(encoding="utf-8"), original)
+
+    def test_discover_openai_compatible_requires_confirmation_and_never_saves_api_key(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            response = io.BytesIO(json.dumps({
+                "data": [
+                    {"id": "qwen3:4b"},
+                    {"id": "text-embedding-3-small"},
+                ]
+            }).encode("utf-8"))
+            answers = iter(["yes", "no"])
+            with patch.dict("os.environ", {"JARVIS_TEST_DISCOVERY_KEY": "do-not-save-this"}):
+                with patch("jarvis.intelligence.config_cli.urlopen", return_value=response) as opener:
+                    result = discover_openai_compatible(
+                        path,
+                        "http://127.0.0.1:1234/v1",
+                        provider_label="LM Studio",
+                        api_key_env="JARVIS_TEST_DISCOVERY_KEY",
+                        input_fn=lambda _prompt: next(answers),
+                    )
+            registry = load_model_registry(path)
+            written = path.read_text(encoding="utf-8")
+
+        self.assertEqual(result, 0)
+        self.assertEqual(len(registry), 1)
+        model = registry.get("remote-lm-studio-qwen3-4b")
+        self.assertEqual(model.model_id, "qwen3:4b")
+        self.assertEqual(model.provider, "LM Studio")
+        self.assertEqual(model.configuration.provider_configuration["base_url"], "http://127.0.0.1:1234/v1")
+        self.assertEqual(model.configuration.provider_configuration["hermes_provider"], "openai-api")
+        self.assertNotIn("do-not-save-this", written)
+        self.assertNotIn("JARVIS_TEST_DISCOVERY_KEY", written)
+        request = opener.call_args.args[0]
+        self.assertEqual(request.full_url, "http://127.0.0.1:1234/v1/models")
+        self.assertEqual(request.get_header("Authorization"), "Bearer do-not-save-this")
+
+    def test_discover_openai_compatible_is_idempotent(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            payload = {"data": [{"id": "qwen3:4b"}]}
+            with patch("jarvis.intelligence.config_cli.urlopen", side_effect=[
+                io.BytesIO(json.dumps(payload).encode()),
+                io.BytesIO(json.dumps(payload).encode()),
+            ]):
+                first = discover_openai_compatible(
+                    path,
+                    "http://127.0.0.1:1234/v1",
+                    provider_label="LM Studio",
+                    input_fn=lambda _prompt: "yes",
+                )
+                second = discover_openai_compatible(
+                    path,
+                    "http://127.0.0.1:1234/v1",
+                    provider_label="LM Studio",
+                    input_fn=lambda _prompt: self.fail("Existing models must not be prompted again"),
+                )
+            registry = load_model_registry(path)
+
+        self.assertEqual((first, second), (0, 0))
+        self.assertEqual(len(registry), 1)
+
+    def test_discover_openai_compatible_caps_number_of_catalog_entries(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            response = io.BytesIO(json.dumps({
+                "data": [{"id": f"model-{index}"} for index in range(501)]
+            }).encode("utf-8"))
+            with patch("jarvis.intelligence.config_cli.urlopen", return_value=response):
+                result = discover_openai_compatible(path, "http://127.0.0.1:1234/v1")
+        self.assertEqual(result, 1)
+        self.assertFalse(path.exists())
+
+    def test_discover_openai_compatible_caps_catalog_response_size(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            response = io.BytesIO(b" " * (2 * 1024 * 1024 + 1))
+            with patch("jarvis.intelligence.config_cli.urlopen", return_value=response):
+                result = discover_openai_compatible(path, "http://127.0.0.1:1234/v1")
+        self.assertEqual(result, 1)
+        self.assertFalse(path.exists())
+
+    def test_discover_openai_compatible_rejects_invalid_catalog_without_creating_registry(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            response = io.BytesIO(json.dumps({"unexpected": []}).encode("utf-8"))
+            with patch("jarvis.intelligence.config_cli.urlopen", return_value=response):
+                result = discover_openai_compatible(path, "http://127.0.0.1:1234/v1")
+        self.assertEqual(result, 1)
+        self.assertFalse(path.exists())
+
+    def test_discover_openai_compatible_rejects_credentials_and_missing_key_without_network(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            with patch("jarvis.intelligence.config_cli.urlopen") as opener:
+                self.assertEqual(
+                    discover_openai_compatible(path, "http://user:pass@127.0.0.1:1234/v1"),
+                    1,
+                )
+                self.assertEqual(discover_openai_compatible(path, "http://bad host:1234/v1"), 1)
+                with patch.dict("os.environ", {"BAD_DISCOVERY_KEY": "bad\nkey"}):
+                    self.assertEqual(
+                        discover_openai_compatible(
+                            path,
+                            "https://api.example.test/v1",
+                            api_key_env="BAD_DISCOVERY_KEY",
+                        ),
+                        1,
+                    )
+                with patch.dict("os.environ", {}, clear=True):
+                    self.assertEqual(
+                        discover_openai_compatible(
+                            path,
+                            "https://api.example.test/v1",
+                            api_key_env="MISSING_DISCOVERY_KEY",
+                        ),
+                        1,
+                    )
+        self.assertFalse(path.exists())
+        opener.assert_not_called()
 
     def test_configure_refuses_placeholder_model_id(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
