@@ -85,7 +85,22 @@ def _write_config(path: Path, document: dict[str, object]) -> None:
 
 
 def discover_ollama(path: Path, endpoint: str = "http://127.0.0.1:11434", timeout: float = 3.0) -> int:
-    """Discover locally available Ollama models without downloading or overwriting any model."""
+    """Discover installed Ollama models without downloading or overwriting any model."""
+    if path.exists():
+        try:
+            load_model_registry(path)
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (ValueError, OSError, json.JSONDecodeError) as exc:
+            print(f"Registre existant invalide ; aucune modification effectuée : {exc}", file=sys.stderr)
+            return 1
+    else:
+        document = {"version": 1, "models": []}
+
+    entries = document.get("models")
+    if not isinstance(entries, list):
+        print("Le registre doit contenir une liste 'models'.", file=sys.stderr)
+        return 1
+
     try:
         parsed = urlsplit(endpoint.strip())
         _ = parsed.port  # Validate malformed/out-of-range ports before making a request.
@@ -97,11 +112,13 @@ def discover_ollama(path: Path, endpoint: str = "http://127.0.0.1:11434", timeou
         or not parsed.hostname
         or parsed.username is not None
         or parsed.password is not None
+        or parsed.path not in {"", "/"}
         or parsed.query
         or parsed.fragment
     ):
         print(
-            "URL Ollama invalide : utilise une URL HTTP(S) sans identifiants, paramètres ni fragment.",
+            "URL Ollama invalide : utilise une URL HTTP(S) de base sans identifiants, chemin, "
+            "paramètres ni fragment.",
             file=sys.stderr,
         )
         return 1
@@ -121,21 +138,6 @@ def discover_ollama(path: Path, endpoint: str = "http://127.0.0.1:11434", timeou
 
     if not isinstance(payload, dict) or not isinstance(payload.get("models"), list):
         print("Réponse Ollama invalide : la liste 'models' est absente.", file=sys.stderr)
-        return 1
-
-    if path.exists():
-        try:
-            load_model_registry(path)
-            document = json.loads(path.read_text(encoding="utf-8"))
-        except (ValueError, OSError, json.JSONDecodeError) as exc:
-            print(f"Registre existant invalide ; aucune modification effectuée : {exc}", file=sys.stderr)
-            return 1
-    else:
-        document = {"version": 1, "models": []}
-
-    entries = document.get("models")
-    if not isinstance(entries, list):
-        print("Le registre doit contenir une liste 'models'.", file=sys.stderr)
         return 1
 
     existing_ids = {
@@ -192,7 +194,6 @@ def discover_ollama(path: Path, endpoint: str = "http://127.0.0.1:11434", timeou
     print(f"{len(discovered)} modèle(s) Ollama ajouté(s) dans {path}. Aucun modèle n'a été téléchargé.")
     print("Les capacités sont limitées à text_generation ; vérifie chaque modèle avant d'ajouter d'autres capacités.")
     return 0
-
 
 def configure(path: Path, input_fn: Callable[[str], str] = input) -> int:
     """Interactively add one or more models without asking for credentials."""
