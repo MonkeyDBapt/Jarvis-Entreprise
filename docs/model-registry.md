@@ -54,3 +54,16 @@ Le premier diagnostic vérifie le fichier et le registre sans contacter le fourn
 ## Limites actuelles
 
 Le registre est déclaré manuellement : JARVIS ne découvre pas encore automatiquement les modèles disponibles dans Hermes, Ollama ou un fournisseur externe. Les identifiants doivent correspondre à une configuration Hermes déjà fonctionnelle. Le routage et le sélecteur Web ne garantissent pas qu'un fournisseur répond réellement avant le premier appel.
+
+## Tester un modèle précis
+
+Pour vérifier une vraie requête vers un modèle enregistré, utilise son identifiant stable JARVIS (pas son identifiant fournisseur) :
+
+```powershell
+jarvis-models list
+jarvis-doctor --live --model-selection local-qwen
+```
+
+Cette commande envoie une vraie requête au modèle sélectionné. Elle peut consommer du temps, de la mémoire ou un quota fournisseur. Elle applique les overrides Hermes définis pour ce modèle ; les paramètres absents continuent d'utiliser les valeurs globales Hermes. L'outil refuse les modèles sans capacité `text_generation`.
+
+Les erreurs de fournisseur sont résumées sans recopier le stderr brut, car celui-ci peut contenir des secrets ou des endpoints privés. En cas d'échec, vérifie localement la configuration et les journaux Hermes ; ne partage pas de clés ou de tokens.
