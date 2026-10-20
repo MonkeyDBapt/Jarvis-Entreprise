@@ -8,17 +8,17 @@ Le registre décrit des modèles que le runtime Hermes sait déjà appeler. Il n
 
 ## Installation de la configuration
 
-Depuis PowerShell, à la racine du dépôt :
+Le moyen recommandé évite d'éditer le JSON à la main. Depuis le terminal de l'environnement virtuel, lance :
 
 ```powershell
-New-Item -ItemType Directory -Force .data | Out-Null
-Copy-Item .\config\models.example.json .\.data\models.json
-notepad .\.data\models.json
+.\.venv\Scripts\jarvis-models.exe configure
+.\.venv\Scripts\jarvis-models.exe list
+.\.venv\Scripts\jarvis-doctor.exe
 ```
 
-Remplace `REMPLACER_PAR_IDENTIFIANT_HERMES` par l'identifiant exact du modèle accepté par Hermes. Pour chaque modèle, renseigne un identifiant JARVIS unique, un nom lisible, le fournisseur configuré dans Hermes, le type et les capacités réellement prises en charge.
+Le questionnaire demande le nom du modèle, son identifiant exact accepté par Hermes, une étiquette de fournisseur, le type et les capacités déclarées. Il n'enregistre aucun credential. Si plusieurs modèles sont disponibles, le questionnaire permet de les ajouter un par un. Les capacités doivent correspondre aux fonctions réellement prises en charge.
 
-Le fichier par défaut est `.data/models.json`. Pour utiliser un autre emplacement, définis la variable d'environnement `JARVIS_MODELS_CONFIG` avant de lancer JARVIS.
+Le fichier par défaut est **.data/models.json**. Pour utiliser un autre emplacement, définis la variable d'environnement **JARVIS_MODELS_CONFIG** avant de lancer JARVIS. Le fichier **config/models.example.json** reste disponible comme exemple manuel ; si tu le copies, remplace l'identifiant d'exemple avant utilisation.
 
 ## Schéma
 
