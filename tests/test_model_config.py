@@ -162,5 +162,50 @@ class ModelConfigTests(unittest.TestCase):
         self.assertEqual(len(registry), 1)
 
 
+    def test_raw_secret_value_is_rejected_even_under_secret_refs(self) -> None:
+        document = {
+            "version": 1,
+            "models": [{
+                "id": "remote-general",
+                "name": "Remote general",
+                "provider": "remote",
+                "model_id": "model",
+                "capabilities": ["text_generation"],
+                "configuration": {
+                    "secret_refs": {"api_key": "sk-example-raw-secret"}
+                },
+            }],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            path.write_text(json.dumps(document), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "env:NOM_VARIABLE"):
+                load_model_registry(path)
+
+    def test_keyring_and_secret_store_references_are_allowed(self) -> None:
+        document = {
+            "version": 1,
+            "models": [{
+                "id": "remote-general",
+                "name": "Remote general",
+                "provider": "remote",
+                "model_id": "model",
+                "capabilities": ["text_generation"],
+                "configuration": {
+                    "secret_refs": {
+                        "api_key": "env:JARVIS_PROVIDER_API_KEY",
+                        "token": "keyring:jarvis/provider",
+                        "secondary": "secret://vault/jarvis/provider",
+                    }
+                },
+            }],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            path.write_text(json.dumps(document), encoding="utf-8")
+            registry = load_model_registry(path)
+        self.assertEqual(len(registry), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

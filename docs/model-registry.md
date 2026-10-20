@@ -30,6 +30,7 @@ Le fichier par défaut est **.data/models.json**. Pour utiliser un autre emplace
 - `capabilities` : valeurs parmi `text_generation`, `reasoning`, `tool_use`, `vision`, `audio_input`, `audio_output`, `embeddings` et `reranking`.
 - `description` : description facultative.
 - `configuration` : objet de configuration déclarative facultatif ; n'y place jamais de clé, jeton ou mot de passe.
+- `configuration.secret_refs` : références externes uniquement, par exemple `env:JARVIS_PROVIDER_API_KEY`, `keyring:jarvis/provider` ou `secret://coffre/nom`. Les valeurs brutes sont rejetées. Ces références ne sont pas résolues automatiquement par le runtime à ce stade ; elles documentent une source externe et ne remplacent pas la configuration du fournisseur dans Hermes.
 
 Déclare uniquement les capacités réellement prises en charge. Une capacité déclarée à tort peut conduire le routeur à sélectionner un modèle inadapté.
 

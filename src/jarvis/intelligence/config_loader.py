@@ -34,8 +34,27 @@ def _reject_inline_secrets(value: object, *, location: str = "configuration") ->
                     f"Le champ '{location}.{key}' ressemble à un secret intégré. "
                     "Utilisez 'secret_refs' pour référencer un secret géré hors du registre."
                 )
-            # secret_refs contains identifiers/references, not credential material.
+            # Secret references must be explicit external references, never raw values.
             if normalized == "secret_refs":
+                if not isinstance(nested, dict):
+                    raise ValueError(f"'{location}.{key}' doit être un objet de références externes.")
+                for secret_name, reference in nested.items():
+                    if not isinstance(reference, str) or not reference.strip():
+                        raise ValueError(
+                            f"La référence '{location}.{key}.{secret_name}' doit être un texte non vide."
+                        )
+                    scheme, separator, target = reference.strip().partition(":")
+                    normalized_scheme = scheme.casefold()
+                    valid = (
+                        (normalized_scheme == "env" and bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", target)))
+                        or (normalized_scheme == "keyring" and bool(target.strip()))
+                        or (normalized_scheme == "secret" and separator == ":" and target.startswith("//") and bool(target[2:].strip("/")))
+                    )
+                    if not valid:
+                        raise ValueError(
+                            f"La référence '{location}.{key}.{secret_name}' doit utiliser "
+                            "env:NOM_VARIABLE, keyring:service/compte ou secret://coffre/nom."
+                        )
                 continue
             _reject_inline_secrets(nested, location=f"{location}.{key}")
     elif isinstance(value, (list, tuple)):
