@@ -44,7 +44,7 @@ class ApiInterfaceTests(unittest.TestCase):
         request = build_request(value)
         self.assertEqual(value.payload["agent_id"], "custom/researcher")
         self.assertEqual(request.agent_id, "custom/researcher")
-        for invalid in ("custom/../escape", "custom//bad", "custom\\\u005cbad", "", 42):
+        for invalid in ("custom/../escape", "custom//bad", "custom/ bad", "", 42):
             with self.subTest(invalid=invalid), self.assertRaises(ApiValidationError):
                 build_input({"message": "Analyse", "agent_id": invalid})
 
