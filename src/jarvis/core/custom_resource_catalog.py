@@ -10,7 +10,6 @@ import os
 import re
 from pathlib import Path
 
-from jarvis.runtime.config import data_dir
 
 from .resource import ResourceDescriptor, ResourceKind
 
@@ -41,7 +40,8 @@ def custom_resource_config_path(path: str | Path | None = None) -> Path:
     configured = os.environ.get("JARVIS_CUSTOM_RESOURCES_CONFIG")
     if configured:
         return Path(configured).expanduser().resolve()
-    return (data_dir() / "resources.json").resolve()
+    data_root = Path(os.environ.get("JARVIS_DATA_DIR", ".data")).expanduser().resolve()
+    return (data_root / "resources.json").resolve()
 
 
 def load_custom_resource_descriptors(
