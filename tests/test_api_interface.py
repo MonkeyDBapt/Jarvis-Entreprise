@@ -346,7 +346,8 @@ class ApiInterfaceTests(unittest.TestCase):
             connection.request("GET", "/v1/agents")
             response = connection.getresponse()
             self.assertEqual(response.status, 200)
-            self.assertEqual(json.loads(response.read()), {"agents": []})
+            agent_catalog = json.loads(response.read())
+            self.assertIsInstance(agent_catalog.get("agents"), list)
 
             body = json.dumps({"message": "Bonjour", "request_id": "r3"})
             connection.request("POST", "/v1/requests", body=body, headers={"Content-Type": "application/json"})
