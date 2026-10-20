@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from jarvis.integrations import build_tool_environment
+from jarvis.tools.integration import ToolIntegrationError
 
 
 class CustomToolExecutionTests(unittest.TestCase):
@@ -26,6 +27,7 @@ class CustomToolExecutionTests(unittest.TestCase):
             environment = build_tool_environment(
                 filesystem_root=root / "sandbox",
                 custom_tools_path=manifest,
+                web_allowed_hosts={"example.com"},
             )
 
             self.assertTrue(environment.registry.contains("custom/system-summary"))
@@ -63,7 +65,7 @@ class CustomToolExecutionTests(unittest.TestCase):
             environment.security.allow(
                 "user-1", "read", "tool:custom/disabled-system"
             )
-            with self.assertRaises(Exception):
+            with self.assertRaises(ToolIntegrationError):
                 environment.boundary.execute("user-1", "custom/disabled-system")
 
 
