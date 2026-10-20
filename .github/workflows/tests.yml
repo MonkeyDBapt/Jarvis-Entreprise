@@ -97,6 +97,12 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e .
 
+      - name: Validate PowerShell installer syntax
+        shell: pwsh
+        run: |
+          $scriptText = Get-Content scripts/start_jarvis.ps1 -Raw
+          [void][scriptblock]::Create($scriptText)
+
       - name: Validate launch surfaces
         run: |
           jarvis --help
