@@ -27,7 +27,8 @@ def _reject_inline_secrets(value: object, *, location: str = "configuration") ->
     """Reject obvious inline credentials while permitting named secret references."""
     if isinstance(value, dict):
         for key, nested in value.items():
-            normalized = _SECRET_FIELD_NORMALIZER.sub("_", str(key).casefold()).strip("_")
+            raw_key = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(key))
+            normalized = _SECRET_FIELD_NORMALIZER.sub("_", raw_key.casefold()).strip("_")
             if normalized in _SECRET_FIELD_NAMES:
                 raise ValueError(
                     f"Le champ '{location}.{key}' ressemble à un secret intégré. "
