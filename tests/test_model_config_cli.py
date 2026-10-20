@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import contextlib
 import io
-from unittest.mock import patch
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from jarvis.intelligence.config_cli import configure, discover_ollama, main
 from jarvis.intelligence import load_model_registry
