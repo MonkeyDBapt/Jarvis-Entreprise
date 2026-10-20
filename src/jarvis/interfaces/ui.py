@@ -412,7 +412,7 @@ _HTML = r'''<!doctype html>
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       memoryStatus.textContent = payload.memories.length + ' souvenir(s) exporté(s). Les données sensibles sont exclues.';
     } catch (error) {
       memoryStatus.textContent = error instanceof Error ? error.message : String(error);
