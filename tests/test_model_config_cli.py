@@ -245,6 +245,16 @@ class ModelConfigCliTests(unittest.TestCase):
                     discover_openai_compatible(path, "http://user:pass@127.0.0.1:1234/v1"),
                     1,
                 )
+                self.assertEqual(discover_openai_compatible(path, "http://bad host:1234/v1"), 1)
+                with patch.dict("os.environ", {"BAD_DISCOVERY_KEY": "bad\\nkey"}):
+                    self.assertEqual(
+                        discover_openai_compatible(
+                            path,
+                            "https://api.example.test/v1",
+                            api_key_env="BAD_DISCOVERY_KEY",
+                        ),
+                        1,
+                    )
                 with patch.dict("os.environ", {}, clear=True):
                     self.assertEqual(
                         discover_openai_compatible(
