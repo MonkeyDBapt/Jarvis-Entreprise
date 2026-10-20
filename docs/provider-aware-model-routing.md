@@ -53,7 +53,7 @@ La découverte est explicite et n'est pas lancée automatiquement au démarrage.
 .\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli validate
 ```
 
-Par défaut, la commande contacte l'API indiquée par `http://127.0.0.1:11434`. Pour un autre endpoint choisi explicitement, utilise `--url` ou la variable `JARVIS_OLLAMA_URL`. Les URL avec identifiants intégrés, paramètres ou fragment sont refusées.
+Par défaut, la commande contacte l'API indiquée par `http://127.0.0.1:11434`. Pour un autre endpoint choisi explicitement, utilise `--url` ou la variable `JARVIS_OLLAMA_URL`. L'URL doit être l'origine HTTP(S) seule (sans chemin, identifiants, paramètres ni fragment). Le registre existant est validé avant toute requête réseau ; une configuration invalide est laissée intacte.
 
 La commande ajoute seulement les modèles absents du registre, conserve les entrées existantes et est idempotente. La réponse est limitée à 2 Mio et 500 entrées ; les noms vides, trop longs ou contenant des caractères de contrôle sont ignorés. Les modèles découverts ne reçoivent que la capacité `text_generation`, car l'API de tags ne prouve pas de façon fiable les capacités avancées. Le routage utilise le fournisseur Hermes `custom`, l'endpoint compatible OpenAI d'Ollama (`/v1`) et le transport `chat_completions`, sans clé API. Le transport est fixé explicitement pour ne pas hériter d'un éventuel mode global incompatible. Aucun modèle n'est téléchargé et les tests de découverte utilisent des réponses simulées.
 

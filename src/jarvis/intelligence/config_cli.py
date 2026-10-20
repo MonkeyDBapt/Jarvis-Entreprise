@@ -91,6 +91,21 @@ def discover_ollama(
     timeout: float = 3.0,
 ) -> int:
     """Discover locally available Ollama models without downloading or overwriting any model."""
+    if path.exists():
+        try:
+            load_model_registry(path)
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (ValueError, OSError, json.JSONDecodeError) as exc:
+            print(f"Registre existant invalide ; aucune modification effectuée : {exc}", file=sys.stderr)
+            return 1
+    else:
+        document = {"version": 1, "models": []}
+
+    entries = document.get("models")
+    if not isinstance(entries, list):
+        print("Le registre doit contenir une liste 'models'.", file=sys.stderr)
+        return 1
+
     try:
         parsed = urlsplit(endpoint.strip())
         _ = parsed.port  # Validate malformed/out-of-range ports before making a request.
@@ -102,11 +117,12 @@ def discover_ollama(
         or not parsed.hostname
         or parsed.username is not None
         or parsed.password is not None
+        or parsed.path not in {"", "/"}
         or parsed.query
         or parsed.fragment
     ):
         print(
-            "URL Ollama invalide : utilise une URL HTTP(S) sans identifiants, paramètres ni fragment.",
+            "URL Ollama invalide : utilise une URL HTTP(S) de base sans identifiants, chemin, paramètres ni fragment.",
             file=sys.stderr,
         )
         return 1
@@ -136,21 +152,6 @@ def discover_ollama(
         return 1
     if len(payload["models"]) > 500:
         print("Le catalogue Ollama contient plus de 500 modèles ; réduis le catalogue côté fournisseur.", file=sys.stderr)
-        return 1
-
-    if path.exists():
-        try:
-            load_model_registry(path)
-            document = json.loads(path.read_text(encoding="utf-8"))
-        except (ValueError, OSError, json.JSONDecodeError) as exc:
-            print(f"Registre existant invalide ; aucune modification effectuée : {exc}", file=sys.stderr)
-            return 1
-    else:
-        document = {"version": 1, "models": []}
-
-    entries = document.get("models")
-    if not isinstance(entries, list):
-        print("Le registre doit contenir une liste 'models'.", file=sys.stderr)
         return 1
 
     existing_ids = {
