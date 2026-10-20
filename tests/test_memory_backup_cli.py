@@ -47,8 +47,11 @@ class MemoryBackupCliTests(unittest.TestCase):
         self._save("memory-before", "before restore")
         backup = create_backup(self.database, self.root / "snapshot.sqlite3")
         self._save("memory-after", "after backup")
+        # A live JARVIS process must be stopped before restoring; close the test handle too.
+        self.store.close()
 
         pre_restore = restore_backup(backup, self.database, confirm=True)
+        self.store = SQLiteMemoryStore(self.database)
 
         self.assertIsNotNone(pre_restore)
         assert pre_restore is not None
