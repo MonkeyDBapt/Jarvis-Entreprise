@@ -31,7 +31,7 @@ Pour sélectionner un agent dans le CLI :
 .\.venv\Scripts\python.exe -m jarvis.interfaces.cli "Analyse ces sources" --agent-id custom/researcher
 ```
 
-L'API peut transmettre le même identifiant dans le champ `agent_id` de la requête, par exemple `{"message":"Analyse ces sources","agent_id":"custom/researcher"}`. Le modèle déclaré dans le profil est utilisé comme valeur par défaut ; un modèle explicitement choisi dans la requête ou via `model_selection_id` reste prioritaire. Le choix est explicite ; les agents personnalisés ne sont pas activés automatiquement et ne changent pas le comportement par défaut. Un agent désactivé ou absent est refusé.
+L'API peut transmettre le même identifiant dans le champ `agent_id` de la requête, par exemple `{"message":"Analyse ces sources","agent_id":"custom/researcher"}`. L'interface Web propose également un sélecteur d'agents personnalisés ; la liste `GET /v1/agents` n'est exposée que lorsque l'API est liée à une adresse loopback. Le modèle déclaré dans le profil est utilisé comme valeur par défaut ; un modèle explicitement choisi dans la requête ou via `model_selection_id` reste prioritaire. Le choix est explicite ; les agents personnalisés ne sont pas activés automatiquement et ne changent pas le comportement par défaut. Un agent désactivé ou absent est refusé.
 
 ## Champs acceptés
 
@@ -45,4 +45,4 @@ Le registre refuse les clés inconnues, les identifiants invalides ou dupliqués
 
 ## Limites
 
-Les profils personnalisés sont des identités d'exécution génériques pour le runtime Hermes. Le rôle, la description et les capacités déclarées sont transmis comme métadonnées de profil ; ils ne créent pas de nouveaux outils ni ne modifient les permissions. Les outils personnalisés restent dans le registre séparé `.data/tools.json` et exigent leurs propres permissions. Les équipes d'agents, la création automatique d'agents et la gestion des profils depuis l'interface Web ne sont pas incluses ici.
+Les profils personnalisés sont des identités d'exécution génériques pour le runtime Hermes. Le rôle, la description et les capacités déclarées sont transmis comme métadonnées de profil ; ils ne créent pas de nouveaux outils ni ne modifient les permissions. Les outils personnalisés restent dans le registre séparé `.data/tools.json` et exigent leurs propres permissions. Les équipes d'agents, la création automatique d'agents et la création/édition/suppression des profils depuis l'interface Web ne sont pas incluses ici.
