@@ -39,6 +39,15 @@ class ApiInterfaceTests(unittest.TestCase):
         self.assertEqual(request.task_id, "task-1")
         self.assertEqual(request.correlation_id, "corr-1")
 
+    def test_build_input_accepts_explicit_custom_agent_id(self):
+        value = build_input({"message": "Analyse", "agent_id": "custom/researcher"})
+        request = build_request(value)
+        self.assertEqual(value.payload["agent_id"], "custom/researcher")
+        self.assertEqual(request.agent_id, "custom/researcher")
+        for invalid in ("custom/../escape", "custom//bad", "custom\\\u005cbad", "", 42):
+            with self.subTest(invalid=invalid), self.assertRaises(ApiValidationError):
+                build_input({"message": "Analyse", "agent_id": invalid})
+
     def test_build_input_validates_and_preserves_safe_preferences(self):
         value = build_input({
             "message": "Explain this",
