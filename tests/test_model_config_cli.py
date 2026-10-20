@@ -19,8 +19,8 @@ class ModelConfigCliTests(unittest.TestCase):
             path = Path(directory) / "models.json"
             answers = iter([
                 "Qwen local",
-                "qwen3:4b",
                 "local",
+                "qwen3:4b",
                 "",
                 "1",
                 "1,2",
@@ -28,6 +28,7 @@ class ModelConfigCliTests(unittest.TestCase):
             ])
             result = configure(path, input_fn=lambda _prompt: next(answers))
             registry = load_model_registry(path)
+            written_config = path.read_text(encoding="utf-8")
 
         self.assertEqual(result, 0)
         self.assertEqual(len(registry), 1)
@@ -37,7 +38,7 @@ class ModelConfigCliTests(unittest.TestCase):
             {capability.value for capability in model.capabilities},
             {"text_generation", "reasoning"},
         )
-        self.assertNotIn("api_key", path.read_text(encoding="utf-8") if path.exists() else "")
+        self.assertNotIn("api_key", written_config)
 
     def test_configure_refuses_placeholder_model_id(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
