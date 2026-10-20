@@ -387,7 +387,13 @@ class JarvisOrchestrator:
                 )
             )
             try:
-                return await self.workflow.run(
+                # MAF workflow instances are single-run objects; create an isolated
+                # workflow/executor per invocation so independent agent steps can
+                # run concurrently without sharing mutable workflow state.
+                workflow = WorkflowBuilder(
+                    start_executor=HermesExecutor(self.hermes_executor.runtime)
+                ).build()
+                return await workflow.run(
                     ResolvedAgentRequest(
                         request=request,
                         agent=agent,
