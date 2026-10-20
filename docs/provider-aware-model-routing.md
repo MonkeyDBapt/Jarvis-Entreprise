@@ -31,7 +31,7 @@ Laisser les trois champs vides préserve les valeurs par défaut de Hermes. Ces 
     "provider_configuration": {
       "hermes_provider": "openai-api",
       "base_url": "http://127.0.0.1:1234/v1",
-      "api_mode": "openai"
+      "api_mode": "chat_completions"
     }
   }
 }
@@ -55,4 +55,4 @@ La découverte est explicite et n'est pas lancée automatiquement au démarrage.
 
 Par défaut, la commande contacte l'API indiquée par `http://127.0.0.1:11434`. Pour un autre endpoint choisi explicitement, utilise `--url` ou la variable `JARVIS_OLLAMA_URL`. Les URL avec identifiants intégrés, paramètres ou fragment sont refusées.
 
-La commande ajoute seulement les modèles absents du registre, conserve les entrées existantes et est idempotente. Les modèles découverts ne reçoivent que la capacité `text_generation`, car l'API de tags ne prouve pas de façon fiable les capacités avancées. Le routage utilise le fournisseur Hermes `custom` et l'endpoint compatible OpenAI d'Ollama (`/v1`), sans clé API. Aucun modèle n'est téléchargé et les tests de découverte utilisent des réponses simulées.
+La commande ajoute seulement les modèles absents du registre, conserve les entrées existantes et est idempotente. Les modèles découverts ne reçoivent que la capacité `text_generation`, car l'API de tags ne prouve pas de façon fiable les capacités avancées. Le routage utilise le fournisseur Hermes `custom` et l'endpoint compatible OpenAI d'Ollama (`/v1`), sans clé API. Le mode de transport est laissé à l'auto-détection Hermes. Aucun modèle n'est téléchargé et les tests de découverte utilisent des réponses simulées.
