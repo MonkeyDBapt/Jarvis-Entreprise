@@ -109,6 +109,40 @@ _HTML = r'''<!doctype html>
         </select>
       </label>
       <div id="agent-status" class="hint">Chargement des agents personnalisés…</div>
+      <details id="agent-management" class="settings-subsection">
+        <summary>Gérer les agents personnalisés</summary>
+        <label class="setting" for="agent-profile-picker">Profil à modifier
+          <select id="agent-profile-picker"><option value="">Nouvel agent…</option></select>
+        </label>
+        <label class="setting" for="agent-profile-id">Identifiant stable
+          <input id="agent-profile-id" type="text" maxlength="128" placeholder="custom/researcher" autocomplete="off" />
+        </label>
+        <label class="setting" for="agent-profile-name">Nom
+          <input id="agent-profile-name" type="text" maxlength="120" autocomplete="off" />
+        </label>
+        <label class="setting" for="agent-profile-role">Rôle
+          <input id="agent-profile-role" type="text" maxlength="120" autocomplete="off" />
+        </label>
+        <label class="setting" for="agent-profile-description">Description
+          <textarea id="agent-profile-description" maxlength="500" rows="3"></textarea>
+        </label>
+        <label class="setting" for="agent-profile-capabilities">Capacités déclarées (séparées par des virgules)
+          <input id="agent-profile-capabilities" type="text" maxlength="2100" placeholder="analysis, research.summarize" autocomplete="off" />
+        </label>
+        <label class="setting" for="agent-profile-model">Modèle par défaut (facultatif)
+          <input id="agent-profile-model" type="text" maxlength="200" autocomplete="off" />
+        </label>
+        <label class="setting" for="agent-profile-enabled">
+          <input id="agent-profile-enabled" type="checkbox" checked />
+          Agent activé
+        </label>
+        <div class="voice-controls">
+          <button id="agent-profile-new" type="button">Nouveau</button>
+          <button id="agent-profile-save" type="button">Enregistrer</button>
+          <button id="agent-profile-delete" type="button" disabled>Supprimer</button>
+        </div>
+        <div id="agent-management-status" class="hint" role="status">La gestion est disponible uniquement sur une API liée à loopback.</div>
+      </details>
       <label class="setting" for="preference-user-id">Identifiant de profil mémoire
         <input id="preference-user-id" type="text" maxlength="128" value="local-user" autocomplete="off" />
       </label>
