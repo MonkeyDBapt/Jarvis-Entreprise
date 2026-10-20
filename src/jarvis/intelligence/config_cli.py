@@ -180,7 +180,7 @@ def discover_ollama(
             "capabilities": [ModelCapability.TEXT_GENERATION.value],
             "configuration": {
                 "provider_configuration": {
-                    "hermes_provider": "openai-api",
+                    "hermes_provider": "custom",
                     "base_url": normalized_endpoint + "/v1",
                     "api_mode": "openai",
                 }
