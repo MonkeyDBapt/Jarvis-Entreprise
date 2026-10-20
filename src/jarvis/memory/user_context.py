@@ -13,6 +13,7 @@ from jarvis.interfaces.memory_lifecycle import MemoryLifecycleState
 from jarvis.interfaces.memory_retriever import MemoryRetriever
 from jarvis.interfaces.memory_store import MemoryStore
 from jarvis.memory.lifecycle import is_expired
+from jarvis.memory.retention import MemoryRetentionPolicy
 
 
 class UserContextCategory(str, Enum):
@@ -38,9 +39,36 @@ class UserContextItem:
 class UserContextMemory:
     """Manage user context without mixing it with generic operational memory."""
 
-    def __init__(self, store: MemoryStore, retriever: MemoryRetriever) -> None:
+    def __init__(
+        self,
+        store: MemoryStore,
+        retriever: MemoryRetriever,
+        *,
+        retention_policy: MemoryRetentionPolicy | None = None,
+    ) -> None:
         self.store = store
         self.retriever = retriever
+        self.retention_policy = retention_policy or MemoryRetentionPolicy.from_environment()
+
+    def _apply_retention_policy(
+        self,
+        metadata: dict[str, object],
+        category: UserContextCategory,
+        *,
+        now: datetime,
+    ) -> None:
+        # Only remove expirations previously created by this policy. A manually
+        # assigned expires_at remains authoritative and is never overwritten.
+        if "retention_policy_days" in metadata:
+            metadata.pop("expires_at", None)
+            metadata.pop("retention_policy_days", None)
+        if "expires_at" in metadata:
+            return
+        days = self.retention_policy.days_for(category.value)
+        if days is None:
+            return
+        metadata.update(self.retention_policy.expiration_for(category.value, now=now))
+        metadata["retention_policy_days"] = days
 
     @staticmethod
     def _scope(user_id: str, project_id: str | None = None) -> str:
@@ -96,7 +124,8 @@ class UserContextMemory:
         if item.sensitive and not allow_sensitive:
             raise PermissionError("Le stockage de contexte sensible nécessite une autorisation explicite.")
 
-        now = self._now()
+        now_datetime = datetime.now(timezone.utc)
+        now = now_datetime.isoformat()
         existing = self.store.get(item.memory_id) if item.memory_id else None
         if existing is not None:
             if existing.metadata.get("context_domain") != "user" or existing.metadata.get("user_id") != item.user_id:
@@ -111,6 +140,7 @@ class UserContextMemory:
                 "updated_at": now,
                 "created_at": metadata.get("created_at", now),
             })
+            self._apply_retention_policy(metadata, item.category, now=now_datetime)
             memory = Memory(
                 id=existing.id,
                 content=item.content,
@@ -126,21 +156,23 @@ class UserContextMemory:
             if duplicate is not None:
                 return duplicate
 
+        metadata: dict[str, object] = {
+            "context_domain": "user",
+            "category": item.category.value,
+            "user_id": item.user_id,
+            "project_id": item.project_id,
+            "source": item.source,
+            "sensitive": item.sensitive,
+            "created_at": now,
+            "updated_at": now,
+        }
+        self._apply_retention_policy(metadata, item.category, now=now_datetime)
         memory = Memory(
             id=item.memory_id or f"user-context-{uuid4().hex}",
             content=item.content,
             memory_type=MemoryType.CONTEXTUAL if item.category is UserContextCategory.CONVERSATION else MemoryType.LONG_TERM,
             scope=scope,
-            metadata={
-                "context_domain": "user",
-                "category": item.category.value,
-                "user_id": item.user_id,
-                "project_id": item.project_id,
-                "source": item.source,
-                "sensitive": item.sensitive,
-                "created_at": now,
-                "updated_at": now,
-            },
+            metadata=metadata,
         )
         self.store.save(memory)
         return memory
