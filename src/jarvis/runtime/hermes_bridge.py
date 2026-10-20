@@ -16,14 +16,24 @@ def main() -> int:
 
     config = load_config_readonly()
     model_config = config.get("model", {}) or {}
+    provider_override = request.get("provider")
+    base_url_override = request.get("base_url")
+    api_mode_override = request.get("api_mode")
+    if api_mode_override:
+        api_mode = api_mode_override
+    elif provider_override or base_url_override:
+        # A per-model endpoint must not inherit an incompatible global transport.
+        api_mode = None
+    else:
+        api_mode = model_config.get("api_mode")
     agent_kwargs = {
         "quiet_mode": True,
         "session_id": request.get("session_id"),
         "max_iterations": request.get("max_iterations", 20),
         "model": request.get("model") or model_config.get("default", ""),
-        "provider": request.get("provider") or model_config.get("provider"),
-        "base_url": request.get("base_url") or model_config.get("base_url"),
-        "api_mode": request.get("api_mode") or model_config.get("api_mode"),
+        "provider": provider_override or model_config.get("provider"),
+        "base_url": base_url_override or model_config.get("base_url"),
+        "api_mode": api_mode,
     }
     agent = AIAgent(**agent_kwargs)
     with contextlib.redirect_stdout(sys.stderr):

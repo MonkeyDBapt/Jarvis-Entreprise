@@ -11,6 +11,8 @@ import tempfile
 import unicodedata
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 from .config_loader import load_model_registry, model_config_path
 from .model import ModelCapability, ModelType
@@ -81,6 +83,126 @@ def _write_config(path: Path, document: dict[str, object]) -> None:
         temporary_path.unlink(missing_ok=True)
 
 
+def discover_ollama(
+    path: Path,
+    endpoint: str = "http://127.0.0.1:11434",
+    timeout: float = 3.0,
+) -> int:
+    """Discover locally available Ollama models without downloading or overwriting any model."""
+    try:
+        parsed = urlsplit(endpoint.strip())
+        _ = parsed.port  # Validate malformed/out-of-range ports before making a request.
+    except ValueError as exc:
+        print(f"URL Ollama invalide : {exc}", file=sys.stderr)
+        return 1
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
+        print(
+            "URL Ollama invalide : utilise une URL HTTP(S) sans identifiants, paramètres ni fragment.",
+            file=sys.stderr,
+        )
+        return 1
+
+    normalized_endpoint = endpoint.strip().rstrip("/")
+    request = Request(
+        normalized_endpoint + "/api/tags",
+        headers={"Accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (OSError, TimeoutError, ValueError, UnicodeDecodeError) as exc:
+        print(f"Découverte Ollama impossible ({normalized_endpoint}) : {exc}", file=sys.stderr)
+        return 1
+
+    if not isinstance(payload, dict) or not isinstance(payload.get("models"), list):
+        print("Réponse Ollama invalide : la liste 'models' est absente.", file=sys.stderr)
+        return 1
+
+    if path.exists():
+        try:
+            load_model_registry(path)
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (ValueError, OSError, json.JSONDecodeError) as exc:
+            print(f"Registre existant invalide ; aucune modification effectuée : {exc}", file=sys.stderr)
+            return 1
+    else:
+        document = {"version": 1, "models": []}
+
+    entries = document.get("models")
+    if not isinstance(entries, list):
+        print("Le registre doit contenir une liste 'models'.", file=sys.stderr)
+        return 1
+
+    existing_ids = {
+        item.get("id")
+        for item in entries
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    }
+    existing_pairs = {
+        (item.get("provider"), item.get("model_id"))
+        for item in entries
+        if isinstance(item, dict)
+    }
+    discovered: list[dict[str, object]] = []
+    for item in payload["models"]:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name")
+        if not isinstance(name, str) or not name.strip():
+            continue
+        name = name.strip()
+        stable_id = "ollama-" + _slug(name)
+        if ("ollama", name) in existing_pairs:
+            continue
+        if stable_id in existing_ids:
+            print(
+                f"Identifiant '{stable_id}' déjà utilisé ; le modèle Ollama '{name}' est ignoré.",
+                file=sys.stderr,
+            )
+            continue
+        if any(candidate["id"] == stable_id for candidate in discovered):
+            print(f"Identifiant ambigu ignoré pour le modèle Ollama '{name}'.", file=sys.stderr)
+            continue
+        discovered.append({
+            "id": stable_id,
+            "name": name,
+            "provider": "ollama",
+            "model_id": name,
+            "model_type": ModelType.LLM.value,
+            "capabilities": [ModelCapability.TEXT_GENERATION.value],
+            "configuration": {
+                "provider_configuration": {
+                    "hermes_provider": "custom",
+                    "base_url": normalized_endpoint + "/v1",
+                    "api_mode": "chat_completions",
+                }
+            },
+        })
+
+    if not discovered:
+        print("Aucun nouveau modèle Ollama détecté ; le registre reste inchangé.")
+        return 0
+
+    entries.extend(discovered)
+    try:
+        _write_config(path, document)
+    except (OSError, ValueError) as exc:
+        print(f"Impossible d'enregistrer les modèles découverts : {exc}", file=sys.stderr)
+        return 1
+
+    print(f"{len(discovered)} modèle(s) Ollama ajouté(s) dans {path}. Aucun modèle n'a été téléchargé.")
+    print("Les capacités sont limitées à text_generation ; vérifie chaque modèle avant d'ajouter d'autres capacités.")
+    return 0
+
+
 def configure(path: Path, input_fn: Callable[[str], str] = input) -> int:
     """Interactively add one or more models without asking for credentials."""
     if path.exists():
@@ -128,7 +250,7 @@ def configure(path: Path, input_fn: Callable[[str], str] = input) -> int:
             "URL de base spécifique (vide = configuration Hermes actuelle) : "
         ).strip()
         api_mode = input_fn(
-            "Mode API spécifique (vide = configuration Hermes actuelle) : "
+            "Mode API/transport reconnu par Hermes (vide = auto-détection pour un endpoint propre) : "
         ).strip()
         model_entry: dict[str, object] = {
             "id": stable_id,
@@ -171,6 +293,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--path", type=Path, help="chemin du registre JSON (par défaut : JARVIS_MODELS_CONFIG ou .data/models.json)")
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("configure", help="ajouter un modèle par questions guidées")
+    discover_parser = subparsers.add_parser(
+        "discover-ollama", help="découvrir les modèles déjà présents dans un serveur Ollama"
+    )
+    discover_parser.add_argument(
+        "--url",
+        default=os.environ.get("JARVIS_OLLAMA_URL", "http://127.0.0.1:11434"),
+        help="URL de l'API Ollama (défaut : JARVIS_OLLAMA_URL ou http://127.0.0.1:11434)",
+    )
     subparsers.add_parser("list", help="afficher les modèles déclarés")
     subparsers.add_parser("validate", help="valider le fichier de registre")
     args = parser.parse_args(argv)
@@ -178,6 +308,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "configure":
         return configure(path, input_fn=input)
+    if args.command == "discover-ollama":
+        return discover_ollama(path, endpoint=args.url)
     try:
         registry = load_model_registry(path)
     except ValueError as exc:
