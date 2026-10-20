@@ -1,0 +1,174 @@
+"""Interactive CLI for declaring models already configured in Hermes."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import tempfile
+import unicodedata
+from pathlib import Path
+from typing import Callable
+
+from .config_loader import load_model_registry, model_config_path
+from .model import ModelCapability, ModelType
+
+
+_CAPABILITY_CHOICES = tuple(ModelCapability)
+_MODEL_TYPE_CHOICES = tuple(ModelType)
+
+
+def _slug(value: str) -> str:
+    normalized = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^a-z0-9]+", "-", normalized.casefold()).strip("-") or "model"
+
+
+def _choose_model_type(input_fn: Callable[[str], str]) -> ModelType:
+    print("Type de modèle :")
+    for index, model_type in enumerate(_MODEL_TYPE_CHOICES, start=1):
+        print(f"  {index}. {model_type.value}")
+    while True:
+        answer = input_fn("Choix [1] : ").strip() or "1"
+        if answer.isdigit() and 1 <= int(answer) <= len(_MODEL_TYPE_CHOICES):
+            return _MODEL_TYPE_CHOICES[int(answer) - 1]
+        print("Choix invalide. Indique un numéro de la liste.")
+
+
+def _choose_capabilities(input_fn: Callable[[str], str]) -> tuple[ModelCapability, ...]:
+    print("Capacités réellement prises en charge par ce modèle :")
+    for index, capability in enumerate(_CAPABILITY_CHOICES, start=1):
+        print(f"  {index}. {capability.value}")
+    print("La génération de texte est obligatoire pour apparaître dans le sélecteur Web.")
+    while True:
+        answer = input_fn("Numéros séparés par des virgules [1] : ").strip() or "1"
+        try:
+            indexes = [int(value.strip()) for value in answer.split(",")]
+            if not indexes or any(index < 1 or index > len(_CAPABILITY_CHOICES) for index in indexes):
+                raise ValueError
+            capabilities = tuple(dict.fromkeys(_CAPABILITY_CHOICES[index - 1] for index in indexes))
+            if ModelCapability.TEXT_GENERATION not in capabilities:
+                print("Ajoute text_generation pour un modèle utilisable dans le chat.")
+                continue
+            return capabilities
+        except ValueError:
+            print("Liste invalide. Utilise les numéros affichés, séparés par des virgules.")
+
+
+def _write_config(path: Path, document: dict[str, object]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        newline="\n",
+        prefix=path.name + ".",
+        suffix=".tmp",
+        dir=path.parent,
+        delete=False,
+    )
+    temporary_path = Path(handle.name)
+    try:
+        with handle:
+            json.dump(document, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        load_model_registry(temporary_path)
+        os.replace(temporary_path, path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+
+
+def configure(path: Path, input_fn: Callable[[str], str] = input) -> int:
+    """Interactively add one or more models without asking for credentials."""
+    if path.exists():
+        try:
+            load_model_registry(path)
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (ValueError, OSError, json.JSONDecodeError) as exc:
+            print(f"Configuration existante invalide ; aucune modification effectuée : {exc}", file=sys.stderr)
+            return 1
+    else:
+        document = {"version": 1, "models": []}
+
+    entries = document.get("models")
+    if not isinstance(entries, list):
+        print("La configuration doit contenir une liste 'models'.", file=sys.stderr)
+        return 1
+
+    added = 0
+    while True:
+        print("\nDéclaration d'un modèle déjà configuré dans Hermes.")
+        name = input_fn("Nom lisible du modèle : ").strip()
+        if not name:
+            print("Le nom ne peut pas être vide.", file=sys.stderr)
+            return 1
+        provider = input_fn("Étiquette du fournisseur (ex. local) [local] : ").strip() or "local"
+        model_id = input_fn("Identifiant exact du modèle accepté par Hermes : ").strip()
+        if not model_id or model_id.startswith(("REMPLACER_", "REPLACE_WITH_")):
+            print("Identifiant invalide. Aucun modèle n'a été enregistré.", file=sys.stderr)
+            return 1
+        default_id = "local-" + _slug(name)
+        stable_id = input_fn(f"Identifiant stable JARVIS [{default_id}] : ").strip() or default_id
+        if any(isinstance(item, dict) and item.get("id") == stable_id for item in entries):
+            print(f"L'identifiant JARVIS '{stable_id}' existe déjà.", file=sys.stderr)
+            return 1
+        model_type = _choose_model_type(input_fn)
+        capabilities = _choose_capabilities(input_fn)
+        entries.append({
+            "id": stable_id,
+            "name": name,
+            "provider": provider,
+            "model_id": model_id,
+            "model_type": model_type.value,
+            "capabilities": [capability.value for capability in capabilities],
+        })
+        added += 1
+        another = input_fn("Ajouter un autre modèle ? [y/N] : ").strip().casefold()
+        if another not in {"y", "yes", "o", "oui"}:
+            break
+
+    try:
+        _write_config(path, document)
+    except (OSError, ValueError) as exc:
+        print(f"Impossible d'enregistrer le registre : {exc}", file=sys.stderr)
+        return 1
+
+    print(f"{added} modèle(s) ajouté(s) dans {path}. Aucun secret n'a été écrit.")
+    print("Vérifie le registre avec 'jarvis-doctor', puis teste le fournisseur avec 'jarvis-doctor --live'.")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Gérer le registre local de modèles JARVIS.")
+    parser.add_argument("--path", type=Path, help="chemin du registre JSON (par défaut : JARVIS_MODELS_CONFIG ou .data/models.json)")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    subparsers.add_parser("configure", help="ajouter un modèle par questions guidées")
+    subparsers.add_parser("list", help="afficher les modèles déclarés")
+    subparsers.add_parser("validate", help="valider le fichier de registre")
+    args = parser.parse_args(argv)
+    path = model_config_path(args.path)
+
+    if args.command == "configure":
+        return configure(path)
+    try:
+        registry = load_model_registry(path)
+    except ValueError as exc:
+        print(f"Registre invalide : {exc}", file=sys.stderr)
+        return 1
+    if args.command == "validate":
+        if len(registry) == 0:
+            print(f"Aucun modèle déclaré dans {path}; le modèle par défaut du runtime reste disponible.")
+        else:
+            print(f"Registre valide : {len(registry)} modèle(s) dans {path}.")
+        return 0
+    if not len(registry):
+        print(f"Aucun modèle déclaré dans {path}. Lance 'jarvis-models configure'.")
+        return 0
+    for model in registry.list():
+        capabilities = ", ".join(capability.value for capability in model.capabilities)
+        print(f"{model.id} | {model.name} | {model.provider} | {model.model_id} | {model.model_type.value} | {capabilities}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
