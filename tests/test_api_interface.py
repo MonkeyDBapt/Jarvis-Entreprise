@@ -238,6 +238,32 @@ class ApiInterfaceTests(unittest.TestCase):
                 with self.assertRaises(ApiValidationError):
                     build_input({"message": "Hello", "model": "explicit", "model_selection_id": "general"})
 
+    def test_custom_agent_catalog_exposes_only_safe_enabled_profiles(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "agents.json"
+            manifest.write_text(json.dumps({
+                "version": 1,
+                "agents": [
+                    {
+                        "id": "custom/researcher",
+                        "name": "Researcher",
+                        "role": "research assistant",
+                        "description": "Summarize sources.",
+                        "capabilities": ["research.summarize"],
+                        "model": "private-model-id",
+                    },
+                    {"id": "custom/disabled", "name": "Disabled", "enabled": False},
+                ],
+            }), encoding="utf-8")
+            with patch.dict("os.environ", {"JARVIS_CUSTOM_AGENTS_CONFIG": str(manifest)}):
+                agents = ApiApplication().get_custom_agents()
+
+        self.assertEqual(len(agents), 1)
+        self.assertEqual(agents[0]["id"], "custom/researcher")
+        self.assertEqual(agents[0]["role"], "research assistant")
+        self.assertNotIn("model", agents[0])
+        self.assertNotIn("configuration", agents[0])
+
     def test_application_maps_successful_orchestration_to_output(self):
         fake = FakeOrchestrator()
         application = ApiApplication(lambda: fake)
@@ -275,6 +301,8 @@ class ApiInterfaceTests(unittest.TestCase):
             self.assertIn("preferences: getPreferences()", html)
             self.assertIn("dictation-toggle", html)
             self.assertIn("preference-model", html)
+            self.assertIn("preference-agent", html)
+            self.assertIn("agent_id: agentSelect.value", html)
             self.assertIn("preference-user-id", html)
             self.assertIn("preference-project-id", html)
             self.assertIn("memory-content", html)
@@ -309,6 +337,11 @@ class ApiInterfaceTests(unittest.TestCase):
             response = connection.getresponse()
             self.assertEqual(response.status, 200)
             self.assertEqual(json.loads(response.read()), {"models": []})
+
+            connection.request("GET", "/v1/agents")
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.read()), {"agents": []})
 
             body = json.dumps({"message": "Bonjour", "request_id": "r3"})
             connection.request("POST", "/v1/requests", body=body, headers={"Content-Type": "application/json"})
