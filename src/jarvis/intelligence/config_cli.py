@@ -119,13 +119,23 @@ def discover_ollama(
     )
     try:
         with urlopen(request, timeout=timeout) as response:
-            payload = json.loads(response.read().decode("utf-8"))
+            raw_payload = response.read(MAX_REMOTE_MODEL_CATALOG_BYTES + 1)
+        if len(raw_payload) > MAX_REMOTE_MODEL_CATALOG_BYTES:
+            print(
+                f"Le catalogue Ollama dépasse la limite de {MAX_REMOTE_MODEL_CATALOG_BYTES} octets.",
+                file=sys.stderr,
+            )
+            return 1
+        payload = json.loads(raw_payload.decode("utf-8"))
     except (OSError, TimeoutError, ValueError, UnicodeDecodeError) as exc:
-        print(f"Découverte Ollama impossible ({normalized_endpoint}) : {exc}", file=sys.stderr)
+        print(f"Découverte Ollama impossible ({normalized_endpoint}) : {type(exc).__name__}.", file=sys.stderr)
         return 1
 
     if not isinstance(payload, dict) or not isinstance(payload.get("models"), list):
         print("Réponse Ollama invalide : la liste 'models' est absente.", file=sys.stderr)
+        return 1
+    if len(payload["models"]) > 500:
+        print("Le catalogue Ollama contient plus de 500 modèles ; réduis le catalogue côté fournisseur.", file=sys.stderr)
         return 1
 
     if path.exists():
@@ -158,7 +168,12 @@ def discover_ollama(
         if not isinstance(item, dict):
             continue
         name = item.get("name")
-        if not isinstance(name, str) or not name.strip():
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or len(name.strip()) > 200
+            or any(ord(character) < 32 or ord(character) == 127 for character in name)
+        ):
             continue
         name = name.strip()
         stable_id = "ollama-" + _slug(name)

@@ -10,7 +10,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from jarvis.intelligence.config_cli import configure, discover_ollama, discover_openai_compatible, main
+from jarvis.intelligence.config_cli import (
+    MAX_REMOTE_MODEL_CATALOG_BYTES,
+    configure,
+    discover_ollama,
+    discover_openai_compatible,
+    main,
+)
 from jarvis.intelligence import load_model_registry
 
 
@@ -119,6 +125,39 @@ class ModelConfigCliTests(unittest.TestCase):
         request = opener.call_args.args[0]
         self.assertEqual(request.full_url, "http://127.0.0.1:11434/api/tags")
         self.assertEqual(opener.call_args.kwargs["timeout"], 3.0)
+
+    def test_discover_ollama_rejects_oversized_catalog_without_writing(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            response = io.BytesIO(b"x" * (MAX_REMOTE_MODEL_CATALOG_BYTES + 1))
+            with patch("jarvis.intelligence.config_cli.urlopen", return_value=response):
+                result = discover_ollama(path)
+        self.assertEqual(result, 1)
+        self.assertFalse(path.exists())
+
+    def test_discover_ollama_rejects_catalogs_over_500_models(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            response = io.BytesIO(json.dumps({
+                "models": [{"name": f"model-{index}"} for index in range(501)]
+            }).encode("utf-8"))
+            with patch("jarvis.intelligence.config_cli.urlopen", return_value=response):
+                result = discover_ollama(path)
+        self.assertEqual(result, 1)
+        self.assertFalse(path.exists())
+
+    def test_discover_ollama_skips_model_names_with_control_characters(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            response = io.BytesIO(json.dumps({
+                "models": [{"name": "safe-model"}, {"name": "bad\nmodel"}]
+            }).encode("utf-8"))
+            with patch("jarvis.intelligence.config_cli.urlopen", return_value=response):
+                result = discover_ollama(path)
+            registry = load_model_registry(path)
+        self.assertEqual(result, 0)
+        self.assertEqual(len(registry), 1)
+        self.assertEqual(registry.get("ollama-safe-model").model_id, "safe-model")
 
     def test_discover_ollama_preserves_existing_models_and_is_idempotent(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
