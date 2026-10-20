@@ -140,6 +140,7 @@ class ApiInterfaceTests(unittest.TestCase):
                     connection.request("GET", "/v1/memories/export?user_id=local-user")
                     response = connection.getresponse()
                     self.assertEqual(response.status, 200)
+                    self.assertEqual(response.getheader("Cache-Control"), "no-store")
                     exported = json.loads(response.read())
                     self.assertFalse(exported["sensitive_included"])
                     self.assertEqual({item["content"] for item in exported["memories"]}, {"Global profile", "Other project"})
