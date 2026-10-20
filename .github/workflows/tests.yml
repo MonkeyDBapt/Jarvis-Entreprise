@@ -103,6 +103,12 @@ jobs:
           $scriptText = Get-Content scripts/start_jarvis.ps1 -Raw
           [void][scriptblock]::Create($scriptText)
 
+      - name: Execute non-mutating Python preflight
+        shell: pwsh
+        run: |
+          .\scripts\start_jarvis.ps1 -CheckPythonOnly
+          if (Test-Path .venv) { throw "Python preflight must not create .venv." }
+
       - name: Validate launch surfaces
         run: |
           jarvis --help
