@@ -9,6 +9,7 @@ from unittest.mock import patch
 from jarvis.core import (
     load_custom_agent_definitions, load_custom_agent_manifest, save_custom_agent_manifest,
 )
+from jarvis.core.custom_agent_registry import MAX_FILE_BYTES
 
 
 class CustomAgentRegistryTests(unittest.TestCase):
