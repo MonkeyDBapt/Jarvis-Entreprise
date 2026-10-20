@@ -110,4 +110,6 @@ Il permet au cœur décisionnel de sélectionner parmi les modèles déclarés e
 Exemple sans secrets : **config/models.example.json**. Guide et schéma : [docs/model-registry.md](docs/model-registry.md). Les paramètres par modèle sont détaillés dans [docs/provider-aware-model-routing.md](docs/provider-aware-model-routing.md). Les identifiants doivent correspondre à un fournisseur déjà configuré dans Hermes ; le registre ne configure aucune clé API.
 
 
-The Windows launcher selects an installed Python 3.10–3.14 (preferring the `py` launcher when available). It refuses to reuse an incompatible existing `.venv` and never deletes that environment automatically.
+## Prévalidation Python sous Windows
+
+Le script choisit une version Python installée comprise entre 3.10 et 3.14, en privilégiant le lanceur `py` lorsqu'il est disponible. Il refuse de réutiliser un environnement `.venv` incompatible et ne le supprime jamais automatiquement.
