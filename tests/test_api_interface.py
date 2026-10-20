@@ -83,6 +83,10 @@ class ApiInterfaceTests(unittest.TestCase):
             self.assertFalse(application.memory_management_allowed())
             with self.assertRaises(PermissionError):
                 application.list_user_memories("local-user")
+            with self.assertRaises(PermissionError):
+                application.export_user_memories("local-user")
+            with self.assertRaises(PermissionError):
+                application.forget_all_user_memories("local-user")
 
     def test_memory_http_endpoints_save_list_and_forget(self):
         with tempfile.TemporaryDirectory() as directory:
