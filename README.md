@@ -27,7 +27,7 @@ L'infrastructure d'agents est maintenant organisée autour d'une résolution d'o
 
 ## Bloc 5 — Outils / Intégrations
 
-La première couche d'intégrations environnementales est maintenant en place : fichiers sandboxés, informations système en lecture seule, accès GitHub en lecture seule et web GET borné. Les exécutions d'outils passent par une frontière d'intégration protégée par les permissions explicites. Voir docs/bloc-5-outils-integrations.md. Les définitions persistantes d'outils personnalisés peuvent réutiliser ces adaptateurs sans charger de code arbitraire ; voir [docs/custom-tools.md](docs/custom-tools.md). Les profils d'agents personnalisés peuvent être déclarés dans `.data/agents.json` et sélectionnés explicitement ; voir [docs/custom-agents.md](docs/custom-agents.md).
+La première couche d'intégrations environnementales est maintenant en place : fichiers sandboxés, informations système en lecture seule, accès GitHub en lecture seule et web GET borné. Les exécutions d'outils passent par une frontière d'intégration protégée par les permissions explicites. Voir docs/bloc-5-outils-integrations.md. Les définitions persistantes d'outils personnalisés peuvent réutiliser ces adaptateurs sans charger de code arbitraire ; voir [docs/custom-tools.md](docs/custom-tools.md). Les profils d'agents personnalisés peuvent être déclarés dans `.data/agents.json` et sélectionnés explicitement via CLI, API ou interface Web ; voir [docs/custom-agents.md](docs/custom-agents.md).
 
 ## Bloc 4 — Capacités
 

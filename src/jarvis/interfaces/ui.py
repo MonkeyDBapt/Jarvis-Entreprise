@@ -103,6 +103,12 @@ _HTML = r'''<!doctype html>
         </select>
       </label>
       <div id="model-status" class="hint">Chargement des modèles déclarés…</div>
+      <label class="setting" for="preference-agent">Agent de réponse
+        <select id="preference-agent">
+          <option value="">Automatique (JARVIS Assistant)</option>
+        </select>
+      </label>
+      <div id="agent-status" class="hint">Chargement des agents personnalisés…</div>
       <label class="setting" for="preference-user-id">Identifiant de profil mémoire
         <input id="preference-user-id" type="text" maxlength="128" value="local-user" autocomplete="off" />
       </label>
@@ -213,6 +219,8 @@ _HTML = r'''<!doctype html>
   const detailSelect = document.getElementById('preference-detail');
   const modelSelect = document.getElementById('preference-model');
   const modelStatus = document.getElementById('model-status');
+  const agentSelect = document.getElementById('preference-agent');
+  const agentStatus = document.getElementById('agent-status');
   const userIdInput = document.getElementById('preference-user-id');
   const projectIdInput = document.getElementById('preference-project-id');
   const memoryContentInput = document.getElementById('memory-content');
@@ -228,6 +236,7 @@ _HTML = r'''<!doctype html>
   const voiceStorageKey = 'jarvis-speak-responses';
   const localVoiceStorageKey = 'jarvis-local-voice';
   const modelStorageKey = 'jarvis-selected-model';
+  const agentStorageKey = 'jarvis-selected-agent';
   const memoryScopeStorageKey = 'jarvis-memory-scope';
   let preferences = {language: 'fr', tone: 'professional', detail: 'balanced'};
   let speakResponses = localStorage.getItem(voiceStorageKey) === 'true';
@@ -519,6 +528,45 @@ _HTML = r'''<!doctype html>
 
   modelSelect.addEventListener('change', saveModelSelection);
   loadAvailableModels();
+
+  async function loadAvailableAgents() {
+    try {
+      const response = await fetch('/v1/agents', {headers: {Accept: 'application/json'}});
+      const payload = await response.json();
+      if (!response.ok || !Array.isArray(payload.agents)) throw new Error('Liste d’agents invalide');
+      const agents = payload.agents;
+      agents.forEach(agent => {
+        if (!agent || typeof agent.id !== 'string' || typeof agent.name !== 'string') return;
+        const option = document.createElement('option');
+        option.value = agent.id;
+        option.textContent = agent.name + (agent.role ? ' — ' + agent.role : '');
+        agentSelect.appendChild(option);
+      });
+      const saved = localStorage.getItem(agentStorageKey) || '';
+      const available = agents.some(agent => agent && agent.id === saved);
+      agentSelect.value = available ? saved : '';
+      agentStatus.textContent = agents.length
+        ? agents.length + ' agent(s) personnalisé(s) disponibles.'
+        : 'Aucun agent personnalisé : JARVIS conserve son comportement par défaut.';
+      if (saved && !available) {
+        localStorage.removeItem(agentStorageKey);
+        status.textContent = 'L’agent précédemment choisi n’est plus disponible ; retour à JARVIS Assistant.';
+      }
+    } catch (_) {
+      agentStatus.textContent = 'Liste des agents indisponible. JARVIS Assistant reste disponible.';
+    }
+  }
+
+  function saveAgentSelection() {
+    localStorage.setItem(agentStorageKey, agentSelect.value);
+    status.textContent = agentSelect.value
+      ? 'Agent personnalisé sélectionné sur cet appareil.'
+      : 'JARVIS Assistant sélectionné.';
+  }
+
+  agentSelect.addEventListener('change', saveAgentSelection);
+  loadAvailableAgents();
+
 
   preferences = loadPreferences();
   languageSelect.value = preferences.language;
@@ -1013,7 +1061,7 @@ _HTML = r'''<!doctype html>
         headers: {'Content-Type': 'application/json'},
         // Do not force multi-step planning for every chat turn. When omitted,
         // the decision core retains control over whether planning is necessary.
-        body: JSON.stringify({message: text, session_id: sessionId, preferences: getPreferences(), model_selection_id: modelSelect.value || null, user_id: memoryScope.user_id || null, project_id: memoryScope.project_id || null})
+        body: JSON.stringify({message: text, session_id: sessionId, preferences: getPreferences(), model_selection_id: modelSelect.value || null, agent_id: agentSelect.value || null, user_id: memoryScope.user_id || null, project_id: memoryScope.project_id || null})
       });
       const data = await result.json();
       if (!result.ok || !data.success) {
