@@ -221,6 +221,18 @@ class SQLiteMemoryStore(MemoryStore):
         row = self._connection.execute("SELECT COUNT(*) AS count FROM memories").fetchone()
         return int(row["count"])
 
+    def count_expired(self) -> int:
+        """Count expired or explicitly expired memories without deleting anything."""
+        rows = self._connection.execute("SELECT metadata FROM memories").fetchall()
+        now = datetime.now(timezone.utc)
+        count = 0
+        for row in rows:
+            metadata = json.loads(row["metadata"])
+            state = metadata.get("lifecycle_state", MemoryLifecycleState.ACTIVE.value)
+            if state == MemoryLifecycleState.EXPIRED.value or is_expired(metadata, now=now):
+                count += 1
+        return count
+
     def purge_expired(self) -> int:
         rows = self._connection.execute("SELECT id, metadata FROM memories").fetchall()
         ids: list[str] = []
