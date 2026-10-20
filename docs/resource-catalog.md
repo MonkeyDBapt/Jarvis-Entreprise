@@ -31,3 +31,32 @@ L'endpoint local `GET /v1/resources` renvoie un instantané trié par identifian
 Le snapshot expose les modèles déclarés, l'agent opérationnel JARVIS, les capacités intégrées et les outils par défaut. Il ne renvoie ni endpoint fournisseur, ni paramètres arbitraires, ni valeur ou référence de secret. Cette route est strictement en lecture seule : elle n'exécute aucun outil et ne modifie aucune permission.
 
 **Limite actuelle :** les agents et outils personnalisés créés uniquement dans la mémoire d'un orchestrateur de requête ne constituent pas encore des registres persistants partagés avec l'API. Ils ne peuvent donc pas apparaître dans ce snapshot par défaut. L'architecture de synchronisation reste conçue pour accepter les registres spécialisés réels lorsqu'ils seront persistés ou injectés dans l'application.
+
+
+## Registre persistant de métadonnées personnalisées
+
+L'API peut aussi exposer des ressources descriptives fournies par l'utilisateur dans `.data/resources.json`. Le chemin peut être remplacé par la variable `JARVIS_CUSTOM_RESOURCES_CONFIG`. Le fichier est facultatif : son absence ne crée aucun fichier et ne modifie pas le fonctionnement du runtime.
+
+Exemple minimal :
+
+```json
+{
+  "version": 1,
+  "resources": [
+    {
+      "id": "custom/calendar",
+      "kind": "service",
+      "name": "Calendrier local",
+      "description": "Métadonnées de découverte du calendrier",
+      "capabilities": ["calendar.read"],
+      "enabled": true
+    }
+  ]
+}
+```
+
+Les identifiants doivent commencer par `custom/`. Les types autorisés sont `service`, `file`, `memory`, `internet`, `environment` et `other`. Les espaces réservés aux modèles, agents, capacités et outils restent gérés par leurs registres spécialisés.
+
+Le schéma est volontairement strict : aucune URL, configuration arbitraire, référence de secret, credential ou code exécutable n'est accepté. La taille du fichier est limitée à 1 Mio, à 500 ressources, 32 capacités par ressource, 120 caractères pour le nom et 500 pour la description. Les entrées sont uniquement descriptives : les enregistrer ne lance aucun service, ne rend pas un outil exécutable et n'accorde aucune permission.
+
+La CI vérifie la validation du schéma, les limites, les doublons, les identifiants sûrs et l'intégration dans `GET /v1/resources`. Le fichier réel de l'utilisateur n'est pas modifié par les tests.
