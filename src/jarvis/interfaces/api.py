@@ -197,6 +197,10 @@ class ApiApplication:
         host = self._memory_api_host.strip().lower()
         return host in {"127.0.0.1", "localhost", "::1"}
 
+    def configure_memory_api_host(self, host: str) -> None:
+        """Bind memory endpoint policy to the actual HTTP server host."""
+        self._memory_api_host = host
+
     def _open_user_context_memory(self) -> UserContextMemory:
         path = data_dir() / "memory.sqlite3"
         store = SQLiteMemoryStore(path)
@@ -568,7 +572,7 @@ def create_server(
     resolved_host = bind_host() if host is None else host
     resolved_port = bind_port() if port is None else port
     app = application or ApiApplication(memory_api_host=resolved_host)
-    app._memory_api_host = resolved_host
+    app.configure_memory_api_host(resolved_host)
     return ThreadingHTTPServer((resolved_host, resolved_port), make_handler(app))
 
 
