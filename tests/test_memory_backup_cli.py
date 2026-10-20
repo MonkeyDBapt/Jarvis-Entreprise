@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -39,7 +40,7 @@ class MemoryBackupCliTests(unittest.TestCase):
         self.assertEqual(result, backup.resolve())
         self.assertTrue(backup.is_file())
         self.assertEqual(self.store.get("memory-before").content, "before backup")
-        with sqlite3.connect(str(backup)) as connection:
+        with closing(sqlite3.connect(str(backup))) as connection:
             self.assertEqual(connection.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertEqual(connection.execute("SELECT content FROM memories").fetchone()[0], "before backup")
 
@@ -58,7 +59,7 @@ class MemoryBackupCliTests(unittest.TestCase):
         self.assertTrue(pre_restore.is_file())
         self.assertIsNotNone(self.store.get("memory-before"))
         self.assertIsNone(self.store.get("memory-after"))
-        with sqlite3.connect(str(pre_restore)) as connection:
+        with closing(sqlite3.connect(str(pre_restore))) as connection:
             contents = {row[0] for row in connection.execute("SELECT content FROM memories")}
         self.assertEqual(contents, {"before restore", "after backup"})
 
@@ -75,7 +76,7 @@ class MemoryBackupCliTests(unittest.TestCase):
         self._save("memory-after", "after backup")
         with self.assertRaises(FileExistsError):
             create_backup(self.database, backup)
-        with sqlite3.connect(str(backup)) as connection:
+        with closing(sqlite3.connect(str(backup))) as connection:
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM memories").fetchone()[0], 1)
 
     def test_valid_backup_can_repair_a_corrupt_current_database(self) -> None:
