@@ -119,6 +119,12 @@ def restore_backup(
         try:
             create_backup(database_path, pre_restore_backup)
         except (ValueError, sqlite3.Error) as exc:
+            message = str(exc).casefold()
+            if isinstance(exc, sqlite3.Error) and not any(
+                marker in message
+                for marker in ("not a database", "malformed", "integrity_check")
+            ):
+                raise
             # Keep a raw recovery copy when the current database is corrupt.
             # The valid requested backup can still be restored afterwards.
             pre_restore_backup.parent.mkdir(parents=True, exist_ok=True)
