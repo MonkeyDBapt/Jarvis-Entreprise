@@ -91,11 +91,15 @@ class ProcessingPipelineTests(unittest.TestCase):
                         interface_id="api",
                         payload={"message": "Raisonne", "model_selection_id": "reasoner"},
                         request_id="request-model-selection",
+                        user_id="local-user",
+                        project_id="project-1",
                     ))
                 finally:
                     pipeline.close()
         self.assertEqual(request.model_usage.model_id, "reasoner")
         self.assertEqual(request.model_usage.model_type.value, "reasoning")
+        self.assertEqual(request.user_id, "local-user")
+        self.assertEqual(request.project_id, "project-1")
 
     def test_pipeline_normalizes_processing_errors(self) -> None:
         value = InterfaceInput(

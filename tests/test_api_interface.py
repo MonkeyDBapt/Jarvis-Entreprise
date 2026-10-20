@@ -52,6 +52,20 @@ class ApiInterfaceTests(unittest.TestCase):
         with self.assertRaises(ApiValidationError):
             build_input({"message": "Hello", "preferences": {"system_prompt": "unsafe"}})
 
+    def test_user_and_project_scope_ids_are_validated_and_forwarded(self):
+        value = build_input({
+            "message": "Hello",
+            "user_id": " local-user ",
+            "project_id": " project-1 ",
+        })
+        request = build_request(value)
+        self.assertEqual(request.user_id, "local-user")
+        self.assertEqual(request.project_id, "project-1")
+        with self.assertRaises(ApiValidationError):
+            build_input({"message": "Hello", "user_id": "invalid user"})
+        with self.assertRaises(ApiValidationError):
+            build_input({"message": "Hello", "project_id": "bad/project"})
+
     def test_model_registry_endpoint_and_explicit_selection(self):
         document = {
             "version": 1,
@@ -126,6 +140,9 @@ class ApiInterfaceTests(unittest.TestCase):
             self.assertIn("preferences: getPreferences()", html)
             self.assertIn("dictation-toggle", html)
             self.assertIn("preference-model", html)
+            self.assertIn("preference-user-id", html)
+            self.assertIn("preference-project-id", html)
+            self.assertIn("user_id: memoryScope.user_id", html)
             self.assertIn("/v1/models", html)
             self.assertIn("model_selection_id", html)
             self.assertIn("SpeechRecognition", html)
