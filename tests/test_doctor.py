@@ -33,6 +33,86 @@ class DoctorTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("model registry invalid", message)
 
+    def test_live_probe_can_target_a_registered_model_without_exposing_configuration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "models.json"
+            config.write_text(json.dumps({
+                "version": 1,
+                "models": [{
+                    "id": "local-qwen",
+                    "name": "Local Qwen",
+                    "provider": "local",
+                    "model_id": "qwen3:4b",
+                    "capabilities": ["text_generation"],
+                    "configuration": {
+                        "provider_configuration": {
+                            "hermes_provider": "custom",
+                            "base_url": "http://127.0.0.1:1234/v1",
+                            "api_mode": "chat_completions",
+                        },
+                        "secret_refs": {"api_key": "env:LOCAL_MODEL_SECRET"},
+                    },
+                }],
+            }), encoding="utf-8")
+            with patch.dict("os.environ", {"JARVIS_MODELS_CONFIG": str(config)}):
+                with patch("jarvis.doctor.HermesAdapter") as adapter_cls:
+                    adapter_cls.return_value.readiness.return_value = {"ready": True, "reason": "ready"}
+                    adapter_cls.return_value.chat.return_value = "OK"
+                    ok, message = check_hermes(
+                        live=True,
+                        timeout=7,
+                        model_selection_id="local-qwen",
+                    )
+
+        self.assertTrue(ok, message)
+        self.assertIn("local-qwen", message)
+        self.assertIn("qwen3:4b", message)
+        self.assertNotIn("127.0.0.1:1234", message)
+        self.assertNotIn("LOCAL_MODEL_SECRET", message)
+        kwargs = adapter_cls.return_value.chat.call_args.kwargs
+        self.assertEqual(kwargs["model"], "qwen3:4b")
+        self.assertEqual(kwargs["provider"], "custom")
+        self.assertEqual(kwargs["base_url"], "http://127.0.0.1:1234/v1")
+        self.assertEqual(kwargs["api_mode"], "chat_completions")
+        self.assertEqual(kwargs["timeout"], 7)
+
+    def test_live_probe_suppresses_raw_provider_errors_that_may_contain_secrets(self):
+        with patch("jarvis.doctor.HermesAdapter") as adapter_cls:
+            adapter_cls.return_value.readiness.return_value = {"ready": True, "reason": "ready"}
+            adapter_cls.return_value.chat.side_effect = RuntimeError("api_key=super-secret-value")
+            ok, message = check_hermes(live=True, timeout=1)
+
+        self.assertFalse(ok)
+        self.assertIn("RuntimeError", message)
+        self.assertIn("inspect local Hermes logs", message)
+        self.assertNotIn("super-secret-value", message)
+
+    def test_live_probe_requires_model_to_be_declared_for_text_generation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "models.json"
+            config.write_text(json.dumps({
+                "version": 1,
+                "models": [{
+                    "id": "embedding",
+                    "name": "Embedding",
+                    "provider": "local",
+                    "model_id": "embedding-v1",
+                    "model_type": "embedding",
+                    "capabilities": ["embeddings"],
+                }],
+            }), encoding="utf-8")
+            with patch.dict("os.environ", {"JARVIS_MODELS_CONFIG": str(config)}):
+                with patch("jarvis.doctor.HermesAdapter") as adapter_cls:
+                    adapter_cls.return_value.readiness.return_value = {"ready": True, "reason": "ready"}
+                    ok, message = check_hermes(
+                        live=True,
+                        timeout=1,
+                        model_selection_id="embedding",
+                    )
+        self.assertFalse(ok)
+        self.assertIn("not declared for text generation", message)
+        adapter_cls.return_value.chat.assert_not_called()
+
     def test_hermes_non_live_check_does_not_call_provider(self):
         with patch("jarvis.doctor.HermesAdapter") as adapter_cls:
             adapter_cls.return_value.readiness.return_value = {
