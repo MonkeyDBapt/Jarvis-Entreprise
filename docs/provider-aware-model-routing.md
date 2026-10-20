@@ -1,0 +1,44 @@
+# Routage de modèles avec fournisseur propre
+
+Le registre de modèles peut maintenant déclarer, pour chaque modèle, des paramètres de routage Hermes facultatifs. Les valeurs vides dans le questionnaire conservent la configuration globale Hermes.
+
+## Configuration guidée
+
+Depuis la racine du dépôt :
+
+```powershell
+.\\.venv\\Scripts\\python.exe -m jarvis.intelligence.config_cli configure
+.\\.venv\\Scripts\\python.exe -m jarvis.intelligence.config_cli validate
+```
+
+Pour chaque modèle, le questionnaire accepte :
+- **Fournisseur Hermes** : identifiant de fournisseur reconnu par la version Hermes installée, par exemple `openai-api`, `anthropic`, `lmstudio` ou `auto`.
+- **URL de base** : endpoint spécifique au modèle, notamment un endpoint local compatible OpenAI.
+- **Mode API** : mode reconnu par Hermes pour cet endpoint.
+
+Laisser les trois champs vides préserve les valeurs par défaut de Hermes. Ces paramètres ne doivent jamais contenir de clé API ou de mot de passe. Les identifiants et secrets restent gérés par la configuration sécurisée de Hermes ou par son environnement.
+
+## Schéma JSON
+
+```json
+{
+  "id": "local-qwen",
+  "name": "Qwen local",
+  "provider": "local",
+  "model_id": "qwen3:4b",
+  "capabilities": ["text_generation"],
+  "configuration": {
+    "provider_configuration": {
+      "hermes_provider": "openai-api",
+      "base_url": "http://127.0.0.1:1234/v1",
+      "api_mode": "openai"
+    }
+  }
+}
+```
+
+Le champ `provider` reste une étiquette de catalogue. Les paramètres d'exécution facultatifs sont placés sous `configuration.provider_configuration`. Lorsqu'un modèle est choisi dans JARVIS, ces paramètres sont transmis au pont Hermes ; les requêtes sans sélection explicite continuent d'utiliser les valeurs par défaut existantes.
+
+## Vérification
+
+La CI couvre la résolution du modèle, le transport des paramètres et la compatibilité du contrat de runtime. Une validation réelle exige encore un endpoint accessible et un modèle configuré dans Hermes. Un endpoint déclaré dans le registre n'est pas automatiquement installé, démarré ni authentifié.
