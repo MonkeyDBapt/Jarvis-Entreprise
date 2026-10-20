@@ -119,5 +119,48 @@ class ModelConfigTests(unittest.TestCase):
         self.assertEqual(usage.required_capabilities, (ModelCapability.TEXT_GENERATION,))
 
 
+    def test_inline_credentials_are_rejected_from_model_configuration(self) -> None:
+        document = {
+            "version": 1,
+            "models": [{
+                "id": "local-general",
+                "name": "Local general",
+                "provider": "local",
+                "model_id": "model",
+                "capabilities": ["text_generation"],
+                "configuration": {
+                    "provider_configuration": {
+                        "nested": {"api_key": "must-not-be-stored"}
+                    }
+                },
+            }],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            path.write_text(json.dumps(document), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "secret intégré"):
+                load_model_registry(path)
+
+    def test_named_secret_references_remain_allowed(self) -> None:
+        document = {
+            "version": 1,
+            "models": [{
+                "id": "remote-general",
+                "name": "Remote general",
+                "provider": "remote",
+                "model_id": "model",
+                "capabilities": ["text_generation"],
+                "configuration": {
+                    "secret_refs": {"api_key": "env:JARVIS_PROVIDER_API_KEY"}
+                },
+            }],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            path.write_text(json.dumps(document), encoding="utf-8")
+            registry = load_model_registry(path)
+        self.assertEqual(len(registry), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
