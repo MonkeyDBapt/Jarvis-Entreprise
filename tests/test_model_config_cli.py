@@ -78,7 +78,7 @@ class ModelConfigCliTests(unittest.TestCase):
                 "1",
                 "openai-api",
                 "http://127.0.0.1:1234/v1",
-                "openai",
+                "chat_completions",
                 "n",
             ])
             result = configure(path, input_fn=lambda _prompt: next(answers))
@@ -87,7 +87,7 @@ class ModelConfigCliTests(unittest.TestCase):
         configuration = registry.get("local-local-endpoint").configuration
         self.assertEqual(configuration.provider_configuration["hermes_provider"], "openai-api")
         self.assertEqual(configuration.provider_configuration["base_url"], "http://127.0.0.1:1234/v1")
-        self.assertEqual(configuration.provider_configuration["api_mode"], "openai")
+        self.assertEqual(configuration.provider_configuration["api_mode"], "chat_completions")
 
     def test_discover_ollama_adds_models_with_local_endpoint_overrides(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
