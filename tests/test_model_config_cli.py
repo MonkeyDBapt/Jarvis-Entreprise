@@ -145,8 +145,11 @@ class ModelConfigCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "models.json"
             with patch("jarvis.intelligence.config_cli.urlopen") as opener:
-                result = discover_ollama(path, endpoint="http://user:password@127.0.0.1:11434")
-        self.assertEqual(result, 1)
+                for endpoint in (
+                    "http://user:password@127.0.0.1:11434",
+                    "http://127.0.0.1:99999",
+                ):
+                    self.assertEqual(discover_ollama(path, endpoint=endpoint), 1)
         self.assertFalse(path.exists())
         opener.assert_not_called()
 
