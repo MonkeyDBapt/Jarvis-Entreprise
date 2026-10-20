@@ -19,6 +19,7 @@ jarvis-web = "jarvis.interfaces.web:main"
 jarvis-doctor = "jarvis.doctor:main"
 jarvis-models = "jarvis.intelligence.config_cli:main"
 jarvis-memory-retention = "jarvis.memory.retention_cli:main"
+jarvis-memory-backup = "jarvis.memory.backup_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
