@@ -31,7 +31,7 @@ Pour sélectionner un agent dans le CLI :
 .\.venv\Scripts\python.exe -m jarvis.interfaces.cli "Analyse ces sources" --agent-id custom/researcher
 ```
 
-L'API peut transmettre le même identifiant dans le champ `agent_id` de la requête. Le choix est explicite ; les agents personnalisés ne sont pas activés automatiquement et ne changent pas le comportement par défaut. Un agent désactivé ou absent est refusé.
+L'API peut transmettre le même identifiant dans le champ `agent_id` de la requête, par exemple `{"message":"Analyse ces sources","agent_id":"custom/researcher"}`. Le modèle déclaré dans le profil est utilisé comme valeur par défaut ; un modèle explicitement choisi dans la requête ou via `model_selection_id` reste prioritaire. Le choix est explicite ; les agents personnalisés ne sont pas activés automatiquement et ne changent pas le comportement par défaut. Un agent désactivé ou absent est refusé.
 
 ## Champs acceptés
 
