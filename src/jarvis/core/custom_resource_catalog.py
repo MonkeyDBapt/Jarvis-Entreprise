@@ -55,7 +55,7 @@ def load_custom_resource_descriptors(
         if config_path.stat().st_size > MAX_FILE_BYTES:
             raise ValueError(f"Le registre de ressources personnalisées dépasse {MAX_FILE_BYTES} octets.")
         document = json.loads(config_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError) as exc:
         raise ValueError(f"Impossible de lire le registre de ressources '{config_path}'.") from exc
 
     if not isinstance(document, dict):
