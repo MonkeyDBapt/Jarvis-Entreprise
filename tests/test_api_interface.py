@@ -264,6 +264,43 @@ class ApiInterfaceTests(unittest.TestCase):
         self.assertNotIn("model", agents[0])
         self.assertNotIn("configuration", agents[0])
 
+    def test_custom_agent_profile_management_round_trip_preserves_disabled_profiles(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "agents.json"
+            with patch.dict("os.environ", {"JARVIS_CUSTOM_AGENTS_CONFIG": str(manifest)}):
+                application = ApiApplication(memory_api_host="127.0.0.1")
+                profiles = [
+                    {
+                        "id": "custom/researcher",
+                        "name": "Researcher",
+                        "role": "research assistant",
+                        "description": "Summarize sources.",
+                        "capabilities": ["research.summarize"],
+                        "model": "qwen3:4b",
+                        "enabled": True,
+                    },
+                    {"id": "custom/disabled", "name": "Disabled", "enabled": False},
+                ]
+                saved = application.save_custom_agent_profiles(profiles)
+                editable = application.get_custom_agent_profiles()
+                enabled = application.get_custom_agents()
+
+        self.assertEqual(saved, profiles)
+        self.assertEqual(editable, profiles)
+        self.assertEqual([item["id"] for item in enabled], ["custom/researcher"])
+        self.assertNotIn("model", enabled[0])
+
+    def test_custom_agent_profile_management_rejects_invalid_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "agents.json"
+            with patch.dict("os.environ", {"JARVIS_CUSTOM_AGENTS_CONFIG": str(manifest)}):
+                application = ApiApplication(memory_api_host="127.0.0.1")
+                with self.assertRaises(ValueError):
+                    application.save_custom_agent_profiles([
+                        {"id": "custom/unsafe", "name": "Unsafe", "command": "whoami"}
+                    ])
+                self.assertFalse(manifest.exists())
+
     def test_custom_agent_catalog_is_disabled_for_non_loopback_bind_host(self):
         application = ApiApplication(memory_api_host="0.0.0.0")
         self.assertFalse(application.custom_agents_allowed())
@@ -308,6 +345,8 @@ class ApiInterfaceTests(unittest.TestCase):
             self.assertIn("preference-model", html)
             self.assertIn("preference-agent", html)
             self.assertIn("agent_id: agentSelect.value", html)
+            self.assertIn("agent-profile-save", html)
+            self.assertIn("/v1/agents/manage", html)
             self.assertIn("preference-user-id", html)
             self.assertIn("preference-project-id", html)
             self.assertIn("memory-content", html)
@@ -361,6 +400,54 @@ class ApiInterfaceTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join(timeout=3)
+
+    def test_http_custom_agent_management_is_loopback_only_and_rejects_cross_origin(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "agents.json"
+            with patch.dict("os.environ", {"JARVIS_CUSTOM_AGENTS_CONFIG": str(manifest)}):
+                server = create_server("127.0.0.1", 0, application=ApiApplication(lambda: FakeOrchestrator()))
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+                    connection.request("GET", "/v1/agents/manage")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read()), {"agents": []})
+
+                    payload = {"agents": [{"id": "custom/researcher", "name": "Researcher"}]}
+                    body = json.dumps(payload)
+                    connection.request(
+                        "PUT", "/v1/agents/manage", body=body,
+                        headers={"Content-Type": "application/json", "Origin": f"http://evil.example"},
+                    )
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 403)
+                    self.assertFalse(manifest.exists())
+
+                    connection.request(
+                        "PUT", "/v1/agents/manage", body=body,
+                        headers={"Content-Type": "application/json"},
+                    )
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read())["agents"], payload["agents"])
+
+                    connection.request("GET", "/v1/agents")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read())["agents"][0]["id"], "custom/researcher")
+                    connection.close()
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=3)
+
+        # A non-loopback binding cannot read or mutate the editable manifest.
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict("os.environ", {"JARVIS_CUSTOM_AGENTS_CONFIG": str(Path(directory) / "agents.json")}):
+                app = ApiApplication(memory_api_host="0.0.0.0")
+                self.assertFalse(app.custom_agents_allowed())
 
     def test_http_rejects_invalid_json(self):
         server = create_server("127.0.0.1", 0, application=ApiApplication(lambda: FakeOrchestrator()))
