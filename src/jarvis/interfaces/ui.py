@@ -524,9 +524,51 @@ _HTML = r'''<!doctype html>
   toneSelect.value = preferences.tone;
   detailSelect.value = preferences.detail;
 
-  function speakResponse(text) {
-    if (!speakResponses || !('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return;
-    window.speechSynthesis.cancel();
+  function stopSpeechPlayback() {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (localSpeechAudio) {
+      localSpeechAudio.pause();
+      localSpeechAudio.currentTime = 0;
+      localSpeechAudio = null;
+    }
+  }
+
+  async function speakResponse(text) {
+    if (!speakResponses) return;
+    if (localVoiceEnabled) {
+      if (!localVoiceStatus.synthesis_available) {
+        status.textContent = 'Voix locale indisponible : configurez Piper et un modèle local.';
+        return;
+      }
+      try {
+        stopSpeechPlayback();
+        const response = await fetch('/v1/voice/synthesize', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({text: String(text || '').slice(0, 4000)})
+        });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        localSpeechAudio = audio;
+        audio.onended = () => {
+          URL.revokeObjectURL(url);
+          if (localSpeechAudio === audio) localSpeechAudio = null;
+        };
+        audio.onerror = () => {
+          URL.revokeObjectURL(url);
+          if (localSpeechAudio === audio) localSpeechAudio = null;
+          status.textContent = 'Lecture locale impossible ; vérifiez le moteur Piper.';
+        };
+        await audio.play();
+      } catch (_) {
+        status.textContent = 'Voix locale indisponible ; vérifiez Piper et son modèle local.';
+      }
+      return;
+    }
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return;
+    stopSpeechPlayback();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = preferences.language === 'en' ? 'en-US' : 'fr-FR';
     window.speechSynthesis.speak(utterance);
