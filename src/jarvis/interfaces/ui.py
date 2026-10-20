@@ -179,11 +179,13 @@ _HTML = r'''<!doctype html>
         <div>
           <div id="status">Prêt.</div>
           <div class="hint">Entrée : envoyer · Maj+Entrée : nouvelle ligne</div>
-          <div class="hint">La dictée vocale dépend du navigateur et peut utiliser un service externe ; seul le texte transcrit est envoyé à JARVIS.</div>
+          <div class="hint">La dictée du navigateur peut utiliser un service externe. La dictée locale et la voix locale exigent des moteurs installés par vous ; aucun modèle n'est téléchargé.</div>
         </div>
         <div class="voice-controls">
           <button id="dictation-toggle" type="button" aria-pressed="false" title="Dictée du navigateur : peut utiliser un service vocal externe.">Dicter</button>
+          <button id="local-dictation-toggle" type="button" aria-pressed="false" title="Transcrire localement avec Whisper.cpp ; nécessite un moteur et un modèle installés.">Dictée locale</button>
           <button id="voice-toggle" type="button" aria-pressed="false" title="Lire les prochaines réponses à voix haute">Voix : désactivée</button>
+          <button id="local-voice-toggle" type="button" aria-pressed="false" title="Utiliser Piper installé localement pour lire les réponses">Voix locale : désactivée</button>
           <button id="send" type="submit">Envoyer</button>
         </div>
       </div>
