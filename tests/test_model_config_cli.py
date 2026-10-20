@@ -150,7 +150,7 @@ class ModelConfigCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "models.json"
             response = io.BytesIO(json.dumps({
-                "models": [{"name": "safe-model"}, {"name": "bad\\nmodel"}]
+                "models": [{"name": "safe-model"}, {"name": "bad\nmodel"}]
             }).encode("utf-8"))
             with patch("jarvis.intelligence.config_cli.urlopen", return_value=response):
                 result = discover_ollama(path)
