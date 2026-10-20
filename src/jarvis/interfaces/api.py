@@ -703,6 +703,9 @@ def make_handler(application: ApiApplication):
                 length = int(self.headers.get("Content-Length", "0"))
                 if length <= 0:
                     raise ValueError("request body is empty")
+                if route == "/v1/voice/synthesize" and length > 8192:
+                    self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Synthesis request exceeds the size limit."})
+                    return
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
                 if not isinstance(payload, dict):
                     raise ValueError("request body must be a JSON object")
