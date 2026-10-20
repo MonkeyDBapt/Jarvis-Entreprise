@@ -59,11 +59,14 @@ def check_hermes(
     if model_selection_id:
         try:
             registry = load_model_registry()
+        except ValueError:
+            return False, "local model registry is invalid; run jarvis-models validate and correct the reported configuration"
+        try:
             selected_model = registry.get(model_selection_id)
-        except (ValueError, KeyError):
+        except KeyError:
             return False, (
-                f"selected model '{model_selection_id}' is not available in the local registry; "
-                "run jarvis-models list and validate the configuration"
+                f"selected model '{model_selection_id}' is not declared in the local registry; "
+                "run jarvis-models list"
             )
         if not selected_model.supports(ModelCapability.TEXT_GENERATION):
             return False, f"selected model '{model_selection_id}' is not declared for text generation"
