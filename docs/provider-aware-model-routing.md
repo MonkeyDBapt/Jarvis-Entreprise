@@ -65,14 +65,14 @@ La commande ajoute seulement les modèles absents du registre, conserve les entr
 Pour un endpoint déjà démarré qui expose l'API `/models` compatible OpenAI (par exemple un serveur local choisi par l'utilisateur), JARVIS peut importer explicitement son catalogue :
 
 ```powershell
-.\\.venv\\Scripts\\python.exe -m jarvis.intelligence.config_cli discover-openai-compatible --url http://127.0.0.1:1234/v1 --provider "LM Studio"
+.\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli discover-openai-compatible --url http://127.0.0.1:1234/v1 --provider "LM Studio"
 ```
 
 Si le catalogue exige une authentification, définis d'abord la variable d'environnement attendue par le fournisseur, puis passe uniquement son **nom** à `--api-key-env` :
 
 ```powershell
 $env:OPENAI_API_KEY = Read-Host "Clé API du fournisseur"
-.\\.venv\\Scripts\\python.exe -m jarvis.intelligence.config_cli discover-openai-compatible --url https://api.example.test/v1 --provider "Mon fournisseur" --api-key-env OPENAI_API_KEY
+.\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli discover-openai-compatible --url https://api.example.test/v1 --provider "Mon fournisseur" --api-key-env OPENAI_API_KEY
 ```
 
 La commande contacte uniquement l'URL explicitement choisie, avec un timeout limité. Elle refuse les URL avec identifiants intégrés, paramètres ou fragment. Chaque identifiant découvert demande une confirmation avant d'être déclaré comme modèle de génération de texte : un catalogue ne prouve pas à lui seul qu'un modèle est un modèle de chat. Les identifiants existants ne sont pas ajoutés une seconde fois.
