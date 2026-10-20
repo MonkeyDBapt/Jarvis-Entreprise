@@ -21,9 +21,9 @@ def main() -> int:
         "session_id": request.get("session_id"),
         "max_iterations": request.get("max_iterations", 20),
         "model": request.get("model") or model_config.get("default", ""),
-        "provider": model_config.get("provider"),
-        "base_url": model_config.get("base_url"),
-        "api_mode": model_config.get("api_mode"),
+        "provider": request.get("provider") or model_config.get("provider"),
+        "base_url": request.get("base_url") or model_config.get("base_url"),
+        "api_mode": request.get("api_mode") or model_config.get("api_mode"),
     }
     agent = AIAgent(**agent_kwargs)
     with contextlib.redirect_stdout(sys.stderr):
