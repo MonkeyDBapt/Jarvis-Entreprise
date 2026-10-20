@@ -7,8 +7,8 @@ Le registre de modèles peut maintenant déclarer, pour chaque modèle, des para
 Depuis la racine du dépôt :
 
 ```powershell
-.\\.venv\\Scripts\\python.exe -m jarvis.intelligence.config_cli configure
-.\\.venv\\Scripts\\python.exe -m jarvis.intelligence.config_cli validate
+.\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli configure
+.\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli validate
 ```
 
 Pour chaque modèle, le questionnaire accepte :
