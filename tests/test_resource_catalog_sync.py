@@ -136,7 +136,8 @@ class ResourceCatalogSynchronizationTests(unittest.TestCase):
         models = ModelRegistry()
         # Malformed registries are not expected in production, but sync should
         # still be atomic if a caller bypasses the registry's public contract.
-        models._models["duplicate"] = Model("keep", "Duplicate", "local", "v2")  # type: ignore[attr-defined]
+        models._models["first"] = Model("keep", "First", "local", "v1")  # type: ignore[attr-defined]
+        models._models["second"] = Model("keep", "Second", "local", "v2")  # type: ignore[attr-defined]
 
         with self.assertRaises(ValueError):
             synchronize_resource_catalog(catalog, models=models)
