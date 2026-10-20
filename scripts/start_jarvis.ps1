@@ -11,13 +11,69 @@ $Url = "http://127.0.0.1:8080"
 
 Set-Location $Root
 
-if (-not (Test-Path $VenvPython)) {
-    if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
-        throw "Python 3.10–3.14 est requis. Installe Python, puis relance scripts\start_jarvis.ps1."
+function Test-SupportedPython {
+    param(
+        [Parameter(Mandatory = $true)][string]$Executable,
+        [string[]]$PrefixArgs = @()
+    )
+    try {
+        $Arguments = @()
+        $Arguments += $PrefixArgs
+        $Arguments += @(
+            "-c",
+            "import sys; raise SystemExit(0 if (3, 10) <= sys.version_info[:2] < (3, 15) else 1)"
+        )
+        & $Executable @Arguments 2>$null
+        return ($LASTEXITCODE -eq 0)
     }
-    Write-Host "Création de l'environnement Python local..."
-    python -m venv (Join-Path $Root ".venv")
-    if ($LASTEXITCODE -ne 0) { throw "Impossible de créer .venv." }
+    catch {
+        return $false
+    }
+}
+
+function Resolve-SupportedPython {
+    $Launcher = Get-Command py -ErrorAction SilentlyContinue
+    if ($Launcher) {
+        foreach ($Version in @("3.14", "3.13", "3.12", "3.11", "3.10")) {
+            $PrefixArgs = @("-$Version")
+            if (Test-SupportedPython -Executable $Launcher.Source -PrefixArgs $PrefixArgs) {
+                return @{
+                    Executable = $Launcher.Source
+                    PrefixArgs = $PrefixArgs
+                    Version = $Version
+                }
+            }
+        }
+    }
+
+    $Python = Get-Command python -ErrorAction SilentlyContinue
+    if ($Python -and (Test-SupportedPython -Executable $Python.Source)) {
+        $Version = & $Python.Source -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>$null
+        return @{
+            Executable = $Python.Source
+            PrefixArgs = @()
+            Version = [string]$Version
+        }
+    }
+    return $null
+}
+
+if (-not (Test-Path $VenvPython)) {
+    $Python = Resolve-SupportedPython
+    if (-not $Python) {
+        throw @"
+Python 3.10 à 3.14 est requis pour JARVIS Enterprise.
+Installe une version prise en charge, puis relance scripts\start_jarvis.ps1.
+Si plusieurs versions sont installées, le lanceur 'py' sera utilisé pour choisir une version compatible.
+Aucun Python ni modèle n'a été téléchargé automatiquement.
+"@
+    }
+    Write-Host "Création de l'environnement Python local avec Python $($Python.Version)..."
+    $VenvArgs = @()
+    $VenvArgs += $Python.PrefixArgs
+    $VenvArgs += @("-m", "venv", (Join-Path $Root ".venv"))
+    & $Python.Executable @VenvArgs
+    if ($LASTEXITCODE -ne 0) { throw "Impossible de créer .venv avec Python $($Python.Version)." }
 
     Write-Host "Installation de JARVIS Enterprise..."
     & $VenvPython -m pip install --upgrade pip
@@ -25,6 +81,16 @@ if (-not (Test-Path $VenvPython)) {
     & $VenvPython -m pip install -e $Root
     if ($LASTEXITCODE -ne 0) { throw "L'installation de JARVIS Enterprise a échoué." }
 }
+
+if (-not (Test-Path $VenvPython)) {
+    throw "L'environnement .venv ne contient pas python.exe. Vérifie l'installation avant de relancer."
+}
+if (-not (Test-SupportedPython -Executable $VenvPython)) {
+    throw "La version Python existante dans .venv n'est pas prise en charge (3.10–3.14). L'environnement n'a pas été supprimé ; sauvegarde-le puis recrée-le avec une version compatible."
+}
+$VenvVersion = & $VenvPython -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>$null
+if ($LASTEXITCODE -ne 0) { throw "Impossible de déterminer la version Python de .venv." }
+Write-Host "Python JARVIS : $VenvVersion"
 
 & $VenvPython -c "import jarvis, agent_framework" 2>$null
 if ($LASTEXITCODE -ne 0) {
