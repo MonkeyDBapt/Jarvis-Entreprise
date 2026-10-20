@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from jarvis.core import load_custom_agent_definitions
+from jarvis.core import (\n    load_custom_agent_definitions, load_custom_agent_manifest, save_custom_agent_manifest,\n)
 
 
 class CustomAgentRegistryTests(unittest.TestCase):
@@ -88,6 +88,48 @@ class CustomAgentRegistryTests(unittest.TestCase):
             path.write_bytes(b" " * (1_048_577))
             with self.assertRaises(ValueError):
                 load_custom_agent_definitions(path)
+
+    def test_manifest_round_trip_preserves_disabled_profiles(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "agents.json"
+            saved = save_custom_agent_manifest({
+                "version": 1,
+                "agents": [
+                    {"id": "custom/enabled", "name": "Enabled"},
+                    {"id": "custom/disabled", "name": "Disabled", "enabled": False},
+                ],
+            }, path)
+            loaded = load_custom_agent_manifest(path)
+
+        self.assertEqual(saved, loaded)
+        self.assertEqual(len(loaded["agents"]), 2)
+        self.assertEqual(
+            [agent.id for agent in load_custom_agent_definitions(path)],
+            ["custom/enabled"],
+        )
+
+    def test_invalid_manifest_does_not_overwrite_existing_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "agents.json"
+            original = json.dumps({"version": 1, "agents": [{"id": "custom/keep", "name": "Keep"}]})
+            path.write_text(original, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                save_custom_agent_manifest({
+                    "version": 1,
+                    "agents": [{"id": "custom/unsafe", "name": "Unsafe", "command": "whoami"}],
+                }, path)
+            self.assertEqual(path.read_text(encoding="utf-8"), original)
+            self.assertEqual(list(path.parent.glob("agents.json.*.tmp")), [])
+
+    def test_manifest_size_limit_is_enforced_before_writing(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "agents.json"
+            with self.assertRaisesRegex(ValueError, "dépasse"):
+                save_custom_agent_manifest({
+                    "version": 1,
+                    "agents": [{"id": "custom/large", "name": "Large", "description": "x" * MAX_FILE_BYTES}],
+                }, path)
+            self.assertFalse(path.exists())
 
     def test_environment_path_is_respected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
