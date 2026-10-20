@@ -341,7 +341,7 @@ def discover_openai_compatible(
         if not isinstance(item, dict):
             continue
         model_id = item.get("id") or item.get("name")
-        if not isinstance(model_id, str) or not model_id.strip() or len(model_id.strip()) > 200:
+        if not isinstance(model_id, str) or not model_id.strip() or len(model_id.strip()) > 200 or any(ord(character) < 32 or ord(character) == 127 for character in model_id):
             continue
         model_id = model_id.strip()
         pair = (provider_label, model_id)
