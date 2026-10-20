@@ -36,3 +36,36 @@ Les deux routes de suppression renvoient le nombre d'entrées supprimées. Les m
 - Les routes de gestion mémoire sont refusées si l'API n'est pas liée à `127.0.0.1`, `localhost` ou `::1`.
 - L'export et la suppression ne couvrent pas l'historique des sessions, les fichiers externes ou les sauvegardes de la base de données.
 - La suppression ne doit être considérée comme validée qu'après un test sur la base locale réelle et vérification de la portée choisie.
+
+## Rétention configurable (opt-in)
+
+Par défaut, aucune durée de rétention n'est appliquée automatiquement. Pour activer une expiration par catégorie, définis une ou plusieurs variables d'environnement **avant de démarrer JARVIS** :
+
+```powershell
+$env:JARVIS_MEMORY_RETENTION_DAYS_PROFILE = "365"
+$env:JARVIS_MEMORY_RETENTION_DAYS_PREFERENCE = "730"
+$env:JARVIS_MEMORY_RETENTION_DAYS_PROJECT = "180"
+$env:JARVIS_MEMORY_RETENTION_DAYS_CONVERSATION = "30"
+```
+
+Chaque variable est facultative. Une durée doit être un entier de 1 à 36 500 jours. Une catégorie non configurée conserve le comportement actuel, sans expiration automatique. La politique est appliquée aux souvenirs utilisateur explicites créés ou mis à jour après le démarrage ; les souvenirs existants ne sont pas réécrits en masse. Les expirations manuelles restent prioritaires.
+
+Une mémoire arrivée à expiration n'est plus récupérée dans le contexte. Elle reste toutefois dans SQLite tant qu'une purge explicite n'a pas été lancée. Inspecter d'abord :
+
+```powershell
+jarvis-memory-retention inspect
+```
+
+La commande affiche le nombre d'entrées expirées sans les supprimer. Après vérification, la suppression irréversible exige une confirmation :
+
+```powershell
+jarvis-memory-retention purge --confirm
+```
+
+La purge porte sur **toutes les entrées expirées ou explicitement marquées comme expirées dans la base mémoire**, pas uniquement sur les souvenirs utilisateur. Elle n'efface pas les entrées actives. Fais une sauvegarde préalable si les données ont de la valeur :
+
+```powershell
+jarvis-memory-backup backup
+```
+
+Le contrôle et la purge sont testés sur une base temporaire par la CI. Ils ne remplacent pas la validation sur la base réelle de l'utilisateur.
