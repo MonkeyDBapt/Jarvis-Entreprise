@@ -32,7 +32,7 @@ Les tests couvrent le filtrage par capacités, les préférences, les contrainte
 
 Les plans peuvent désormais exécuter en parallèle les étapes indépendantes lorsqu'une tâche déclare explicitement `metadata["parallel"] = true`. Le plafond est configurable par tâche entre 2 et 4 exécutions simultanées (défaut 3). Les dépendances bloquent l'étape tant que ses prérequis ne sont pas terminés. Les résultats sont consolidés dans l'ordre du plan et chaque étape conserve sa vérification.
 
-Le parallélisme reste désactivé par défaut. Chaque exécution utilise une instance MAF isolée, car une instance de workflow ne permet pas plusieurs exécutions concurrentes. Si plusieurs étapes d'une même vague échouent à la vérification, le plan échoue explicitement plutôt que de tenter une révision ambiguë. La CI doit valider cette implémentation avant fusion ; cela ne remplace pas un test sur le PC cible.
+Le parallélisme reste désactivé par défaut. Chaque exécution utilise une instance MAF isolée, car une instance de workflow ne permet pas plusieurs exécutions concurrentes. Si plusieurs étapes d'une même vague échouent à la vérification, le plan échoue explicitement plutôt que de tenter une révision ambiguë. La CI de la PR #71 a validé cette implémentation sur Python 3.10–3.14, Windows et le smoke test Hermes. Cela ne remplace pas un test sur le PC cible.
 
 ## Limites volontairement conservées
 
