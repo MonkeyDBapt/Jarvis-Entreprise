@@ -86,6 +86,11 @@ class ApiInterfaceTests(unittest.TestCase):
                 self.assertTrue(application.forget_user_memory(str(record["id"]), "local-user", "project-1"))
                 self.assertEqual(application.list_user_memories("local-user", "project-1"), [])
 
+    def test_custom_agent_catalog_is_disabled_for_non_loopback_bind_host(self):
+        application = ApiApplication(memory_api_host="0.0.0.0")
+        self.assertFalse(application.custom_agents_allowed())
+        self.assertTrue(ApiApplication(memory_api_host="127.0.0.1").custom_agents_allowed())
+
     def test_memory_management_is_disabled_for_non_loopback_bind_host(self):
         with patch.dict("os.environ", {"JARVIS_HOST": "0.0.0.0"}):
             application = ApiApplication()
