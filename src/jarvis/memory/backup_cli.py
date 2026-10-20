@@ -156,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
         if pre_restore is not None:
             print(f"Base actuelle sauvegardée avant restauration : {pre_restore}")
         print(f"Restauration vérifiée : {args.database}")
-        print("Si JARVIS était en cours d'exécution, arrête-le avant la restauration et redémarre-le ensuite.")
+        print("Redémarre JARVIS uniquement après avoir vérifié que la restauration a réussi.")
         return 0
     except (OSError, ValueError, sqlite3.Error, PermissionError) as exc:
         print(f"Opération de sauvegarde/restauration impossible : {exc}", file=sys.stderr)
