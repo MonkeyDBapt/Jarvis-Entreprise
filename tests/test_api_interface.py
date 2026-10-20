@@ -157,7 +157,7 @@ class ApiInterfaceTests(unittest.TestCase):
                     self.assertEqual(response.status, 200)
                     self.assertEqual(json.loads(response.read())["deleted_count"], 1)
 
-                    connection.request("DELETE", "/v1/memories?user_id=local-user&confirm=true")
+                    connection.request("DELETE", "/v1/memories?user_id=local-user&confirm=true&scope=profile")
                     response = connection.getresponse()
                     self.assertEqual(response.status, 200)
                     self.assertEqual(json.loads(response.read())["deleted_count"], 1)
