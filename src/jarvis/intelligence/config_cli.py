@@ -36,11 +36,14 @@ def _choose_model_type(input_fn: Callable[[str], str]) -> ModelType:
         print("Choix invalide. Indique un numéro de la liste.")
 
 
-def _choose_capabilities(input_fn: Callable[[str], str]) -> tuple[ModelCapability, ...]:
+def _choose_capabilities(
+    input_fn: Callable[[str], str], *, require_text_generation: bool = True
+) -> tuple[ModelCapability, ...]:
     print("Capacités réellement prises en charge par ce modèle :")
     for index, capability in enumerate(_CAPABILITY_CHOICES, start=1):
         print(f"  {index}. {capability.value}")
-    print("La génération de texte est obligatoire pour apparaître dans le sélecteur Web.")
+    if require_text_generation:
+        print("La génération de texte est obligatoire pour apparaître dans le sélecteur Web.")
     while True:
         answer = input_fn("Numéros séparés par des virgules [1] : ").strip() or "1"
         try:
@@ -48,7 +51,7 @@ def _choose_capabilities(input_fn: Callable[[str], str]) -> tuple[ModelCapabilit
             if not indexes or any(index < 1 or index > len(_CAPABILITY_CHOICES) for index in indexes):
                 raise ValueError
             capabilities = tuple(dict.fromkeys(_CAPABILITY_CHOICES[index - 1] for index in indexes))
-            if ModelCapability.TEXT_GENERATION not in capabilities:
+            if require_text_generation and ModelCapability.TEXT_GENERATION not in capabilities:
                 print("Ajoute text_generation pour un modèle utilisable dans le chat.")
                 continue
             return capabilities
@@ -113,7 +116,10 @@ def configure(path: Path, input_fn: Callable[[str], str] = input) -> int:
             print(f"L'identifiant JARVIS '{stable_id}' existe déjà.", file=sys.stderr)
             return 1
         model_type = _choose_model_type(input_fn)
-        capabilities = _choose_capabilities(input_fn)
+        capabilities = _choose_capabilities(
+            input_fn,
+            require_text_generation=model_type not in {ModelType.EMBEDDING, ModelType.RERANKING},
+        )
         entries.append({
             "id": stable_id,
             "name": name,
