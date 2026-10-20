@@ -182,6 +182,7 @@ def discover_ollama(
                 "provider_configuration": {
                     "hermes_provider": "custom",
                     "base_url": normalized_endpoint + "/v1",
+                    "api_mode": "chat_completions",
                 }
             },
         })
