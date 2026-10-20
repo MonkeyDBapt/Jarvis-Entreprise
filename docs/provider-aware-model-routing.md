@@ -58,3 +58,25 @@ Par défaut, la commande contacte l'API indiquée par `http://127.0.0.1:11434`. 
 La commande ajoute seulement les modèles absents du registre, conserve les entrées existantes et est idempotente. Les modèles découverts ne reçoivent que la capacité `text_generation`, car l'API de tags ne prouve pas de façon fiable les capacités avancées. Le routage utilise le fournisseur Hermes `custom`, l'endpoint compatible OpenAI d'Ollama (`/v1`) et le transport `chat_completions`, sans clé API. Le transport est fixé explicitement pour ne pas hériter d'un éventuel mode global incompatible. Aucun modèle n'est téléchargé et les tests de découverte utilisent des réponses simulées.
 
 **Limite d'exécution :** Hermes indique qu'un agent avec outils nécessite au moins 64 000 tokens de contexte ; Ollama peut démarrer avec une fenêtre bien plus petite selon la mémoire disponible. La découverte n'augmente pas automatiquement cette valeur. Vérifie la capacité de la machine et configure le contexte côté Ollama si nécessaire avant de compter sur le modèle pour les tâches agentiques.
+
+
+## Découverte d'un catalogue compatible OpenAI
+
+Pour un endpoint déjà démarré qui expose l'API `/models` compatible OpenAI (par exemple un serveur local choisi par l'utilisateur), JARVIS peut importer explicitement son catalogue :
+
+```powershell
+.\\.venv\\Scripts\\python.exe -m jarvis.intelligence.config_cli discover-openai-compatible --url http://127.0.0.1:1234/v1 --provider "LM Studio"
+```
+
+Si le catalogue exige une authentification, définis d'abord la variable d'environnement attendue par le fournisseur, puis passe uniquement son **nom** à `--api-key-env` :
+
+```powershell
+$env:OPENAI_API_KEY = Read-Host "Clé API du fournisseur"
+.\\.venv\\Scripts\\python.exe -m jarvis.intelligence.config_cli discover-openai-compatible --url https://api.example.test/v1 --provider "Mon fournisseur" --api-key-env OPENAI_API_KEY
+```
+
+La commande contacte uniquement l'URL explicitement choisie, avec un timeout limité. Elle refuse les URL avec identifiants intégrés, paramètres ou fragment. Chaque identifiant découvert demande une confirmation avant d'être déclaré comme modèle de génération de texte : un catalogue ne prouve pas à lui seul qu'un modèle est un modèle de chat. Les identifiants existants ne sont pas ajoutés une seconde fois.
+
+La clé est lue depuis l'environnement pour la requête de catalogue, mais elle n'est jamais écrite dans le registre. Le modèle enregistré reçoit des paramètres de fournisseur, d'endpoint et de mode API ; le secret reste géré par l'environnement et la configuration attendue par Hermes. Aucun modèle n'est téléchargé, installé ou démarré par cette commande. Après import, valide le registre puis teste le modèle choisi avec `jarvis-doctor --live --model-selection <id>`.
+
+Cette découverte couvre les endpoints compatibles OpenAI seulement. Les catalogues propriétaires non compatibles restent à déclarer manuellement.
