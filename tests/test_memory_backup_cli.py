@@ -78,6 +78,23 @@ class MemoryBackupCliTests(unittest.TestCase):
         with sqlite3.connect(str(backup)) as connection:
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM memories").fetchone()[0], 1)
 
+    def test_valid_backup_can_repair_a_corrupt_current_database(self) -> None:
+        self._save("memory-before", "known good data")
+        backup = create_backup(self.database, self.root / "snapshot.sqlite3")
+        corrupt_target = self.root / "corrupt-current.sqlite3"
+        corrupt_target.write_text("not a sqlite database", encoding="utf-8")
+
+        pre_restore = restore_backup(backup, corrupt_target, confirm=True)
+
+        self.assertIsNotNone(pre_restore)
+        assert pre_restore is not None
+        self.assertEqual(pre_restore.read_text(encoding="utf-8"), "not a sqlite database")
+        restored_store = SQLiteMemoryStore(corrupt_target)
+        try:
+            self.assertEqual(restored_store.get("memory-before").content, "known good data")
+        finally:
+            restored_store.close()
+
     def test_invalid_database_is_not_restored(self) -> None:
         invalid = self.root / "invalid.sqlite3"
         invalid.write_text("not a sqlite database", encoding="utf-8")
