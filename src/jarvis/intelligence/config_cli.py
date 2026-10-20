@@ -410,6 +410,115 @@ def discover_openai_compatible(
     return 0
 
 
+
+def discover_hermes_provider(
+    path: Path,
+    provider: str,
+    *,
+    force_refresh: bool = False,
+    timeout: float = 20.0,
+    input_fn: Callable[[str], str] = input,
+) -> int:
+    """Import explicitly confirmed model IDs from Hermes' provider catalog."""
+    if (
+        not isinstance(provider, str)
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}", provider.strip())
+    ):
+        print("Identifiant de fournisseur invalide.", file=sys.stderr)
+        return 1
+    if not 0 < timeout <= 60:
+        print("Le timeout doit être compris entre 0 et 60 secondes.", file=sys.stderr)
+        return 1
+
+    if path.exists():
+        try:
+            load_model_registry(path)
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (ValueError, OSError, UnicodeError) as exc:
+            print(f"Registre existant invalide ; aucune modification effectuée ({type(exc).__name__}).", file=sys.stderr)
+            return 1
+    else:
+        document = {"version": 1, "models": []}
+    entries = document.get("models")
+    if not isinstance(entries, list):
+        print("Le registre doit contenir une liste 'models'.", file=sys.stderr)
+        return 1
+
+    try:
+        from jarvis.runtime import HermesAdapter
+
+        resolved_provider, models = HermesAdapter().list_provider_models(
+            provider,
+            force_refresh=force_refresh,
+            timeout=timeout,
+        )
+    except Exception as exc:
+        print(
+            f"Découverte Hermes impossible ({type(exc).__name__}). "
+            "Vérifie que Hermes est installé et que le fournisseur est reconnu.",
+            file=sys.stderr,
+        )
+        return 1
+
+    existing_ids = {
+        item.get("id")
+        for item in entries
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    }
+    existing_pairs = {
+        (item.get("provider"), item.get("model_id"))
+        for item in entries
+        if isinstance(item, dict)
+    }
+    discovered: list[dict[str, object]] = []
+    candidate_ids: set[str] = set()
+    seen_models: set[str] = set()
+    provider_slug = _slug(resolved_provider)
+    for model_id in models:
+        if model_id in seen_models:
+            continue
+        seen_models.add(model_id)
+        if (resolved_provider, model_id) in existing_pairs:
+            continue
+        answer = input_fn(
+            f"Importer '{model_id}' depuis Hermes/{resolved_provider} comme modèle de génération de texte ? [y/N] : "
+        ).strip().casefold()
+        if answer not in {"y", "yes", "o", "oui"}:
+            continue
+
+        base_id = f"hermes-{provider_slug}-{_slug(model_id)}"
+        stable_id = base_id
+        suffix = 2
+        while stable_id in existing_ids or stable_id in candidate_ids:
+            stable_id = f"{base_id}-{suffix}"
+            suffix += 1
+        candidate_ids.add(stable_id)
+        discovered.append({
+            "id": stable_id,
+            "name": model_id,
+            "provider": resolved_provider,
+            "model_id": model_id,
+            "model_type": ModelType.LLM.value,
+            "capabilities": [ModelCapability.TEXT_GENERATION.value],
+            "configuration": {
+                "provider_configuration": {"hermes_provider": resolved_provider}
+            },
+        })
+
+    if not discovered:
+        print("Aucun nouveau modèle sélectionné ; le registre reste inchangé.")
+        return 0
+    entries.extend(discovered)
+    try:
+        _write_config(path, document)
+    except (OSError, ValueError) as exc:
+        print(f"Impossible d'enregistrer les modèles découverts ({type(exc).__name__}).", file=sys.stderr)
+        return 1
+    print(f"{len(discovered)} modèle(s) ajouté(s) depuis le catalogue Hermes/{resolved_provider}.")
+    print("Aucune clé API n'a été enregistrée ; vérifie chaque modèle avec jarvis-doctor --live.")
+    return 0
+
+
 def configure(path: Path, input_fn: Callable[[str], str] = input) -> int:
     """Interactively add one or more models without asking for credentials."""
     if path.exists():
@@ -500,6 +609,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--path", type=Path, help="chemin du registre JSON (par défaut : JARVIS_MODELS_CONFIG ou .data/models.json)")
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("configure", help="ajouter un modèle par questions guidées")
+    hermes_discover_parser = subparsers.add_parser(
+        "discover-hermes-provider",
+        help="importer les modèles confirmés du catalogue d'un fournisseur Hermes",
+    )
+    hermes_discover_parser.add_argument("--provider", required=True, help="identifiant du fournisseur Hermes")
+    hermes_discover_parser.add_argument(
+        "--refresh", action="store_true", help="forcer l'actualisation du catalogue côté Hermes"
+    )
+    hermes_discover_parser.add_argument(
+        "--timeout", type=float, default=20.0, help="délai maximal de découverte (1–60 secondes)"
+    )
     compatible_parser = subparsers.add_parser(
         "discover-openai-compatible",
         help="découvrir des modèles depuis un endpoint explicitement choisi compatible OpenAI",
@@ -525,6 +645,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "configure":
         return configure(path, input_fn=input)
+    if args.command == "discover-hermes-provider":
+        return discover_hermes_provider(
+            path,
+            args.provider,
+            force_refresh=args.refresh,
+            timeout=args.timeout,
+            input_fn=input,
+        )
     if args.command == "discover-openai-compatible":
         return discover_openai_compatible(
             path,
