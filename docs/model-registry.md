@@ -4,7 +4,7 @@
 
 JARVIS peut choisir automatiquement un modèle compatible lorsque le registre local est renseigné. Il peut aussi utiliser un modèle choisi explicitement depuis les réglages de l'interface Web.
 
-Le registre décrit des modèles que le runtime Hermes sait déjà appeler. La commande de découverte Ollama peut importer les modèles déjà présents sur une instance choisie, mais ne les télécharge pas. Le registre ne configure pas les credentials du fournisseur et ne stocke aucune clé API.
+Le registre décrit des modèles que le runtime Hermes sait déjà appeler. Les commandes de découverte Ollama et des endpoints compatibles OpenAI peuvent importer des modèles déjà présents sur un service choisi, sans les télécharger. Le registre ne configure pas les credentials du fournisseur et ne stocke aucune clé API.
 
 ## Installation de la configuration
 
@@ -18,7 +18,7 @@ Le moyen recommandé évite d'éditer le JSON à la main. Depuis le terminal de 
 
 Le questionnaire demande le nom du modèle, son identifiant exact accepté par Hermes, une étiquette de fournisseur, le type et les capacités déclarées. Il n'enregistre aucun credential. Si plusieurs modèles sont disponibles, le questionnaire permet de les ajouter un par un. Les capacités doivent correspondre aux fonctions réellement prises en charge.
 
-Le fichier par défaut est **.data/models.json**. Pour utiliser un autre emplacement, définis la variable d'environnement **JARVIS_MODELS_CONFIG** avant de lancer JARVIS. Le fichier **config/models.example.json** reste disponible comme exemple manuel ; si tu le copies, remplace l'identifiant d'exemple avant utilisation. Si Ollama est déjà installé, démarré et contient des modèles, tu peux les importer explicitement avec `python -m jarvis.intelligence.config_cli discover-ollama`.
+Le fichier par défaut est **.data/models.json**. Pour utiliser un autre emplacement, définis la variable d'environnement **JARVIS_MODELS_CONFIG** avant de lancer JARVIS. Le fichier **config/models.example.json** reste disponible comme exemple manuel ; si tu le copies, remplace l'identifiant d'exemple avant utilisation. Pour importer des modèles déjà installés dans Ollama, utilise `python -m jarvis.intelligence.config_cli discover-ollama`. Pour un endpoint explicitement choisi qui expose un catalogue compatible OpenAI, utilise `python -m jarvis.intelligence.config_cli discover-openai-compatible --url http://127.0.0.1:1234/v1 --provider "LM Studio"`. Les deux commandes sont explicites et ne téléchargent aucun modèle. Guide détaillé : [routage et découverte](provider-aware-model-routing.md).
 
 ## Schéma
 
@@ -53,7 +53,7 @@ Le premier diagnostic vérifie le fichier et le registre sans contacter le fourn
 
 ## Limites actuelles
 
-La découverte automatique au démarrage est volontairement désactivée. `discover-ollama` interroge uniquement l'endpoint Ollama choisi et importe les modèles déjà installés ; il ne télécharge rien et ne garantit pas les capacités avancées des modèles. Les catalogues Hermes et des fournisseurs distants autres qu'Ollama restent à déclarer manuellement. Les identifiants doivent correspondre à une configuration Hermes fonctionnelle. Le routage et le sélecteur Web ne garantissent pas qu'un fournisseur répond réellement avant le premier appel.
+La découverte automatique au démarrage est volontairement désactivée. `discover-ollama` interroge l'endpoint Ollama choisi ; `discover-openai-compatible` interroge l'endpoint `/models` d'une base HTTP(S) explicitement choisie. Les deux importent uniquement des modèles déjà disponibles et ne les téléchargent pas. Pour les catalogues compatibles OpenAI, chaque modèle doit être confirmé manuellement avant d'être déclaré comme modèle de génération de texte. Les catalogues Hermes propriétaires et les fournisseurs non compatibles restent à déclarer manuellement. Les identifiants doivent correspondre à une configuration Hermes fonctionnelle. Le routage et le sélecteur Web ne garantissent pas qu'un fournisseur répond réellement avant le premier appel.
 
 ## Tester un modèle précis
 
