@@ -128,6 +128,45 @@ class Step4RoutingTests(unittest.TestCase):
         ))
         self.assertEqual(runtime.calls[0]["model"], "explicit-model")
 
+    def test_selected_model_can_override_hermes_provider_endpoint_and_api_mode(self) -> None:
+        registry = ModelRegistry()
+        registry.register(
+            Model(
+                id="private-endpoint",
+                name="Private endpoint",
+                provider="custom",
+                model_id="my-model-v2",
+                capabilities=(ModelCapability.TEXT_GENERATION,),
+                configuration={
+                    "provider_configuration": {
+                        "hermes_provider": "openai-api",
+                        "base_url": "http://127.0.0.1:1234/v1",
+                        "api_mode": "openai",
+                    }
+                },
+            )
+        )
+        runtime = FakeRuntime()
+        orchestrator = JarvisOrchestrator(runtime, model_registry=registry)  # type: ignore[arg-type]
+        orchestrator.register_agent(Agent(id="agent-1", name="Test Agent", role="test"))
+        orchestrator.lifecycle.activate("agent-1")
+        asyncio.run(
+            orchestrator.run(
+                OrchestrationRequest(
+                    message="Bonjour",
+                    agent_id="agent-1",
+                    model_usage=ModelUsageRequest(
+                        model_id="private-endpoint",
+                        required_capabilities=(ModelCapability.TEXT_GENERATION,),
+                    ),
+                )
+            )
+        )
+        self.assertEqual(runtime.calls[0]["model"], "my-model-v2")
+        self.assertEqual(runtime.calls[0]["provider"], "openai-api")
+        self.assertEqual(runtime.calls[0]["base_url"], "http://127.0.0.1:1234/v1")
+        self.assertEqual(runtime.calls[0]["api_mode"], "openai")
+
 
 if __name__ == "__main__":
     unittest.main()
