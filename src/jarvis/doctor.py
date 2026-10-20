@@ -64,7 +64,7 @@ def check_model_registry() -> tuple[bool, str]:
     except Exception as exc:
         return False, f"model registry invalid: {exc}"
     if not path.exists():
-        return True, f"no model registry at {path}; automatic selection disabled, Hermes default remains available"
+        return True, f"no model registry at {path}; automatic selection disabled, default runtime model remains available; configure with python -m jarvis.intelligence.config_cli configure"
     if len(registry) == 0:
         return True, f"model registry is empty: {path}"
     return True, f"{len(registry)} model(s) loaded from {path}"
