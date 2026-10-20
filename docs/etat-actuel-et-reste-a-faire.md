@@ -35,26 +35,25 @@ Ce document distingue les fonctions présentes dans le dépôt des fonctions ré
 
 ## 3. Configuration du registre de modèles
 
-1. Dans PowerShell, à la racine du dépôt, créer le fichier local :
+Le moyen recommandé évite d'éditer le JSON à la main. Depuis PowerShell, à la racine du dépôt :
 
-   ```powershell
-   New-Item -ItemType Directory -Force .data | Out-Null
-   Copy-Item .\config\models.example.json .\.data\models.json
-   notepad .\.data\models.json
-   ```
+```powershell
+.\.venv\Scripts\jarvis-models.exe configure
+.\.venv\Scripts\jarvis-models.exe list
+.\.venv\Scripts\jarvis-doctor.exe
+```
 
-2. Remplacer `REMPLACER_PAR_IDENTIFIANT_HERMES` par l'identifiant exact d'un modèle déjà configuré et appelable par Hermes.
-3. Déclarer uniquement les capacités réellement prises en charge : `text_generation`, `reasoning`, `tool_use`, etc. Ne pas inventer de capacités pour forcer une sélection.
-4. Vérifier le fichier :
+Le questionnaire demande l'identifiant exact d'un modèle déjà configuré et appelable par Hermes, ainsi que son type et ses capacités réelles. Il n'enregistre aucun secret. Déclare uniquement les capacités réellement prises en charge : text_generation, reasoning, tool_use, etc. Ne les invente pas pour forcer une sélection.
 
-   ```powershell
-   .\.venv\Scripts\jarvis-doctor.exe
-   .\.venv\Scripts\jarvis-doctor.exe --live
-   ```
+Le registre est enregistré dans **.data/models.json**, ou à l'emplacement défini par **JARVIS_MODELS_CONFIG**. Vérifie ensuite le fournisseur réel avec :
 
-5. Ouvrir `http://127.0.0.1:8080`. Le réglage « Automatique (JARVIS) » utilise le routage lorsque le registre est chargé ; un modèle déclaré peut aussi être choisi explicitement.
+```powershell
+.\.venv\Scripts\jarvis-doctor.exe --live
+```
 
-Ne place aucune clé API, aucun jeton ni mot de passe dans le registre. Les credentials et le fournisseur restent configurés dans Hermes. Le fichier `.data/models.json` est une configuration locale, pas un fichier à versionner.
+Ce test envoie une vraie requête au modèle par défaut configuré dans Hermes ; il peut nécessiter un fournisseur actif et consommer des ressources ou du quota. Il ne remplace pas un test de chaque modèle listé.
+
+Ouvre ensuite http://127.0.0.1:8080. Le réglage « Automatique (JARVIS) » utilise le routage lorsque le registre est chargé ; un modèle déclaré peut aussi être choisi explicitement.
 
 Guide détaillé : [Configuration locale du registre de modèles](model-registry.md).
 
