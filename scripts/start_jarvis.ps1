@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [switch]$InstallHermes
+    [switch]$InstallHermes,
+    [switch]$CheckPythonOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -56,6 +57,25 @@ function Resolve-SupportedPython {
         }
     }
     return $null
+}
+
+if ($CheckPythonOnly) {
+    if (Test-Path $VenvPython) {
+        if (-not (Test-SupportedPython -Executable $VenvPython)) {
+            throw "La version Python existante dans .venv n'est pas prise en charge (3.10–3.14)."
+        }
+        $CheckVersion = & $VenvPython -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>$null
+        if ($LASTEXITCODE -ne 0) { throw "Impossible de déterminer la version Python de .venv." }
+        Write-Host "Prévalidation Python OK : .venv utilise Python $CheckVersion."
+        return
+    }
+
+    $Python = Resolve-SupportedPython
+    if (-not $Python) {
+        throw "Python 3.10–3.14 introuvable. Installe une version prise en charge ; aucun environnement n'a été créé."
+    }
+    Write-Host "Prévalidation Python OK : version $($Python.Version) disponible via $($Python.Executable)."
+    return
 }
 
 if (-not (Test-Path $VenvPython)) {
