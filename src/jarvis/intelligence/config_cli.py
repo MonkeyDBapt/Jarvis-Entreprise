@@ -8,12 +8,11 @@ import os
 import re
 import sys
 import tempfile
-from urllib.error import URLError
-from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
 import unicodedata
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 from .config_loader import load_model_registry, model_config_path
 from .model import ModelCapability, ModelType
@@ -84,7 +83,11 @@ def _write_config(path: Path, document: dict[str, object]) -> None:
         temporary_path.unlink(missing_ok=True)
 
 
-def discover_ollama(path: Path, endpoint: str = "http://127.0.0.1:11434", timeout: float = 3.0) -> int:
+def discover_ollama(
+    path: Path,
+    endpoint: str = "http://127.0.0.1:11434",
+    timeout: float = 3.0,
+) -> int:
     """Discover locally available Ollama models without downloading or overwriting any model."""
     try:
         parsed = urlsplit(endpoint.strip())
@@ -115,7 +118,7 @@ def discover_ollama(path: Path, endpoint: str = "http://127.0.0.1:11434", timeou
     try:
         with urlopen(request, timeout=timeout) as response:
             payload = json.loads(response.read().decode("utf-8"))
-    except (OSError, URLError, TimeoutError, ValueError, UnicodeDecodeError) as exc:
+    except (OSError, TimeoutError, ValueError, UnicodeDecodeError) as exc:
         print(f"Découverte Ollama impossible ({normalized_endpoint}) : {exc}", file=sys.stderr)
         return 1
 
