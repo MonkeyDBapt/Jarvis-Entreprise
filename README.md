@@ -100,9 +100,9 @@ Le suivi des fonctions présentes, des limites connues et des actions restantes 
 Le registre optionnel est chargé depuis **.data/models.json** ou depuis le chemin défini par **JARVIS_MODELS_CONFIG**. Le questionnaire guidé évite d'éditer le JSON à la main :
 
 ```powershell
-.\.venv\Scripts\jarvis-models.exe configure
-.\.venv\Scripts\jarvis-models.exe list
-.\.venv\Scripts\jarvis-doctor.exe
+.\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli configure
+.\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli list
+.\.venv\Scripts\python.exe -m jarvis.doctor
 ```
 
 Il permet au cœur décisionnel de sélectionner parmi les modèles déclarés et à l'interface Web d'afficher un sélecteur. Sans registre, JARVIS conserve le modèle par défaut configuré dans Hermes.
