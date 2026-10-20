@@ -575,6 +575,7 @@ _HTML = r'''<!doctype html>
         };
         await audio.play();
       } catch (_) {
+        stopSpeechPlayback();
         status.textContent = 'Voix locale indisponible ; vérifiez Piper et son modèle local.';
       }
       return;
@@ -715,10 +716,10 @@ _HTML = r'''<!doctype html>
     voiceToggle.title = browserVoiceAvailable || localVoiceStatus.synthesis_available
       ? 'Lire les prochaines réponses à voix haute.'
       : 'Aucun moteur de synthèse vocale disponible.';
-    localVoiceToggle.disabled = !localVoiceStatus.synthesis_available;
+    localVoiceToggle.disabled = false;
     localVoiceToggle.title = localVoiceStatus.synthesis_available
       ? 'Utiliser Piper installé localement pour lire les réponses.'
-      : 'Voix locale indisponible : configurez JARVIS_PIPER_EXECUTABLE et JARVIS_PIPER_MODEL.';
+      : 'Voix locale indisponible : configurez JARVIS_PIPER_EXECUTABLE et JARVIS_PIPER_MODEL. Vous pouvez désactiver une préférence locale déjà enregistrée.';
     localVoiceToggle.textContent = localVoiceEnabled
       ? (localVoiceStatus.synthesis_available ? 'Voix locale : activée' : 'Voix locale : activée (indisponible)')
       : 'Voix locale : désactivée';
@@ -778,11 +779,13 @@ _HTML = r'''<!doctype html>
       status.textContent = 'Ce navigateur ne permet pas la capture audio locale requise.';
       return;
     }
+    let acquiredStream = null;
     try {
       if (listening && recognition) recognition.stop();
-      const stream = await navigator.mediaDevices.getUserMedia({
+      acquiredStream = await navigator.mediaDevices.getUserMedia({
         audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true}
       });
+      const stream = acquiredStream;
       const context = new AudioContextClass();
       const source = context.createMediaStreamSource(stream);
       const processor = context.createScriptProcessor(4096, 1, 1);
@@ -806,6 +809,7 @@ _HTML = r'''<!doctype html>
       localDictationToggle.setAttribute('aria-pressed', 'true');
       status.textContent = 'Enregistrement local actif. L’audio sera envoyé uniquement à l’API locale.';
     } catch (_) {
+      if (acquiredStream) acquiredStream.getTracks().forEach(track => track.stop());
       status.textContent = 'Impossible d’accéder au microphone. Vérifiez l’autorisation du navigateur.';
     }
   }
@@ -873,6 +877,10 @@ _HTML = r'''<!doctype html>
     : 'Voix locale : désactivée';
   localVoiceToggle.setAttribute('aria-pressed', String(localVoiceEnabled));
   localVoiceToggle.addEventListener('click', () => {
+    if (!localVoiceEnabled && !localVoiceStatus.synthesis_available) {
+      status.textContent = 'Voix locale indisponible : configurez Piper et son modèle local.';
+      return;
+    }
     localVoiceEnabled = !localVoiceEnabled;
     localStorage.setItem(localVoiceStorageKey, String(localVoiceEnabled));
     localVoiceToggle.textContent = localVoiceEnabled ? 'Voix locale : activée' : 'Voix locale : désactivée';
