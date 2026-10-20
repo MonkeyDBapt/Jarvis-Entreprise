@@ -22,7 +22,12 @@ _ALLOWED_ENTRY_KEYS = {"id", "name", "role", "description", "capabilities", "mod
 
 
 def _has_control_characters(value: str) -> bool:
-    return any(\n        ord(character) < 32\n        or ord(character) == 127\n        or 0xD800 <= ord(character) <= 0xDFFF\n        for character in value\n    )
+    return any(
+        ord(character) < 32
+        or ord(character) == 127
+        or 0xD800 <= ord(character) <= 0xDFFF
+        for character in value
+    )
 
 
 def custom_agent_config_path(path: str | Path | None = None) -> Path:
