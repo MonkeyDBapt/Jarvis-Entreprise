@@ -18,6 +18,13 @@ from jarvis.capabilities import BUILTIN_CAPABILITIES
 from jarvis.core import Agent, AgentRegistry, CapabilityRegistry, ResourceCatalog, synchronize_resource_catalog
 from jarvis.integrations.tool_boundary import build_default_tool_registry
 from jarvis.pipeline import ProcessingPipeline
+from jarvis.voice import (
+    LocalVoiceExecutionError,
+    LocalVoiceInputError,
+    LocalVoiceNotConfiguredError,
+    LocalVoiceService,
+)
+from jarvis.voice.local_voice import MAX_AUDIO_BYTES
 from jarvis.memory import SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextCategory, UserContextItem, UserContextMemory
 from jarvis.personality import profile_from_preferences
 from jarvis.runtime import HermesAdapter, bind_host, bind_port, data_dir
@@ -233,6 +240,32 @@ class ApiApplication:
             }
             for resource in sorted(catalog.list(), key=lambda item: item.id)
         ]
+
+    def local_voice_status(self) -> dict[str, object]:
+        """Report local speech engine availability without exposing configured paths."""
+        try:
+            status = LocalVoiceService().status()
+            status["configuration_valid"] = True
+            return status
+        except LocalVoiceNotConfiguredError:
+            return {
+                "transcription_available": False,
+                "synthesis_available": False,
+                "local_only": True,
+                "automatic_downloads": False,
+                "configuration_valid": False,
+            }
+
+    def transcribe_local_audio(self, audio: bytes) -> str:
+        return LocalVoiceService().transcribe(audio)
+
+    def synthesize_local_speech(self, text: str) -> bytes:
+        return LocalVoiceService().synthesize(text)
+
+    def local_voice_allowed(self) -> bool:
+        """Keep microphone audio and generated speech endpoints on loopback only."""
+        host = self._memory_api_host.strip().lower()
+        return host in {"127.0.0.1", "localhost", "::1"}
 
     def memory_management_allowed(self) -> bool:
         """Only expose user-memory management over a loopback-bound API."""
@@ -481,6 +514,15 @@ def make_handler(application: ApiApplication):
             self.end_headers()
             self.wfile.write(data)
 
+        def _send_audio(self, audio: bytes) -> None:
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Length", str(len(audio)))
+            self.end_headers()
+            self.wfile.write(audio)
+
         def do_GET(self) -> None:  # noqa: N802
             if self.path == "/":
                 data = content_bytes()
@@ -525,6 +567,12 @@ def make_handler(application: ApiApplication):
                     )
                     return
                 self._send_json(HTTPStatus.OK, {"resources": resources, "count": len(resources)})
+                return
+            if urlparse(self.path).path == "/v1/voice/status":
+                if not application.local_voice_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Local voice endpoints are available only on loopback."})
+                    return
+                self._send_json(HTTPStatus.OK, application.local_voice_status())
                 return
             if urlparse(self.path).path == "/v1/memories/export":
                 if not application.memory_management_allowed():
@@ -602,9 +650,51 @@ def make_handler(application: ApiApplication):
 
         def do_POST(self) -> None:  # noqa: N802
             route = urlparse(self.path).path
-            if route not in {"/v1/requests", "/v1/memories"}:
+            if route not in {
+                "/v1/requests",
+                "/v1/memories",
+                "/v1/voice/transcribe",
+                "/v1/voice/synthesize",
+            }:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
                 return
+            if route in {"/v1/voice/transcribe", "/v1/voice/synthesize"} and not application.local_voice_allowed():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Local voice endpoints are available only on loopback."})
+                return
+            if route == "/v1/voice/transcribe":
+                content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+                if content_type not in {"audio/wav", "audio/x-wav"}:
+                    self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Content-Type must be audio/wav."})
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Content-Length must be an integer."})
+                    return
+                if length <= 0 or length > MAX_AUDIO_BYTES:
+                    self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Audio body is empty or exceeds the size limit."})
+                    return
+                audio = self.rfile.read(length)
+                if len(audio) != length:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Audio body ended before Content-Length."})
+                    return
+                try:
+                    text = application.transcribe_local_audio(audio)
+                except LocalVoiceInputError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except LocalVoiceNotConfiguredError:
+                    self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Local transcription is not configured; no engine or model was downloaded."})
+                    return
+                except TimeoutError:
+                    self._send_json(HTTPStatus.GATEWAY_TIMEOUT, {"error": "Local transcription timed out."})
+                    return
+                except LocalVoiceExecutionError:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {"error": "Local transcription failed; check the installed engine and model locally."})
+                    return
+                self._send_json(HTTPStatus.OK, {"text": text, "local": True})
+                return
+
             if route == "/v1/memories" and not application.memory_management_allowed():
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "User memory management is available only on loopback."})
                 return
@@ -636,6 +726,27 @@ def make_handler(application: ApiApplication):
                     self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS memory save error: {exc}"})
                     return
                 self._send_json(HTTPStatus.CREATED, {"memory": memory})
+                return
+
+            if route == "/v1/voice/synthesize":
+                if set(payload) != {"text"}:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Request must contain only the text field."})
+                    return
+                try:
+                    audio = application.synthesize_local_speech(payload.get("text"))
+                except LocalVoiceInputError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except LocalVoiceNotConfiguredError:
+                    self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Local speech synthesis is not configured; no engine or model was downloaded."})
+                    return
+                except TimeoutError:
+                    self._send_json(HTTPStatus.GATEWAY_TIMEOUT, {"error": "Local speech synthesis timed out."})
+                    return
+                except LocalVoiceExecutionError:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {"error": "Local speech synthesis failed; check the installed engine and voice model locally."})
+                    return
+                self._send_audio(audio)
                 return
 
             output = asyncio.run(application.handle_request(payload))
