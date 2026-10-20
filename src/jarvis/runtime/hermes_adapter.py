@@ -47,6 +47,9 @@ class HermesAdapter:
         task_id: str | None = None,
         max_iterations: int = 20,
         timeout: float | None = None,
+        provider: str | None = None,
+        base_url: str | None = None,
+        api_mode: str | None = None,
     ) -> str:
         if not (self.hermes_dir / "run_agent.py").is_file():
             raise RuntimeError(
@@ -63,6 +66,12 @@ class HermesAdapter:
             "task_id": task_id,
             "max_iterations": max_iterations,
         }
+        if provider is not None:
+            request["provider"] = provider
+        if base_url is not None:
+            request["base_url"] = base_url
+        if api_mode is not None:
+            request["api_mode"] = api_mode
         env = os.environ.copy()
         env["PYTHONPATH"] = str(self.hermes_dir) + os.pathsep + env.get("PYTHONPATH", "")
 

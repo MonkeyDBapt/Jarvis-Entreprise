@@ -117,6 +117,9 @@ class ResolvedAgentRequest:
     agent: Agent
     context: str = ""
     resolved_model: str = ""
+    resolved_provider: str | None = None
+    resolved_base_url: str | None = None
+    resolved_api_mode: str | None = None
 
 
 class HermesExecutor(Executor):
@@ -146,15 +149,20 @@ class HermesExecutor(Executor):
                 f"{message}"
             )
 
-        response = await asyncio.to_thread(
-            self.runtime.chat,
-            message,
-            model=request.resolved_model,
-            session_id=request.request.session_id,
-            task_id=request.request.task_id,
-            max_iterations=request.request.max_iterations,
-            timeout=request.request.timeout,
-        )
+        runtime_kwargs: dict[str, object] = {
+            "model": request.resolved_model,
+            "session_id": request.request.session_id,
+            "task_id": request.request.task_id,
+            "max_iterations": request.request.max_iterations,
+            "timeout": request.request.timeout,
+        }
+        if request.resolved_provider is not None:
+            runtime_kwargs["provider"] = request.resolved_provider
+        if request.resolved_base_url is not None:
+            runtime_kwargs["base_url"] = request.resolved_base_url
+        if request.resolved_api_mode is not None:
+            runtime_kwargs["api_mode"] = request.resolved_api_mode
+        response = await asyncio.to_thread(self.runtime.chat, message, **runtime_kwargs)
         await ctx.yield_output(response)
 
 
@@ -314,6 +322,37 @@ class JarvisOrchestrator:
             raise ValueError("La sélection d'orchestration correspond à plusieurs agents actifs.")
         return active[0]
 
+    def resolve_model_details(
+        self,
+        request: OrchestrationRequest,
+        agent: Agent,
+        *,
+        excluded_model_ids: tuple[str, ...] = (),
+    ) -> tuple[str, str | None, str | None, str | None]:
+        """Resolve the model plus optional Hermes provider overrides."""
+        configured_model = str(agent.configuration.get("model", ""))
+        if request.model_usage is None:
+            return request.model or configured_model, None, None, None
+        if self.model_router is None:
+            raise ValueError("Le routage de modèle nécessite un ModelRegistry configuré.")
+
+        selection = request.model_usage.to_selection_request(
+            excluded_model_ids=excluded_model_ids,
+        )
+        result = self.model_router.select(selection, request.model_controls)
+        configuration = result.model.configuration
+        provider_configuration = configuration.provider_configuration
+        overrides: list[str | None] = []
+        for key in ("hermes_provider", "base_url", "api_mode"):
+            value = provider_configuration.get(key)
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ValueError(
+                    f"La configuration du modèle '{result.model.id}' doit définir '{key}' "
+                    "comme texte non vide ou l'omettre."
+                )
+            overrides.append(value if isinstance(value, str) else None)
+        return result.model.model_id, overrides[0], overrides[1], overrides[2]
+
     def resolve_model(
         self,
         request: OrchestrationRequest,
@@ -322,17 +361,9 @@ class JarvisOrchestrator:
         excluded_model_ids: tuple[str, ...] = (),
     ) -> str:
         """Resolve the provider model identifier through the existing routing contract."""
-        configured_model = str(agent.configuration.get("model", ""))
-        if request.model_usage is None:
-            return request.model or configured_model
-        if self.model_router is None:
-            raise ValueError("Le routage de modèle nécessite un ModelRegistry configuré.")
-
-        selection = request.model_usage.to_selection_request(
-            excluded_model_ids=excluded_model_ids,
-        )
-        result = self.model_router.select(selection, request.model_controls)
-        return result.model.model_id
+        return self.resolve_model_details(
+            request, agent, excluded_model_ids=excluded_model_ids
+        )[0]
 
     async def _run_workflow_with_fallback(
         self,
@@ -348,10 +379,12 @@ class JarvisOrchestrator:
         excluded: tuple[str, ...] = ()
 
         while True:
-            resolved_model = self.resolve_model(
-                request,
-                agent,
-                excluded_model_ids=excluded,
+            resolved_model, resolved_provider, resolved_base_url, resolved_api_mode = (
+                self.resolve_model_details(
+                    request,
+                    agent,
+                    excluded_model_ids=excluded,
+                )
             )
             try:
                 return await self.workflow.run(
@@ -360,6 +393,9 @@ class JarvisOrchestrator:
                         agent=agent,
                         context=context,
                         resolved_model=resolved_model,
+                        resolved_provider=resolved_provider,
+                        resolved_base_url=resolved_base_url,
+                        resolved_api_mode=resolved_api_mode,
                     )
                 )
             except Exception as exc:

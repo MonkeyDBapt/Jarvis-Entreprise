@@ -18,6 +18,9 @@ class AgentRuntime(Protocol):
         task_id: str | None = None,
         max_iterations: int = 20,
         timeout: float | None = None,
+        provider: str | None = None,
+        base_url: str | None = None,
+        api_mode: str | None = None,
     ) -> str:
         """Execute one agent request and return its final textual response."""
         ...
