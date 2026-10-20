@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,33 @@ from jarvis.runtime.config import data_dir
 from .model import Model, ModelCapability, ModelType
 from .registry import ModelRegistry
 from .strategy import ModelUsageRequest
+
+
+_SECRET_FIELD_NAMES = {
+    "api_key", "apikey", "access_token", "refresh_token", "auth_token",
+    "password", "passwd", "authorization", "client_secret", "private_key",
+    "credential", "credentials", "bearer_token",
+}
+_SECRET_FIELD_NORMALIZER = re.compile(r"[^a-z0-9]+")
+
+
+def _reject_inline_secrets(value: object, *, location: str = "configuration") -> None:
+    """Reject obvious inline credentials while permitting named secret references."""
+    if isinstance(value, dict):
+        for key, nested in value.items():
+            normalized = _SECRET_FIELD_NORMALIZER.sub("_", str(key).casefold()).strip("_")
+            if normalized in _SECRET_FIELD_NAMES:
+                raise ValueError(
+                    f"Le champ '{location}.{key}' ressemble à un secret intégré. "
+                    "Utilisez 'secret_refs' pour référencer un secret géré hors du registre."
+                )
+            # secret_refs contains identifiers/references, not credential material.
+            if normalized == "secret_refs":
+                continue
+            _reject_inline_secrets(nested, location=f"{location}.{key}")
+    elif isinstance(value, (list, tuple)):
+        for index, nested in enumerate(value):
+            _reject_inline_secrets(nested, location=f"{location}[{index}]")
 
 
 def model_config_path(path: str | Path | None = None) -> Path:
@@ -74,6 +102,7 @@ def load_model_registry(path: str | Path | None = None) -> ModelRegistry:
         configuration: Any = entry.get("configuration", {})
         if not isinstance(configuration, dict):
             raise ValueError(f"La configuration du modèle à l'index {index} doit être un objet JSON.")
+        _reject_inline_secrets(configuration)
 
         try:
             model = Model(
