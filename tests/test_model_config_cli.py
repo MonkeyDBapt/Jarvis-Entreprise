@@ -107,7 +107,7 @@ class ModelConfigCliTests(unittest.TestCase):
         model = registry.get("ollama-qwen3-4b")
         self.assertEqual(model.model_id, "qwen3:4b")
         self.assertEqual({cap.value for cap in model.capabilities}, {"text_generation"})
-        self.assertEqual(model.configuration.provider_configuration["hermes_provider"], "openai-api")
+        self.assertEqual(model.configuration.provider_configuration["hermes_provider"], "custom")
         self.assertEqual(
             model.configuration.provider_configuration["base_url"],
             "http://127.0.0.1:11434/v1",
