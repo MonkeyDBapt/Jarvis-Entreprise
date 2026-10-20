@@ -24,6 +24,9 @@ class ModelConfigCliTests(unittest.TestCase):
                 "",
                 "1",
                 "1,2",
+                "",
+                "",
+                "",
                 "n",
             ])
             result = configure(path, input_fn=lambda _prompt: next(answers))
@@ -50,6 +53,9 @@ class ModelConfigCliTests(unittest.TestCase):
                 "",
                 "3",
                 "7",
+                "",
+                "",
+                "",
                 "n",
             ])
             result = configure(path, input_fn=lambda _prompt: next(answers))
@@ -58,6 +64,29 @@ class ModelConfigCliTests(unittest.TestCase):
         model = registry.get("local-embedding-model")
         self.assertEqual(model.capabilities[0].value, "embeddings")
         self.assertNotIn("text_generation", [capability.value for capability in model.capabilities])
+
+    def test_configure_writes_optional_provider_overrides_without_secrets(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            answers = iter([
+                "Local endpoint",
+                "custom",
+                "qwen3:4b",
+                "",
+                "1",
+                "1",
+                "openai-api",
+                "http://127.0.0.1:1234/v1",
+                "openai",
+                "n",
+            ])
+            result = configure(path, input_fn=lambda _prompt: next(answers))
+            registry = load_model_registry(path)
+        self.assertEqual(result, 0)
+        configuration = registry.get("local-endpoint").configuration
+        self.assertEqual(configuration.provider_configuration["hermes_provider"], "openai-api")
+        self.assertEqual(configuration.provider_configuration["base_url"], "http://127.0.0.1:1234/v1")
+        self.assertEqual(configuration.provider_configuration["api_mode"], "openai")
 
     def test_configure_refuses_placeholder_model_id(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
