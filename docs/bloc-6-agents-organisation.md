@@ -28,6 +28,12 @@ La spécialisation est d'abord portée par les capacités et le contexte organis
 
 Les tests couvrent le filtrage par capacités, les préférences, les contraintes d'équipe et l'absence de candidat. L'ensemble de la suite existante reste verte après intégration.
 
+## Exécution parallèle bornée (opt-in)
+
+Les plans peuvent désormais exécuter en parallèle les étapes indépendantes lorsqu'une tâche déclare explicitement `metadata["parallel"] = true`. Le plafond est configurable par tâche entre 2 et 4 exécutions simultanées (défaut 3). Les dépendances bloquent l'étape tant que ses prérequis ne sont pas terminés. Les résultats sont consolidés dans l'ordre du plan et chaque étape conserve sa vérification.
+
+Le parallélisme reste désactivé par défaut. Chaque exécution utilise une instance MAF isolée, car une instance de workflow ne permet pas plusieurs exécutions concurrentes. Si plusieurs étapes d'une même vague échouent à la vérification, le plan échoue explicitement plutôt que de tenter une révision ambiguë. La CI de la PR #71 a validé cette implémentation sur Python 3.10–3.14, Windows et le smoke test Hermes. Cela ne remplace pas un test sur le PC cible.
+
 ## Limites volontairement conservées
 
-Le coordinateur résout actuellement un objectif vers un agent. La décomposition automatique d'un objectif complexe en plusieurs agents et la coordination multi-agents parallèle ne sont pas ajoutées sans besoin fonctionnel démontré.
+La coordination parallèle n'est activée que pour les tâches qui la demandent explicitement. La répartition automatique n'invente pas d'agents spécialisés : les agents disponibles et leurs capacités/permissions restent la source de vérité. Les exécutions parallèles avec effets externes doivent être autorisées et évaluées séparément selon leur risque.
