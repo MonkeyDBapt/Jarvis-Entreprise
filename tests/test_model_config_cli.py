@@ -40,6 +40,25 @@ class ModelConfigCliTests(unittest.TestCase):
         )
         self.assertNotIn("api_key", written_config)
 
+    def test_configure_allows_embedding_model_without_text_generation(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            answers = iter([
+                "Embedding model",
+                "local",
+                "embedding-v1",
+                "",
+                "3",
+                "7",
+                "n",
+            ])
+            result = configure(path, input_fn=lambda _prompt: next(answers))
+            registry = load_model_registry(path)
+        self.assertEqual(result, 0)
+        model = registry.get("local-embedding-model")
+        self.assertEqual(model.capabilities[0].value, "embeddings")
+        self.assertNotIn("text_generation", [capability.value for capability in model.capabilities])
+
     def test_configure_refuses_placeholder_model_id(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "models.json"
