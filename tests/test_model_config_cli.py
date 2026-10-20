@@ -237,6 +237,17 @@ class ModelConfigCliTests(unittest.TestCase):
         self.assertEqual((first, second), (0, 0))
         self.assertEqual(len(registry), 1)
 
+    def test_discover_openai_compatible_caps_number_of_catalog_entries(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            response = io.BytesIO(json.dumps({
+                "data": [{"id": f"model-{index}"} for index in range(501)]
+            }).encode("utf-8"))
+            with patch("jarvis.intelligence.config_cli.urlopen", return_value=response):
+                result = discover_openai_compatible(path, "http://127.0.0.1:1234/v1")
+        self.assertEqual(result, 1)
+        self.assertFalse(path.exists())
+
     def test_discover_openai_compatible_caps_catalog_response_size(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "models.json"
