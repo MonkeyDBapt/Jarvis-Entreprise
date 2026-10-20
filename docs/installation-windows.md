@@ -1,0 +1,57 @@
+# Installation guidée sous Windows
+
+Le lanceur `scripts/start_jarvis.ps1` reste non interactif sur les opérations facultatives, sauf lorsqu'un switch est demandé. Les modèles ne sont jamais téléchargés automatiquement par ces options.
+
+## Démarrage habituel
+
+Depuis la racine du dépôt :
+
+```powershell
+.\scripts\start_jarvis.ps1
+```
+
+Si Hermes n'est pas installé, le lanceur indique la commande explicite `-InstallHermes`. Cette option télécharge le runtime Hermes épinglé par le projet, mais ne choisit pas de fournisseur ni de modèle à la place de l'utilisateur.
+
+## Options de configuration explicites
+
+### Configuration guidée d'un modèle
+
+```powershell
+.\scripts\start_jarvis.ps1 -ConfigureModel
+```
+
+Le questionnaire demande les identifiants du modèle et les paramètres de routage facultatifs. Il ne demande pas et n'enregistre pas de clé API. Les secrets restent gérés par la configuration Hermes ou par les variables d'environnement.
+
+### Découverte des modèles Ollama déjà installés
+
+```powershell
+.\scripts\start_jarvis.ps1 -DiscoverOllama
+```
+
+Ollama doit déjà être installé, démarré et accessible. La commande importe les modèles existants depuis son endpoint local ; elle ne télécharge aucun modèle. Si l'endpoint n'est pas accessible ou si le registre est invalide, le lanceur s'arrête avec un diagnostic.
+
+### Validation réelle du fournisseur
+
+```powershell
+.\scripts\start_jarvis.ps1 -ValidateProviderLive
+```
+
+Cette option exécute `jarvis-doctor --live` avant le démarrage de l'interface. Elle peut contacter le fournisseur réellement configuré et consommer du quota ou des ressources. Elle est donc distincte du contrôle local `jarvis-doctor`, qui ne prouve pas qu'une réponse de modèle est possible.
+
+### Combinaison possible
+
+Les options peuvent être combinées lorsqu'elles sont pertinentes :
+
+```powershell
+.\scripts\start_jarvis.ps1 -InstallHermes -ConfigureModel -DiscoverOllama -ValidateProviderLive
+```
+
+N'utilise pas `-DiscoverOllama` si Ollama n'est pas installé et démarré. Si tu utilises un fournisseur non-Ollama, passe plutôt par `-ConfigureModel` et configure le fournisseur dans Hermes.
+
+## Prévalidation sans installation
+
+```powershell
+.\scripts\start_jarvis.ps1 -CheckPythonOnly
+```
+
+Cette vérification ne crée pas d'environnement virtuel, ne configure pas de modèle et ne lance pas le serveur.
