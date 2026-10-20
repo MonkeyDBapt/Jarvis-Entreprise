@@ -89,8 +89,10 @@ class ProcessingPipelineTests(unittest.TestCase):
                 try:
                     request = pipeline.build_request(InterfaceInput(
                         interface_id="api",
-                        payload={"message": "Raisonne", "model_selection_id": "reasoner", "user_id": "local-user", "project_id": "project-1"},
+                        payload={"message": "Raisonne", "model_selection_id": "reasoner"},
                         request_id="request-model-selection",
+                        user_id="local-user",
+                        project_id="project-1",
                     ))
                 finally:
                     pipeline.close()
