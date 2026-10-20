@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 from pathlib import Path
 
 from .organization import Agent
@@ -33,6 +34,63 @@ def custom_agent_config_path(path: str | Path | None = None) -> Path:
         return Path(configured).expanduser().resolve()
     data_root = Path(os.environ.get("JARVIS_DATA_DIR", ".data")).expanduser().resolve()
     return (data_root / "agents.json").resolve()
+
+
+def load_custom_agent_manifest(path: str | Path | None = None) -> dict[str, object]:
+    """Load the validated editable manifest, including disabled profiles."""
+    config_path = custom_agent_config_path(path)
+    if not config_path.exists():
+        return {"version": 1, "agents": []}
+    load_custom_agent_definitions(config_path)  # Validate every profile before exposing its fields.
+    try:
+        document = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise ValueError("Impossible de lire le registre d'agents personnalisés.") from exc
+    if not isinstance(document, dict):
+        raise ValueError("Le registre d'agents doit être un objet JSON.")
+    return document
+
+
+def save_custom_agent_manifest(
+    document: object,
+    path: str | Path | None = None,
+) -> dict[str, object]:
+    """Validate and atomically save a custom-agent manifest."""
+    if not isinstance(document, dict):
+        raise ValueError("Le registre d'agents doit être un objet JSON.")
+    try:
+        serialized = json.dumps(document, ensure_ascii=False, indent=2) + "\\n"
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise ValueError("Le registre d'agents ne peut pas être sérialisé en JSON.") from exc
+    if len(serialized.encode("utf-8")) > MAX_FILE_BYTES:
+        raise ValueError(f"Le registre d'agents personnalisés dépasse {MAX_FILE_BYTES} octets.")
+
+    config_path = custom_agent_config_path(path)
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline="\\n",
+            prefix=config_path.name + ".",
+            suffix=".tmp",
+            dir=config_path.parent,
+            delete=False,
+        ) as handle:
+            temporary_path = Path(handle.name)
+            handle.write(serialized)
+        load_custom_agent_definitions(temporary_path)
+        os.replace(temporary_path, config_path)
+        temporary_path = None
+    except (OSError, TypeError, ValueError) as exc:
+        if isinstance(exc, ValueError):
+            raise
+        raise ValueError("Impossible d'enregistrer le registre d'agents personnalisés.") from exc
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+    return load_custom_agent_manifest(config_path)
 
 
 def load_custom_agent_definitions(path: str | Path | None = None) -> list[Agent]:
@@ -134,4 +192,4 @@ def load_custom_agent_definitions(path: str | Path | None = None) -> list[Agent]
     return agents
 
 
-__all__ = ["custom_agent_config_path", "load_custom_agent_definitions"]
+__all__ = ["custom_agent_config_path", "load_custom_agent_definitions", "load_custom_agent_manifest", "save_custom_agent_manifest"]
