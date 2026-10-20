@@ -106,8 +106,8 @@ def build_input(payload: dict[str, Any]) -> InterfaceInput:
         request_id=str(payload.get("request_id")) if payload.get("request_id") else str(uuid4()),
         correlation_id=payload.get("correlation_id"),
         session_id=payload.get("session_id"),
-        user_id=payload.get("user_id"),
-        project_id=payload.get("project_id"),
+        user_id=user_id,
+        project_id=project_id,
         metadata=metadata,
     )
 
