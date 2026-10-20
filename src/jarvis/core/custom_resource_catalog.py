@@ -20,7 +20,7 @@ MAX_CAPABILITIES = 32
 _ID_PATTERN = re.compile(r"^custom/[A-Za-z0-9][A-Za-z0-9._/-]{0,121}$")
 _CAPABILITY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
 _SUSPICIOUS_TEXT_PATTERN = re.compile(
-    r"(?:https?://|(?:api[_-]?key|access[_-]?token|client[_-]?secret|password)\\s*[:=])",
+    r"(?:https?://|(?:api[_-]?key|access[_-]?token|client[_-]?secret|password)\s*[:=])",
     re.IGNORECASE,
 )
 _ALLOWED_KINDS = {
