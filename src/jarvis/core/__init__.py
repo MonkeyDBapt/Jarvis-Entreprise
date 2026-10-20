@@ -60,7 +60,7 @@ __all__ = [
     "custom_resource_config_path", "load_custom_resource_descriptors",
     "custom_tool_config_path", "load_custom_tool_definitions",
     "custom_agent_config_path", "load_custom_agent_definitions",
-        "load_custom_agent_manifest", "save_custom_agent_manifest",
+    "load_custom_agent_manifest", "save_custom_agent_manifest",
     "SecurityControlledExecutor", "SecurityRule", "SpecializedBrick",
     "SpecializedBrickControl", "SpecializedBrickIntegration",
     "SpecializedBrickRegistry", "SupervisionDecision", "SupervisionEvaluator",
