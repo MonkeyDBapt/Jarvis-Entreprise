@@ -48,9 +48,9 @@ La CI couvre la résolution du modèle, le transport des paramètres et la compa
 La découverte est explicite et n'est pas lancée automatiquement au démarrage. Démarre d'abord Ollama et installe les modèles souhaités ; JARVIS ne télécharge aucun modèle :
 
 ```powershell
-.\\.venv\\Scripts\\python.exe -m jarvis.intelligence.config_cli discover-ollama
-.\\.venv\\Scripts\\python.exe -m jarvis.intelligence.config_cli list
-.\\.venv\\Scripts\\python.exe -m jarvis.intelligence.config_cli validate
+.\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli discover-ollama
+.\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli list
+.\.venv\Scripts\python.exe -m jarvis.intelligence.config_cli validate
 ```
 
 Par défaut, la commande contacte uniquement l'API indiquée par `http://127.0.0.1:11434`. Pour un autre endpoint choisi explicitement, utilise `--url` ou la variable `JARVIS_OLLAMA_URL`. Les URL avec identifiants intégrés, paramètres ou fragment sont refusées.
