@@ -94,6 +94,13 @@ _HTML = r'''<!doctype html>
         </select>
       </label>
       <div id="model-status" class="hint">Chargement des modèles déclarés…</div>
+      <label class="setting" for="preference-user-id">Identifiant de profil mémoire
+        <input id="preference-user-id" type="text" maxlength="128" value="local-user" autocomplete="off" />
+      </label>
+      <label class="setting" for="preference-project-id">Espace projet
+        <input id="preference-project-id" type="text" maxlength="128" value="default" autocomplete="off" />
+      </label>
+      <p class="hint">Ces identifiants servent uniquement à séparer le contexte mémoire. Ils sont conservés dans ce navigateur, pas dans un compte utilisateur.</p>
       <label class="setting" for="preference-language">Langue de réponse
         <select id="preference-language">
           <option value="fr">Français</option>
@@ -170,10 +177,13 @@ _HTML = r'''<!doctype html>
   const detailSelect = document.getElementById('preference-detail');
   const modelSelect = document.getElementById('preference-model');
   const modelStatus = document.getElementById('model-status');
+  const userIdInput = document.getElementById('preference-user-id');
+  const projectIdInput = document.getElementById('preference-project-id');
   const storageKey = 'jarvis-session-id';
   const preferencesStorageKey = 'jarvis-interaction-preferences';
   const voiceStorageKey = 'jarvis-speak-responses';
   const modelStorageKey = 'jarvis-selected-model';
+  const memoryScopeStorageKey = 'jarvis-memory-scope';
   let preferences = {language: 'fr', tone: 'professional', detail: 'balanced'};
   let speakResponses = localStorage.getItem(voiceStorageKey) === 'true';
   let recognition = null;
@@ -209,6 +219,38 @@ _HTML = r'''<!doctype html>
       ? 'Modèle préféré enregistré sur cet appareil.'
       : 'Sélection automatique des modèles activée.';
   }
+
+  function isValidScopeId(value) {
+    return value === '' || /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value);
+  }
+
+  function getMemoryScope() {
+    return {
+      user_id: userIdInput.value.trim(),
+      project_id: projectIdInput.value.trim()
+    };
+  }
+
+  function loadMemoryScope() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(memoryScopeStorageKey) || '{}');
+      if (typeof saved.user_id === 'string') userIdInput.value = saved.user_id;
+      if (typeof saved.project_id === 'string') projectIdInput.value = saved.project_id;
+    } catch (_) {}
+  }
+
+  function saveMemoryScope() {
+    const scope = getMemoryScope();
+    if (!isValidScopeId(scope.user_id) || !isValidScopeId(scope.project_id)) {
+      status.textContent = 'Identifiants mémoire invalides : utilisez 1 à 128 lettres, chiffres, points, tirets ou tirets bas.';
+      return;
+    }
+    localStorage.setItem(memoryScopeStorageKey, JSON.stringify(scope));
+    status.textContent = 'Portée mémoire enregistrée sur cet appareil.';
+  }
+
+  loadMemoryScope();
+  [userIdInput, projectIdInput].forEach(control => control.addEventListener('change', saveMemoryScope));
 
   async function loadAvailableModels() {
     try {
@@ -461,6 +503,12 @@ _HTML = r'''<!doctype html>
     event.preventDefault();
     const text = message.value.trim();
     if (!text || send.disabled) return;
+    const memoryScope = getMemoryScope();
+    if (!isValidScopeId(memoryScope.user_id) || !isValidScopeId(memoryScope.project_id)) {
+      status.textContent = 'Identifiants mémoire invalides : corrigez-les dans Personnalisation.';
+      return;
+    }
+    localStorage.setItem(memoryScopeStorageKey, JSON.stringify(memoryScope));
 
     addMessage(text, 'user');
     message.value = '';
@@ -473,7 +521,7 @@ _HTML = r'''<!doctype html>
         headers: {'Content-Type': 'application/json'},
         // Do not force multi-step planning for every chat turn. When omitted,
         // the decision core retains control over whether planning is necessary.
-        body: JSON.stringify({message: text, session_id: sessionId, preferences: getPreferences(), model_selection_id: modelSelect.value || null})
+        body: JSON.stringify({message: text, session_id: sessionId, preferences: getPreferences(), model_selection_id: modelSelect.value || null, user_id: memoryScope.user_id || null, project_id: memoryScope.project_id || null})
       });
       const data = await result.json();
       if (!result.ok || !data.success) {
