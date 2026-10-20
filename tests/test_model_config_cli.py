@@ -237,6 +237,15 @@ class ModelConfigCliTests(unittest.TestCase):
         self.assertEqual((first, second), (0, 0))
         self.assertEqual(len(registry), 1)
 
+    def test_discover_openai_compatible_rejects_invalid_catalog_without_creating_registry(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            response = io.BytesIO(json.dumps({"unexpected": []}).encode("utf-8"))
+            with patch("jarvis.intelligence.config_cli.urlopen", return_value=response):
+                result = discover_openai_compatible(path, "http://127.0.0.1:1234/v1")
+        self.assertEqual(result, 1)
+        self.assertFalse(path.exists())
+
     def test_discover_openai_compatible_rejects_credentials_and_missing_key_without_network(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "models.json"
