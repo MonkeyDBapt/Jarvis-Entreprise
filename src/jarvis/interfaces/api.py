@@ -143,7 +143,9 @@ class ApiApplication:
         orchestrator_factory: Callable[[], Any] | None = None,
         *,
         pipeline_factory: Callable[[], ProcessingPipeline] | None = None,
+        memory_api_host: str | None = None,
     ) -> None:
+        self._memory_api_host = memory_api_host or bind_host()
         if pipeline_factory is not None and orchestrator_factory is not None:
             raise ValueError("provide pipeline_factory or orchestrator_factory, not both")
 
@@ -192,7 +194,7 @@ class ApiApplication:
 
     def memory_management_allowed(self) -> bool:
         """Only expose user-memory management over a loopback-bound API."""
-        host = bind_host().strip().lower()
+        host = self._memory_api_host.strip().lower()
         return host in {"127.0.0.1", "localhost", "::1"}
 
     def _open_user_context_memory(self) -> UserContextMemory:
@@ -563,9 +565,10 @@ def create_server(
     application: ApiApplication | None = None,
 ) -> ThreadingHTTPServer:
     """Create a local HTTP server for the JARVIS browser/API interface."""
-    app = application or ApiApplication()
     resolved_host = bind_host() if host is None else host
     resolved_port = bind_port() if port is None else port
+    app = application or ApiApplication(memory_api_host=resolved_host)
+    app._memory_api_host = resolved_host
     return ThreadingHTTPServer((resolved_host, resolved_port), make_handler(app))
 
 
