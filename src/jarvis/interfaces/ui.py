@@ -438,7 +438,11 @@ _HTML = r'''<!doctype html>
     const button = projectOnly ? memoryDeleteProjectButton : memoryDeleteAllButton;
     button.disabled = true;
     try {
-      const params = new URLSearchParams({user_id: scope.user_id, confirm: 'true'});
+      const params = new URLSearchParams({
+        user_id: scope.user_id,
+        confirm: 'true',
+        scope: projectOnly ? 'project' : 'profile'
+      });
       if (projectOnly) params.set('project_id', scope.project_id);
       const response = await fetch('/v1/memories?' + params.toString(), {method: 'DELETE'});
       const payload = await response.json();
