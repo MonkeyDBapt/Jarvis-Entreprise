@@ -141,7 +141,7 @@ class Step4RoutingTests(unittest.TestCase):
                     "provider_configuration": {
                         "hermes_provider": "openai-api",
                         "base_url": "http://127.0.0.1:1234/v1",
-                        "api_mode": "openai",
+                        "api_mode": "chat_completions",
                     }
                 },
             )
@@ -165,7 +165,7 @@ class Step4RoutingTests(unittest.TestCase):
         self.assertEqual(runtime.calls[0]["model"], "my-model-v2")
         self.assertEqual(runtime.calls[0]["provider"], "openai-api")
         self.assertEqual(runtime.calls[0]["base_url"], "http://127.0.0.1:1234/v1")
-        self.assertEqual(runtime.calls[0]["api_mode"], "openai")
+        self.assertEqual(runtime.calls[0]["api_mode"], "chat_completions")
 
 
 if __name__ == "__main__":
