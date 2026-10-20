@@ -13,6 +13,7 @@ Ce document distingue les fonctions présentes dans le dépôt des fonctions ré
 - Mémoire opérationnelle et mémoire de contexte utilisateur séparées, avec portée et contrôles explicites.
 - Contrôles de permissions, autonomie bornée, journalisation, vérification et fallback borné.
 - Préférences d'interaction : langue (français/anglais), ton et niveau de détail. Les valeurs sont autorisées par liste, conservées dans le navigateur et ne peuvent pas modifier les permissions.
+- Portée mémoire : l'interface permet de définir des identifiants de profil utilisateur et de projet, conservés localement et transmis à l'API ; cela ne constitue pas encore un panneau de sauvegarde/oubli des souvenirs.
 - Lecture vocale facultative par la synthèse du navigateur.
 - Dictée vocale facultative par l'API de reconnaissance du navigateur ; le texte reconnu reste modifiable avant envoi.
 - Registre de modèles local optionnel, sélecteur Web de modèles déclarés et routage automatique à partir des capacités requises.
