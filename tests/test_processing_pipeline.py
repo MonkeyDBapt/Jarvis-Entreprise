@@ -53,6 +53,57 @@ class ProcessingPipelineTests(unittest.TestCase):
         self.assertEqual(len(orchestrator.agents), 1)
         self.assertEqual(orchestrator.agents[0].configuration["model"], "test-model")
 
+    def test_pipeline_registers_explicitly_selected_custom_agent(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "agents.json"
+            manifest.write_text(json.dumps({
+                "version": 1,
+                "agents": [{
+                    "id": "custom/researcher",
+                    "name": "Researcher",
+                    "role": "research assistant",
+                    "description": "Summarize supplied sources.",
+                    "capabilities": ["research.summarize"],
+                    "model": "qwen3:4b",
+                }],
+            }), encoding="utf-8")
+            orchestrator = FakeOrchestrator()
+            value = InterfaceInput(
+                interface_id="cli",
+                payload={"message": "Analyse ces sources", "agent_id": "custom/researcher"},
+                request_id="request-custom-agent",
+            )
+            with patch.dict("os.environ", {"JARVIS_CUSTOM_AGENTS_CONFIG": str(manifest)}):
+                output = asyncio.run(
+                    ProcessingPipeline("cli", orchestrator_factory=lambda: orchestrator).process(value)
+                )
+
+        self.assertTrue(output.success)
+        self.assertEqual(orchestrator.requests[0].agent_id, "custom/researcher")
+        custom = next(agent for agent in orchestrator.agents if agent.id == "custom/researcher")
+        self.assertEqual(custom.configuration["model"], "qwen3:4b")
+        self.assertEqual(custom.role, "research assistant")
+
+    def test_pipeline_rejects_missing_or_disabled_custom_agent(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "agents.json"
+            manifest.write_text(json.dumps({
+                "version": 1,
+                "agents": [{"id": "custom/disabled", "name": "Disabled", "enabled": False}],
+            }), encoding="utf-8")
+            value = InterfaceInput(
+                interface_id="cli",
+                payload={"message": "Do work", "agent_id": "custom/disabled"},
+                request_id="request-disabled-agent",
+            )
+            with patch.dict("os.environ", {"JARVIS_CUSTOM_AGENTS_CONFIG": str(manifest)}):
+                output = asyncio.run(
+                    ProcessingPipeline("cli", orchestrator_factory=FakeOrchestrator).process(value)
+                )
+
+        self.assertFalse(output.success)
+        self.assertIn("absent, désactivé ou invalide", output.error or "")
+
     def test_pipeline_builds_personality_profile_from_preferences(self) -> None:
         pipeline = ProcessingPipeline("api", orchestrator_factory=FakeOrchestrator)
         try:
