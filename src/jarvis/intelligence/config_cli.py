@@ -86,7 +86,11 @@ def _write_config(path: Path, document: dict[str, object]) -> None:
 
 def discover_ollama(path: Path, endpoint: str = "http://127.0.0.1:11434", timeout: float = 3.0) -> int:
     """Discover locally available Ollama models without downloading or overwriting any model."""
-    parsed = urlsplit(endpoint.strip())
+    try:
+        parsed = urlsplit(endpoint.strip())
+    except ValueError as exc:
+        print(f"URL Ollama invalide : {exc}", file=sys.stderr)
+        return 1
     if (
         parsed.scheme not in {"http", "https"}
         or not parsed.hostname
