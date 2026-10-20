@@ -80,6 +80,15 @@ class UserContextMemoryTests(unittest.TestCase):
             manual.metadata["expires_at"],
         )
 
+    def test_user_context_reads_retention_policy_from_environment(self) -> None:
+        with patch.dict("os.environ", {"JARVIS_MEMORY_RETENTION_DAYS_CONVERSATION": "14"}):
+            managed = UserContextMemory(self.store, self.retriever)
+            memory = managed.remember(
+                UserContextItem("Contexte à durée limitée", UserContextCategory.CONVERSATION, "user-env")
+            )
+        self.assertEqual(memory.metadata["retention_policy_days"], 14)
+        self.assertIn("expires_at", memory.metadata)
+
     def test_retention_policy_environment_validation(self) -> None:
         policy = MemoryRetentionPolicy.from_environment({
             "JARVIS_MEMORY_RETENTION_DAYS_PREFERENCE": "30",
