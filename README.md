@@ -97,6 +97,18 @@ Le suivi des fonctions présentes, des limites connues et des actions restantes 
 
 ## Configuration du registre de modèles
 
-Le registre optionnel est chargé depuis `.data/models.json` ou depuis le chemin défini par `JARVIS_MODELS_CONFIG`. Il permet au cœur décisionnel de sélectionner parmi les modèles déclarés et à l'interface Web d'afficher un sélecteur. Sans registre, JARVIS conserve le modèle par défaut configuré dans Hermes.
+Le registre optionnel est chargé depuis **.data/models.json** ou depuis le chemin défini par **JARVIS_MODELS_CONFIG**. Le questionnaire guidé évite d'éditer le JSON à la main :
 
-Exemple sans secrets : `config/models.example.json`. Guide et schéma : [docs/model-registry.md](docs/model-registry.md). Les identifiants de modèle doivent correspondre à un fournisseur déjà configuré dans Hermes ; le registre ne configure aucune clé API.
+```powershell
+.\.venv\Scripts\jarvis-models.exe configure
+.\.venv\Scripts\jarvis-models.exe list
+.\.venv\Scripts\jarvis-doctor.exe
+```
+
+Il permet au cœur décisionnel de sélectionner parmi les modèles déclarés et à l'interface Web d'afficher un sélecteur. Sans registre, JARVIS conserve le modèle par défaut configuré dans Hermes.
+
+Exemple sans secrets : **config/models.example.json**. Guide et schéma : [docs/model-registry.md](docs/model-registry.md). Les identifiants doivent correspondre à un fournisseur déjà configuré dans Hermes ; le registre ne configure aucune clé API.
+
+## État actuel et prochaines étapes
+
+Le suivi des fonctions présentes, des limites connues et des actions restantes est centralisé dans [docs/etat-actuel-et-reste-a-faire.md](docs/etat-actuel-et-reste-a-faire.md). Ce document distingue la validation CI des tests réels sur le PC cible.
