@@ -304,6 +304,8 @@ class UserContextMemory:
         Sensitive entries are excluded unless explicitly authorized.
         """
         self._scope(user_id, project_id)
+        if project_id is not None and not project_id.strip():
+            raise ValueError("project_id doit être un identifiant non vide ou None.")
         list_by_metadata = getattr(self.store, "list_by_metadata", None)
         if not callable(list_by_metadata):
             raise NotImplementedError("Le stockage ne prend pas en charge l'export complet des mémoires.")
@@ -329,6 +331,8 @@ class UserContextMemory:
         including global profile memories and inactive/expired entries.
         """
         self._scope(user_id, project_id)
+        if project_id is not None and not project_id.strip():
+            raise ValueError("project_id doit être un identifiant non vide ou None.")
         list_by_metadata = getattr(self.store, "list_by_metadata", None)
         if not callable(list_by_metadata):
             raise NotImplementedError("Le stockage ne prend pas en charge la suppression complète des mémoires.")
