@@ -15,7 +15,10 @@ from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.interfaces.ui import content_bytes
 from jarvis.intelligence import ModelCapability, load_model_registry, model_usage_for_selection
 from jarvis.capabilities import BUILTIN_CAPABILITIES
-from jarvis.core import Agent, AgentRegistry, CapabilityRegistry, ResourceCatalog, synchronize_resource_catalog
+from jarvis.core import (
+    Agent, AgentRegistry, CapabilityRegistry, ResourceCatalog,
+    load_custom_resource_descriptors, synchronize_resource_catalog,
+)
 from jarvis.integrations.tool_boundary import build_default_tool_registry
 from jarvis.pipeline import ProcessingPipeline
 from jarvis.voice import (
@@ -227,6 +230,10 @@ class ApiApplication:
             capabilities=capabilities,
             tools=tools,
         )
+        # Custom entries are descriptive metadata only and live in a separate
+        # namespace; they cannot replace built-in models, agents, tools or capabilities.
+        for descriptor in load_custom_resource_descriptors():
+            catalog.register(descriptor)
         return [
             {
                 "id": resource.id,
