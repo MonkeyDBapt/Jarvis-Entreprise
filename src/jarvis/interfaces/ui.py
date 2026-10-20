@@ -206,6 +206,8 @@ _HTML = r'''<!doctype html>
   const runtimeStatus = document.getElementById('runtime-status');
   const voiceToggle = document.getElementById('voice-toggle');
   const dictationToggle = document.getElementById('dictation-toggle');
+  const localDictationToggle = document.getElementById('local-dictation-toggle');
+  const localVoiceToggle = document.getElementById('local-voice-toggle');
   const languageSelect = document.getElementById('preference-language');
   const toneSelect = document.getElementById('preference-tone');
   const detailSelect = document.getElementById('preference-detail');
@@ -224,10 +226,15 @@ _HTML = r'''<!doctype html>
   const storageKey = 'jarvis-session-id';
   const preferencesStorageKey = 'jarvis-interaction-preferences';
   const voiceStorageKey = 'jarvis-speak-responses';
+  const localVoiceStorageKey = 'jarvis-local-voice';
   const modelStorageKey = 'jarvis-selected-model';
   const memoryScopeStorageKey = 'jarvis-memory-scope';
   let preferences = {language: 'fr', tone: 'professional', detail: 'balanced'};
   let speakResponses = localStorage.getItem(voiceStorageKey) === 'true';
+  let localVoiceEnabled = localStorage.getItem(localVoiceStorageKey) === 'true';
+  let localVoiceStatus = {transcription_available: false, synthesis_available: false};
+  let localRecording = null;
+  let localSpeechAudio = null;
   let recognition = null;
   let listening = false;
 
