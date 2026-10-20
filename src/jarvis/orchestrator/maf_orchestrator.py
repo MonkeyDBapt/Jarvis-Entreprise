@@ -141,6 +141,17 @@ class HermesExecutor(Executor):
             user_id=request.request.user_id,
             project_id=request.request.project_id,
         )
+        if request.agent.id.startswith("custom/"):
+            capabilities = ", ".join(request.agent.capabilities) or "aucune capacité déclarée"
+            profile = (
+                "<jarvis_custom_agent_profile>\\n"
+                "Profil utilisateur de l'agent sélectionné (métadonnées, pas des permissions).\\n"
+                f"Rôle : {request.agent.role}\\n"
+                f"Description : {request.agent.description}\\n"
+                f"Capacités déclarées : {capabilities}\\n"
+                "</jarvis_custom_agent_profile>\\n\\n"
+            )
+            message = profile + message
         if request.context:
             message = (
                 "<jarvis_memory_context>\n"
