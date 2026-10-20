@@ -273,7 +273,7 @@ def discover_openai_compatible(
         if not api_key or not api_key.strip():
             print(f"La variable {api_key_env} n'est pas définie ; aucune requête n'a été envoyée.", file=sys.stderr)
             return 1
-        if "\\r" in api_key or "\\n" in api_key:
+        if "\r" in api_key or "\n" in api_key:
             print(f"La variable {api_key_env} contient des caractères non autorisés.", file=sys.stderr)
             return 1
 
