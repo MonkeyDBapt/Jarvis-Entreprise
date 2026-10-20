@@ -157,7 +157,13 @@ def discover_ollama(path: Path, endpoint: str = "http://127.0.0.1:11434", timeou
             continue
         name = name.strip()
         stable_id = "ollama-" + _slug(name)
-        if stable_id in existing_ids or ("ollama", name) in existing_pairs:
+        if ("ollama", name) in existing_pairs:
+            continue
+        if stable_id in existing_ids:
+            print(
+                f"Identifiant '{stable_id}' déjà utilisé ; le modèle Ollama '{name}' est ignoré.",
+                file=sys.stderr,
+            )
             continue
         if any(candidate["id"] == stable_id for candidate in discovered):
             print(f"Identifiant ambigu ignoré pour le modèle Ollama '{name}'.", file=sys.stderr)
