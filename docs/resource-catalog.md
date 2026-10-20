@@ -23,3 +23,11 @@ Les ressources désactivées restent visibles avec enabled=false, mais ne sont p
 ## Validation
 
 La CI couvre les cinq types de registres, les identifiants namespacés, la répétition sans doublons, la suppression des entrées périmées, la conservation des ressources hors périmètre et l'absence de copie des secrets. Le catalogue reste un instantané : les appelants doivent relancer la synchronisation après toute modification d'un registre.
+
+## API de découverte en lecture seule
+
+L'endpoint local `GET /v1/resources` renvoie un instantané trié par identifiant avec `id`, `kind`, `name`, `description`, `capabilities`, `constraints`, `metadata` et `enabled`. Il reconstruit le catalogue à chaque requête : les changements du registre local de modèles sont donc visibles à la requête suivante.
+
+Le snapshot expose les modèles déclarés, l'agent opérationnel JARVIS, les capacités intégrées et les outils par défaut. Il ne renvoie ni endpoint fournisseur, ni paramètres arbitraires, ni valeur ou référence de secret. Cette route est strictement en lecture seule : elle n'exécute aucun outil et ne modifie aucune permission.
+
+**Limite actuelle :** les agents et outils personnalisés créés uniquement dans la mémoire d'un orchestrateur de requête ne constituent pas encore des registres persistants partagés avec l'API. Ils ne peuvent donc pas apparaître dans ce snapshot par défaut. L'architecture de synchronisation reste conçue pour accepter les registres spécialisés réels lorsqu'ils seront persistés ou injectés dans l'application.
