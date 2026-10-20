@@ -148,6 +148,7 @@ class ModelConfigCliTests(unittest.TestCase):
                 for endpoint in (
                     "http://user:password@127.0.0.1:11434",
                     "http://127.0.0.1:99999",
+                    "http://127.0.0.1:11434/v1",
                 ):
                     self.assertEqual(discover_ollama(path, endpoint=endpoint), 1)
         self.assertFalse(path.exists())
@@ -168,10 +169,11 @@ class ModelConfigCliTests(unittest.TestCase):
             original = '{"version": 1, "models": "not-a-list"}'
             path.write_text(original, encoding="utf-8")
             response = io.BytesIO(json.dumps({"models": [{"name": "qwen3:4b"}]}).encode("utf-8"))
-            with patch("jarvis.intelligence.config_cli.urlopen", return_value=response):
+            with patch("jarvis.intelligence.config_cli.urlopen", return_value=response) as opener:
                 result = discover_ollama(path)
             self.assertEqual(result, 1)
             self.assertEqual(path.read_text(encoding="utf-8"), original)
+            opener.assert_not_called()
 
     def test_configure_refuses_placeholder_model_id(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
