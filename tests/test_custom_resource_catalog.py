@@ -70,6 +70,13 @@ class CustomResourceCatalogTests(unittest.TestCase):
                 with self.subTest(index=index), self.assertRaises(ValueError):
                     load_custom_resource_descriptors(path)
 
+    def test_rejects_non_utf8_registry_without_leaking_decode_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "resources.json"
+            path.write_bytes(b"\\xff\\xfe")
+            with self.assertRaises(ValueError):
+                load_custom_resource_descriptors(path)
+
     def test_rejects_unsupported_schema_and_oversized_file(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "resources.json"
