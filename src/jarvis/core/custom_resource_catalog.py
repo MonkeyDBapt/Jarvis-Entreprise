@@ -16,7 +16,7 @@ from .resource import ResourceDescriptor, ResourceKind
 MAX_FILE_BYTES = 1_048_576
 MAX_RESOURCES = 500
 MAX_CAPABILITIES = 32
-_ID_PATTERN = re.compile(r"^custom/[A-Za-z0-9][A-Za-z0-9._/-]{0,121}$")
+_ID_PATTERN = re.compile(r"^custom/[A-Za-z0-9][A-Za-z0-9._/-]{0,120}$")
 _CAPABILITY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
 _SUSPICIOUS_TEXT_PATTERN = re.compile(
     r"(?:https?://|(?:api[_-]?key|access[_-]?token|client[_-]?secret|password)\s*[:=])",
