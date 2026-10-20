@@ -17,7 +17,8 @@ from jarvis.intelligence import ModelCapability, load_model_registry, model_usag
 from jarvis.capabilities import BUILTIN_CAPABILITIES
 from jarvis.core import (
     Agent, AgentRegistry, CapabilityRegistry, ResourceCatalog,
-    load_custom_resource_descriptors, load_custom_agent_definitions, synchronize_resource_catalog,
+    load_custom_resource_descriptors, load_custom_agent_definitions,
+    load_custom_agent_manifest, save_custom_agent_manifest, synchronize_resource_catalog,
 )
 from jarvis.integrations.tool_boundary import build_default_tool_registry
 from jarvis.pipeline import ProcessingPipeline
@@ -33,6 +34,7 @@ from jarvis.personality import profile_from_preferences
 from jarvis.runtime import HermesAdapter, bind_host, bind_port, data_dir
 
 INTERFACE_ID = "api"
+MAX_CUSTOM_AGENT_MANIFEST_BYTES = 1_048_576
 
 
 class ApiValidationError(ValueError):
@@ -208,6 +210,24 @@ class ApiApplication:
             return pipeline.list_sessions(limit=limit)
         finally:
             pipeline.close()
+
+    def get_custom_agent_profiles(self) -> list[dict[str, object]]:
+        """Expose the validated editable custom-agent manifest for loopback management."""
+        document = load_custom_agent_manifest()
+        entries = document.get("agents")
+        if not isinstance(entries, list):
+            raise ValueError("Le registre d'agents doit contenir une liste.")
+        return [dict(entry) for entry in entries if isinstance(entry, dict)]
+
+    def save_custom_agent_profiles(self, entries: object) -> list[dict[str, object]]:
+        """Validate and atomically persist custom-agent profiles."""
+        if not isinstance(entries, list):
+            raise ValueError("Le champ 'agents' doit être une liste.")
+        document = save_custom_agent_manifest({"version": 1, "agents": entries})
+        saved = document.get("agents")
+        if not isinstance(saved, list):
+            raise ValueError("Le registre enregistré est invalide.")
+        return [dict(entry) for entry in saved if isinstance(entry, dict)]
 
     def get_custom_agents(self) -> list[dict[str, object]]:
         """Expose enabled custom-agent profiles without runtime configuration or secrets."""
@@ -591,6 +611,23 @@ def make_handler(application: ApiApplication):
                     "runtime": readiness,
                 })
                 return
+            if self.path == "/v1/agents/manage":
+                if not application.custom_agents_allowed():
+                    self._send_json(
+                        HTTPStatus.FORBIDDEN,
+                        {"error": "Custom agent management is available only on loopback."},
+                    )
+                    return
+                try:
+                    profiles = application.get_custom_agent_profiles()
+                except Exception:
+                    self._send_json(
+                        HTTPStatus.INTERNAL_SERVER_ERROR,
+                        {"error": "Custom agent registry unavailable; validate the local configuration."},
+                    )
+                    return
+                self._send_json(HTTPStatus.OK, {"agents": profiles})
+                return
             if self.path == "/v1/agents":
                 if not application.custom_agents_allowed():
                     self._send_json(
@@ -829,6 +866,62 @@ def make_handler(application: ApiApplication):
             else:
                 status = HTTPStatus.INTERNAL_SERVER_ERROR
             self._send_json(status, _output_dict(output))
+
+        def do_PUT(self) -> None:  # noqa: N802
+            if urlparse(self.path).path != "/v1/agents/manage":
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                return
+            if not application.custom_agents_allowed():
+                self._send_json(
+                    HTTPStatus.FORBIDDEN,
+                    {"error": "Custom agent management is available only on loopback."},
+                )
+                return
+            origin = self.headers.get("Origin")
+            if origin:
+                parsed_origin = urlparse(origin)
+                request_host = self.headers.get("Host", "").strip().lower()
+                if (
+                    parsed_origin.scheme not in {"http", "https"}
+                    or not parsed_origin.netloc
+                    or parsed_origin.netloc.lower() != request_host
+                ):
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Cross-origin agent management is not allowed."})
+                    return
+            content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+            if content_type != "application/json":
+                self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Content-Type must be application/json."})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Content-Length must be an integer."})
+                return
+            if length <= 0:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "request body is empty"})
+                return
+            if length > MAX_CUSTOM_AGENT_MANIFEST_BYTES:
+                self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Agent manifest exceeds the size limit."})
+                return
+            raw_body = self.rfile.read(length)
+            if len(raw_body) != length:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "request body ended before Content-Length."})
+                return
+            try:
+                payload = json.loads(raw_body.decode("utf-8"))
+                if not isinstance(payload, dict) or set(payload) != {"agents"}:
+                    raise ValueError("request body must contain only an 'agents' list")
+                profiles = application.save_custom_agent_profiles(payload.get("agents"))
+            except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+            except Exception:
+                self._send_json(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    {"error": "Custom agent registry could not be saved."},
+                )
+                return
+            self._send_json(HTTPStatus.OK, {"agents": profiles})
 
         def do_DELETE(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)

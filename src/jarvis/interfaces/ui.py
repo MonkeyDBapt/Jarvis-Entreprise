@@ -109,6 +109,40 @@ _HTML = r'''<!doctype html>
         </select>
       </label>
       <div id="agent-status" class="hint">Chargement des agents personnalisés…</div>
+      <details id="agent-management" class="settings-subsection">
+        <summary>Gérer les agents personnalisés</summary>
+        <label class="setting" for="agent-profile-picker">Profil à modifier
+          <select id="agent-profile-picker"><option value="">Nouvel agent…</option></select>
+        </label>
+        <label class="setting" for="agent-profile-id">Identifiant stable
+          <input id="agent-profile-id" type="text" maxlength="128" placeholder="custom/researcher" autocomplete="off" />
+        </label>
+        <label class="setting" for="agent-profile-name">Nom
+          <input id="agent-profile-name" type="text" maxlength="120" autocomplete="off" />
+        </label>
+        <label class="setting" for="agent-profile-role">Rôle
+          <input id="agent-profile-role" type="text" maxlength="120" autocomplete="off" />
+        </label>
+        <label class="setting" for="agent-profile-description">Description
+          <textarea id="agent-profile-description" maxlength="500" rows="3"></textarea>
+        </label>
+        <label class="setting" for="agent-profile-capabilities">Capacités déclarées (séparées par des virgules)
+          <input id="agent-profile-capabilities" type="text" maxlength="2100" placeholder="analysis, research.summarize" autocomplete="off" />
+        </label>
+        <label class="setting" for="agent-profile-model">Modèle par défaut (facultatif)
+          <input id="agent-profile-model" type="text" maxlength="200" autocomplete="off" />
+        </label>
+        <label class="setting" for="agent-profile-enabled">
+          <input id="agent-profile-enabled" type="checkbox" checked />
+          Agent activé
+        </label>
+        <div class="voice-controls">
+          <button id="agent-profile-new" type="button">Nouveau</button>
+          <button id="agent-profile-save" type="button">Enregistrer</button>
+          <button id="agent-profile-delete" type="button" disabled>Supprimer</button>
+        </div>
+        <div id="agent-management-status" class="hint" role="status">La gestion est disponible uniquement sur une API liée à loopback.</div>
+      </details>
       <label class="setting" for="preference-user-id">Identifiant de profil mémoire
         <input id="preference-user-id" type="text" maxlength="128" value="local-user" autocomplete="off" />
       </label>
@@ -221,6 +255,18 @@ _HTML = r'''<!doctype html>
   const modelStatus = document.getElementById('model-status');
   const agentSelect = document.getElementById('preference-agent');
   const agentStatus = document.getElementById('agent-status');
+  const agentManagementStatus = document.getElementById('agent-management-status');
+  const agentProfilePicker = document.getElementById('agent-profile-picker');
+  const agentProfileId = document.getElementById('agent-profile-id');
+  const agentProfileName = document.getElementById('agent-profile-name');
+  const agentProfileRole = document.getElementById('agent-profile-role');
+  const agentProfileDescription = document.getElementById('agent-profile-description');
+  const agentProfileCapabilities = document.getElementById('agent-profile-capabilities');
+  const agentProfileModel = document.getElementById('agent-profile-model');
+  const agentProfileEnabled = document.getElementById('agent-profile-enabled');
+  const agentProfileNewButton = document.getElementById('agent-profile-new');
+  const agentProfileSaveButton = document.getElementById('agent-profile-save');
+  const agentProfileDeleteButton = document.getElementById('agent-profile-delete');
   const userIdInput = document.getElementById('preference-user-id');
   const projectIdInput = document.getElementById('preference-project-id');
   const memoryContentInput = document.getElementById('memory-content');
@@ -247,6 +293,8 @@ _HTML = r'''<!doctype html>
   let localSpeechAudioUrl = null;
   let recognition = null;
   let listening = false;
+  let editableAgentProfiles = [];
+  let editingAgentId = null;
 
   function loadPreferences() {
     const defaults = {language: 'fr', tone: 'professional', detail: 'balanced'};
@@ -535,6 +583,11 @@ _HTML = r'''<!doctype html>
       const payload = await response.json();
       if (!response.ok || !Array.isArray(payload.agents)) throw new Error('Liste d’agents invalide');
       const agents = payload.agents;
+      agentSelect.replaceChildren();
+      const defaultOption = document.createElement('option');
+      defaultOption.value = '';
+      defaultOption.textContent = 'Automatique (JARVIS Assistant)';
+      agentSelect.appendChild(defaultOption);
       agents.forEach(agent => {
         if (!agent || typeof agent.id !== 'string' || typeof agent.name !== 'string') return;
         const option = document.createElement('option');
@@ -557,6 +610,151 @@ _HTML = r'''<!doctype html>
     }
   }
 
+  function renderEditableAgentProfiles() {
+    agentProfilePicker.replaceChildren();
+    const newOption = document.createElement('option');
+    newOption.value = '';
+    newOption.textContent = 'Nouvel agent…';
+    agentProfilePicker.appendChild(newOption);
+    editableAgentProfiles.forEach(profile => {
+      const option = document.createElement('option');
+      option.value = profile.id;
+      option.textContent = profile.name + (profile.enabled === false ? ' (désactivé)' : '');
+      agentProfilePicker.appendChild(option);
+    });
+    if (editingAgentId) agentProfilePicker.value = editingAgentId;
+  }
+
+  function clearAgentProfileForm() {
+    editingAgentId = null;
+    agentProfilePicker.value = '';
+    agentProfileId.value = '';
+    agentProfileId.disabled = false;
+    agentProfileName.value = '';
+    agentProfileRole.value = 'general assistant';
+    agentProfileDescription.value = '';
+    agentProfileCapabilities.value = '';
+    agentProfileModel.value = '';
+    agentProfileEnabled.checked = true;
+    agentProfileDeleteButton.disabled = true;
+  }
+
+  function selectEditableAgentProfile(profileId) {
+    const profile = editableAgentProfiles.find(item => item.id === profileId);
+    if (!profile) {
+      clearAgentProfileForm();
+      return;
+    }
+    editingAgentId = profile.id;
+    agentProfileId.value = profile.id;
+    agentProfileId.disabled = true;
+    agentProfileName.value = profile.name || '';
+    agentProfileRole.value = profile.role || 'general assistant';
+    agentProfileDescription.value = profile.description || '';
+    agentProfileCapabilities.value = Array.isArray(profile.capabilities) ? profile.capabilities.join(', ') : '';
+    agentProfileModel.value = profile.model || '';
+    agentProfileEnabled.checked = profile.enabled !== false;
+    agentProfileDeleteButton.disabled = false;
+  }
+
+  async function loadEditableAgentProfiles() {
+    try {
+      const response = await fetch('/v1/agents/manage', {headers: {Accept: 'application/json'}});
+      const payload = await response.json();
+      if (!response.ok || !Array.isArray(payload.agents)) {
+        throw new Error(payload.error || 'Gestion des agents indisponible.');
+      }
+      editableAgentProfiles = payload.agents;
+      renderEditableAgentProfiles();
+      clearAgentProfileForm();
+      agentManagementStatus.textContent = editableAgentProfiles.length
+        ? editableAgentProfiles.length + ' profil(s) enregistré(s). Les capacités restent déclaratives et ne donnent aucun droit.'
+        : 'Aucun profil personnalisé. Crée un agent pour l’ajouter au sélecteur.';
+    } catch (_) {
+      agentManagementStatus.textContent = 'Gestion désactivée : démarre JARVIS sur une adresse loopback et vérifie le registre local.';
+      [agentProfilePicker, agentProfileId, agentProfileName, agentProfileRole, agentProfileDescription,
+        agentProfileCapabilities, agentProfileModel, agentProfileEnabled, agentProfileNewButton,
+        agentProfileSaveButton, agentProfileDeleteButton].forEach(control => { control.disabled = true; });
+    }
+  }
+
+  async function persistEditableAgentProfiles(nextProfiles, successMessage) {
+    agentProfileSaveButton.disabled = true;
+    agentProfileDeleteButton.disabled = true;
+    try {
+      const response = await fetch('/v1/agents/manage', {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+        body: JSON.stringify({agents: nextProfiles})
+      });
+      const payload = await response.json();
+      if (!response.ok || !Array.isArray(payload.agents)) {
+        throw new Error(payload.error || 'Impossible d’enregistrer les profils.');
+      }
+      editableAgentProfiles = payload.agents;
+      renderEditableAgentProfiles();
+      clearAgentProfileForm();
+      agentManagementStatus.textContent = successMessage;
+      await loadAvailableAgents();
+    } catch (error) {
+      agentManagementStatus.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      agentProfileSaveButton.disabled = false;
+      agentProfileDeleteButton.disabled = !editingAgentId;
+    }
+  }
+
+  async function saveEditableAgentProfile() {
+    const id = agentProfileId.value.trim();
+    const name = agentProfileName.value.trim();
+    if (!id || !name) {
+      agentManagementStatus.textContent = 'L’identifiant et le nom sont obligatoires.';
+      return;
+    }
+    const capabilities = agentProfileCapabilities.value
+      .split(',')
+      .map(value => value.trim())
+      .filter(Boolean);
+    const profile = {
+      id,
+      name,
+      role: agentProfileRole.value.trim() || 'general assistant',
+      description: agentProfileDescription.value,
+      capabilities,
+      model: agentProfileModel.value.trim(),
+      enabled: agentProfileEnabled.checked
+    };
+    const nextProfiles = editableAgentProfiles.slice();
+    if (editingAgentId) {
+      const index = nextProfiles.findIndex(item => item.id === editingAgentId);
+      if (index < 0) {
+        agentManagementStatus.textContent = 'Ce profil n’existe plus. Recharge la liste avant de continuer.';
+        return;
+      }
+      nextProfiles[index] = profile;
+    } else {
+      if (nextProfiles.some(item => item.id === id)) {
+        agentManagementStatus.textContent = 'Cet identifiant existe déjà.';
+        return;
+      }
+      nextProfiles.push(profile);
+    }
+    await persistEditableAgentProfiles(nextProfiles, 'Profil enregistré. Les capacités déclarées ne modifient pas les permissions.');
+  }
+
+  async function deleteEditableAgentProfile() {
+    if (!editingAgentId) return;
+    const profile = editableAgentProfiles.find(item => item.id === editingAgentId);
+    if (!profile || !window.confirm('Supprimer le profil « ' + profile.name + ' » ? Cette action ne supprime pas les sessions ni les souvenirs.')) return;
+    const nextProfiles = editableAgentProfiles.filter(item => item.id !== editingAgentId);
+    await persistEditableAgentProfiles(nextProfiles, 'Profil supprimé. Les sessions et souvenirs sont conservés.');
+  }
+
+  agentProfilePicker.addEventListener('change', () => selectEditableAgentProfile(agentProfilePicker.value));
+  agentProfileNewButton.addEventListener('click', clearAgentProfileForm);
+  agentProfileSaveButton.addEventListener('click', saveEditableAgentProfile);
+  agentProfileDeleteButton.addEventListener('click', deleteEditableAgentProfile);
+
   function saveAgentSelection() {
     localStorage.setItem(agentStorageKey, agentSelect.value);
     status.textContent = agentSelect.value
@@ -566,7 +764,7 @@ _HTML = r'''<!doctype html>
 
   agentSelect.addEventListener('change', saveAgentSelection);
   loadAvailableAgents();
-
+  loadEditableAgentProfiles();
 
   preferences = loadPreferences();
   languageSelect.value = preferences.language;
