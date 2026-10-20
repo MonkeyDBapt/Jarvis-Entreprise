@@ -710,6 +710,11 @@ _HTML = r'''<!doctype html>
     localDictationToggle.title = localVoiceStatus.transcription_available
       ? 'Transcrire localement avec Whisper.cpp ; le microphone reste sur cet appareil.'
       : 'Dictée locale indisponible : configurez JARVIS_WHISPER_CPP et JARVIS_WHISPER_MODEL.';
+    const browserVoiceAvailable = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+    voiceToggle.disabled = !browserVoiceAvailable && !localVoiceStatus.synthesis_available;
+    voiceToggle.title = browserVoiceAvailable || localVoiceStatus.synthesis_available
+      ? 'Lire les prochaines réponses à voix haute.'
+      : 'Aucun moteur de synthèse vocale disponible.';
     localVoiceToggle.disabled = !localVoiceStatus.synthesis_available;
     localVoiceToggle.title = localVoiceStatus.synthesis_available
       ? 'Utiliser Piper installé localement pour lire les réponses.'
@@ -892,7 +897,7 @@ _HTML = r'''<!doctype html>
     localStorage.setItem(voiceStorageKey, String(speakResponses));
     voiceToggle.textContent = speakResponses ? 'Voix : activée' : 'Voix : désactivée';
     voiceToggle.setAttribute('aria-pressed', String(speakResponses));
-    if (!speakResponses && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (!speakResponses) stopSpeechPlayback();
   });
 
   [languageSelect, toneSelect, detailSelect].forEach(control => {
