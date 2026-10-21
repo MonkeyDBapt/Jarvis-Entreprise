@@ -666,6 +666,43 @@ class JarvisOrchestrator:
                     },
                 )
                 plan = self.planner.plan(request.message, task=task)
+                if request.agent_id is None:
+                    # For capability steps without an explicit agent, choose only
+                    # an active agent already assigned and authorized for that capability.
+                    # This selects an existing permission; it never grants one.
+                    resolved_plan_steps = []
+                    for planned_step in plan.steps:
+                        if planned_step.capability_id is not None and planned_step.agent_id is None:
+                            criteria = AgentSelectionCriteria(
+                                role=planned_step.role,
+                                capabilities=planned_step.required_capabilities,
+                                pole_id=planned_step.pole_id,
+                                team_id=planned_step.team_id,
+                            )
+                            candidates = self.assignment.select(criteria)
+                            authorized = [
+                                candidate
+                                for candidate in candidates
+                                if self.lifecycle.is_active(candidate.id)
+                                and self.security_executor.can_execute(
+                                    candidate.id, candidate.id, planned_step.capability_id
+                                )
+                            ]
+                            if not authorized:
+                                raise LookupError(
+                                    f"Aucun agent actif et autorisé ne peut exécuter "
+                                    f"la capacité '{planned_step.capability_id}'."
+                                )
+                            planned_step = replace(planned_step, agent_id=authorized[0].id)
+                        resolved_plan_steps.append(planned_step)
+                    if tuple(resolved_plan_steps) != plan.steps:
+                        plan = ExecutionPlan(
+                            plan.goal,
+                            plan.analysis,
+                            tuple(resolved_plan_steps),
+                            plan.strategy,
+                            plan.metadata,
+                        )
                 completed: list[tuple[str, str]] = []
                 revisions = 0
                 agent = None
