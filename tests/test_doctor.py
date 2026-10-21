@@ -1,10 +1,12 @@
 import json
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-from jarvis.doctor import check_data_directory, check_hermes, check_model_registry, check_package
+from jarvis.doctor import check_data_directory, check_hermes, check_model_registry, check_package, main
 
 
 class DoctorTests(unittest.TestCase):
@@ -122,6 +124,33 @@ class DoctorTests(unittest.TestCase):
             ok, message = check_hermes(live=False, timeout=1)
         self.assertTrue(ok, message)
         adapter_cls.return_value.chat.assert_not_called()
+
+
+    def test_non_live_diagnostic_does_not_claim_provider_is_operational(self):
+        output = StringIO()
+        with patch("jarvis.doctor.check_package", return_value=(True, "package imports OK")), \
+             patch("jarvis.doctor.check_data_directory", return_value=(True, "data directory writable")), \
+             patch("jarvis.doctor.check_model_registry", return_value=(True, "no model registry")), \
+             patch("jarvis.doctor.check_hermes", return_value=(True, "Hermes runtime installed (provider not probed)")):
+            with redirect_stdout(output):
+                result = main([])
+
+        self.assertEqual(result, 0)
+        self.assertIn("JARVIS local readiness: READY", output.getvalue())
+        self.assertIn("provider not probed", output.getvalue())
+        self.assertNotIn("JARVIS readiness: READY", output.getvalue())
+
+    def test_live_diagnostic_marks_provider_probe_as_passed(self):
+        output = StringIO()
+        with patch("jarvis.doctor.check_package", return_value=(True, "package imports OK")), \
+             patch("jarvis.doctor.check_data_directory", return_value=(True, "data directory writable")), \
+             patch("jarvis.doctor.check_model_registry", return_value=(True, "registry OK")), \
+             patch("jarvis.doctor.check_hermes", return_value=(True, "live provider probe succeeded")):
+            with redirect_stdout(output):
+                result = main(["--live"])
+
+        self.assertEqual(result, 0)
+        self.assertIn("JARVIS readiness: READY (live provider probe passed)", output.getvalue())
 
 
 if __name__ == "__main__":

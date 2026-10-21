@@ -38,6 +38,8 @@ Ollama doit déjà être installé, démarré et accessible. La commande importe
 
 Cette option exécute `jarvis-doctor --live` avant le démarrage de l'interface. Elle peut contacter le fournisseur réellement configuré et consommer du quota ou des ressources. Elle est donc distincte du contrôle local `jarvis-doctor`, qui ne prouve pas qu'une réponse de modèle est possible.
 
+Le contrôle `jarvis-doctor` sans `--live` valide uniquement l'état local (imports, dossier de données, registre et présence du runtime Hermes). Son résultat est libellé **« JARVIS local readiness: READY (provider not probed…) »** : il ne confirme pas qu'un modèle peut répondre. Seul le contrôle `--live` indique que la requête de test au fournisseur configuré a réussi. Même ce test ne remplace pas un essai de conversation avec chaque modèle que tu comptes utiliser.
+
 ### Combinaison possible
 
 Les options peuvent être combinées lorsqu'elles sont pertinentes :
