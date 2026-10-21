@@ -28,8 +28,7 @@ class WebIntegration:
         max_bytes: int = 2_000_000,
     ) -> None:
         normalized = {host.lower().rstrip(".") for host in allowed_hosts}
-        if not normalized:
-            raise ValueError("an explicit HTTPS host allowlist is required")
+        # An empty allowlist is a valid deny-all configuration, not a factory error.
         self.allowed_hosts = frozenset(normalized)
         self.timeout = timeout
         self.max_bytes = max_bytes
