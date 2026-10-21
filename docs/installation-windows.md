@@ -40,6 +40,17 @@ Cette option exécute `jarvis-doctor --live` avant le démarrage de l'interface.
 
 Le contrôle `jarvis-doctor` sans `--live` valide uniquement l'état local (imports, dossier de données, registre et présence du runtime Hermes). Son résultat est libellé **« JARVIS local readiness: READY (provider not probed…) »** : il ne confirme pas qu'un modèle peut répondre. Seul le contrôle `--live` indique que la requête de test au fournisseur configuré a réussi. Même ce test ne remplace pas un essai de conversation avec chaque modèle que tu comptes utiliser.
 
+### Délai maximal d'une requête de chat
+
+Chaque appel au runtime Hermes utilise par défaut un délai maximal de **300 secondes**. Pour l'adapter à un modèle local plus lent ou à un fournisseur distant, définis la variable d'environnement dans le même terminal avant de démarrer JARVIS :
+
+```powershell
+$env:JARVIS_HERMES_TIMEOUT_SECONDS = "600"
+.\scripts\start_jarvis.ps1
+```
+
+La valeur configurée doit être comprise entre 1 et 3 600 secondes. Si une requête fournit explicitement son propre délai, celui-ci est prioritaire. Le diagnostic `jarvis-doctor --live` utilise son option `--timeout` (30 secondes par défaut).
+
 ### Combinaison possible
 
 Les options peuvent être combinées lorsqu'elles sont pertinentes :

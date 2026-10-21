@@ -3,12 +3,33 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import subprocess
 from pathlib import Path
 from typing import Any
 
 from .config import hermes_dir as configured_hermes_dir, uv_executable as configured_uv_executable
+
+
+DEFAULT_CHAT_TIMEOUT_SECONDS = 300.0
+MAX_CONFIGURED_CHAT_TIMEOUT_SECONDS = 3600.0
+
+
+def _configured_chat_timeout() -> float:
+    """Resolve a bounded default timeout for chat calls that do not supply one."""
+    raw = os.environ.get("JARVIS_HERMES_TIMEOUT_SECONDS", str(int(DEFAULT_CHAT_TIMEOUT_SECONDS)))
+    try:
+        timeout = float(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            "JARVIS_HERMES_TIMEOUT_SECONDS doit être un nombre entre 1 et 3600 secondes."
+        ) from exc
+    if not 1 <= timeout <= MAX_CONFIGURED_CHAT_TIMEOUT_SECONDS:
+        raise ValueError(
+            "JARVIS_HERMES_TIMEOUT_SECONDS doit être compris entre 1 et 3600 secondes."
+        )
+    return timeout
 
 
 class HermesAdapter:
@@ -130,6 +151,15 @@ class HermesAdapter:
         if not self.bridge.is_file():
             raise RuntimeError(f"Pont Hermes introuvable: {self.bridge}")
 
+        effective_timeout = timeout if timeout is not None else _configured_chat_timeout()
+        if (
+            isinstance(effective_timeout, bool)
+            or not isinstance(effective_timeout, (int, float))
+            or not math.isfinite(effective_timeout)
+            or effective_timeout <= 0
+        ):
+            raise ValueError("Le timeout Hermes doit être un nombre positif et fini.")
+
         request: dict[str, Any] = {
             "message": message,
             "model": model,
@@ -160,7 +190,7 @@ class HermesAdapter:
             capture_output=True,
             cwd=self.hermes_dir,
             env=env,
-            timeout=timeout,
+            timeout=effective_timeout,
             check=False,
         )
         if completed.returncode != 0:
