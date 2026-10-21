@@ -23,8 +23,12 @@ class StaticCapabilityPlanner:
     def __init__(self, capability_id: str, payload: object) -> None:
         self.capability_id = capability_id
         self.payload = payload
+        self.available_capabilities: list[str] = []
 
     def plan(self, goal: str, *, task=None) -> ExecutionPlan:
+        self.available_capabilities = list(
+            task.metadata.get("available_capabilities", ())
+        ) if task is not None else []
         return ExecutionPlan(
             goal,
             "explicit test plan",
@@ -62,6 +66,7 @@ class PlannedCapabilityExecutionTests(unittest.TestCase):
         )
 
         self.assertIn("[capability-step]\n4", result)
+        self.assertIn("calculator", orchestrator.planner.available_capabilities)
         self.assertEqual(runtime.calls, [])
 
     def test_automatic_agent_selection_chooses_authorized_capability_agent(self) -> None:
