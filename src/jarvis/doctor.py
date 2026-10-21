@@ -154,7 +154,10 @@ def main(argv: list[str] | None = None) -> int:
     if failed:
         print("JARVIS readiness: NOT READY")
         return 1
-    print("JARVIS readiness: READY")
+    if args.live:
+        print("JARVIS readiness: READY (live provider probe passed)")
+    else:
+        print("JARVIS local readiness: READY (provider not probed; use --live to test a real response)")
     return 0
 
 
