@@ -1,6 +1,6 @@
 # JARVIS Enterprise — état de référence et reste à faire
 
-**Mise à jour : 20 octobre 2026**  
+**Mise à jour : 22 octobre 2026**  
 **Référence technique :** branche `main` du dépôt `MonkeyDBapt/Jarvis-Entreprise`, complétée par les validations CI associées aux changements récents.
 
 Ce document distingue les fonctions présentes dans le dépôt des fonctions réellement validées sur le PC cible. Une CI verte ne prouve pas qu'un fournisseur, un modèle local, un microphone ou un navigateur particulier fonctionne sur la machine de l'utilisateur.
@@ -8,6 +8,7 @@ Ce document distingue les fonctions présentes dans le dépôt des fonctions ré
 ## 1. Socle présent dans le dépôt
 
 - Runtime Python, pont Hermes, points d'entrée CLI/API/Web et diagnostic `jarvis-doctor`.
+- Le diagnostic distingue désormais l'état local du runtime d'une validation réelle du fournisseur ; les erreurs Hermes de chat n'exposent plus stdout/stderr bruts, et les appels de chat ont un délai maximal configurable (300 secondes par défaut via `JARVIS_HERMES_TIMEOUT_SECONDS`).
 - Interface Web avec sessions et historique persistants, création/restauration de session et affichage des erreurs.
 - Cœur décisionnel, planification contrôlée, résolution d'agents et exécution MAF.
 - Mémoire opérationnelle et mémoire de contexte utilisateur séparées, avec portée et contrôles explicites.
@@ -26,7 +27,7 @@ Ce document distingue les fonctions présentes dans le dépôt des fonctions ré
 
 | Domaine | État réel | Conséquence |
 |---|---|---|
-| Fournisseur / modèle | Hermes peut être installé sans qu'un fournisseur ou un modèle utilisable soit configuré. | Une réponse réelle doit être testée avec `jarvis-doctor --live`. |
+| Fournisseur / modèle | Hermes peut être installé sans qu'un fournisseur ou un modèle utilisable soit configuré. Le diagnostic local l'indique sans prétendre que le fournisseur répond. | Une réponse réelle doit être testée avec `jarvis-doctor --live`, puis avec chaque modèle réellement utilisé. |
 | Sélection automatique | Elle fonctionne uniquement si le registre local contient des modèles correctement déclarés. | Sans registre, JARVIS conserve le modèle par défaut d'Hermes. |
 | Découverte des modèles | `discover-ollama` importe les modèles locaux ; `discover-openai-compatible` interroge un endpoint `/models` choisi ; `discover-hermes-provider` importe les catalogues accessibles par la version Hermes installée. Les modèles sont confirmés individuellement et aucun secret n'est persisté. | Pas de synchronisation automatique au démarrage ; les fournisseurs sans catalogue accessible dans Hermes ou sans API compatible restent manuels ; les capacités avancées doivent être confirmées. |
 | Dictée vocale | La dictée du navigateur reste facultative. Une voie locale via Whisper.cpp est également intégrée et n'est activée que si le moteur et le modèle sont configurés. | Le navigateur peut envoyer l'audio à un service externe si la dictée navigateur est choisie ; la voie locale utilise l'API loopback et un modèle local installé par l'utilisateur. |
@@ -93,3 +94,17 @@ Ces actions ne peuvent pas être validées à distance depuis le dépôt GitHub 
 - Ne jamais stocker des credentials dans Git.
 - Garder le modèle local et les services externes optionnels ; aucune dépendance distante ne doit être présentée comme locale.
 - Toute nouvelle fonction doit avoir des tests, une documentation à jour et un statut de validation explicite.
+
+## 7. Phases proposées après la Phase 15
+
+Ces phases complètent le socle existant ; elles ne remplacent pas les phases déjà consolidées. Leur clôture doit distinguer l'implémentation, la CI et la validation sur la machine cible.
+
+| Phase proposée | Objectif | Critère de clôture |
+|---|---|---|
+| 16 — Stabilisation du runtime et du premier démarrage | Consolider les diagnostics, les erreurs sûres, les délais bornés et le parcours de démarrage Windows. | CI verte, erreurs compréhensibles sans secrets, démarrage et fournisseur réel vérifiés sur le PC cible. |
+| 17 — Exécution générique des ressources | Relier les outils et capacités au pipeline conversationnel et au planificateur, sans contourner les permissions ni rendre les métadonnées exécutables par défaut. | Un outil n'est exécutable que s'il est déclaré, disponible, autorisé et compatible avec la tâche ; tests de refus, d'échec et de désactivation. |
+| 18 — Entrées multimodales | Ajouter progressivement l'import sécurisé de fichiers, l'analyse d'images et le traitement de fichiers audio, avec sélection selon les capacités des modèles. | Limites de taille/type, permissions, stockage temporaire, confidentialité fournisseur et tests d'erreur couverts ; aucun envoi externe silencieux. |
+| 19 — Résilience et évaluation réelle | Évaluer les modèles, délais, pannes, fallback, annulation et qualité des réponses sur des scénarios reproductibles. | Scénarios automatisés et tests réels documentés ; aucun résultat de modèle simulé présenté comme une validation réelle. |
+| 20 — Distribution, mise à jour et retour arrière | Préparer une installation propre, des mises à jour contrôlées, une sauvegarde et une procédure de rollback. | Installation sur environnement propre, mise à jour et restauration testées et documentées. |
+| 21 — Recette finale sur le PC cible | Vérifier le chat, les sessions, la mémoire, le modèle, la voix, les performances et le fonctionnement local/hors ligne selon les choix retenus. | Rapport d'acceptation conservé ; chaque limite restante est explicitement classée comme bloquante ou facultative. |
+
