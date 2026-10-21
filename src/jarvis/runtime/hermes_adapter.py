@@ -164,8 +164,12 @@ class HermesAdapter:
             check=False,
         )
         if completed.returncode != 0:
-            detail = completed.stderr.strip() or completed.stdout.strip() or "Erreur Hermes inconnue"
-            raise RuntimeError(f"Hermes a échoué ({completed.returncode}): {detail}")
+            # Provider stderr/stdout can contain API keys, private endpoints, or prompt data.
+            # Do not forward raw runtime output through the chat/API error channel.
+            raise RuntimeError(
+                f"Hermes a échoué ({completed.returncode}). "
+                "Consulte les journaux locaux Hermes et masque les secrets avant tout partage."
+            )
 
         try:
             result = json.loads(completed.stdout)
