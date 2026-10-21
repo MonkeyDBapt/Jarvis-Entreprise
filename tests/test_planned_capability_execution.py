@@ -86,7 +86,7 @@ class PlannedCapabilityExecutionTests(unittest.TestCase):
             )
         )
 
-        self.assertIn("[capability-step]\\n4", result)
+        self.assertIn("[capability-step]\n4", result)
         self.assertEqual(runtime.calls, [])
 
     def test_planned_capability_cannot_run_for_agent_without_assignment(self) -> None:
