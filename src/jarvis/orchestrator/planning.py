@@ -96,7 +96,7 @@ class RuntimePlanner:
         context = "" if task is None else f"\nRequired capabilities: {list(task.required_capabilities)}\nPreferred capabilities: {list(task.preferred_capabilities)}"
         available = task.metadata.get("available_capabilities", ()) if task is not None else ()
         if isinstance(available, (list, tuple)):
-            available_context = f"\\nAvailable executable capability IDs (use only these): {list(available)}"
+            available_context = f"\nAvailable executable capability IDs (use only these): {list(available)}"
         else:
             available_context = ""
         prompt = (
