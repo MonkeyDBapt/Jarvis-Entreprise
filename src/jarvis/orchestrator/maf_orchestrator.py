@@ -655,14 +655,27 @@ class JarvisOrchestrator:
                 )
                 # Give the planner the actual registered capability IDs. This is
                 # discovery metadata only; execution still uses the security boundary.
+                available_capability_ids = []
+                candidate_agents = self.registry.list_agents()
+                if request.agent_id is not None:
+                    candidate_agents = [
+                        candidate for candidate in candidate_agents
+                        if candidate.id == request.agent_id
+                    ]
+                for capability in self.capability_registry.list_capabilities():
+                    if any(
+                        self.lifecycle.is_active(candidate.id)
+                        and self.security_executor.can_execute(
+                            candidate.id, candidate.id, capability.id
+                        )
+                        for candidate in candidate_agents
+                    ):
+                        available_capability_ids.append(capability.id)
                 task = replace(
                     task,
                     metadata={
                         **task.metadata,
-                        "available_capabilities": [
-                            capability.id
-                            for capability in self.capability_registry.list_capabilities()
-                        ],
+                        "available_capabilities": available_capability_ids,
                     },
                 )
                 plan = self.planner.plan(request.message, task=task)
