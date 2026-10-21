@@ -653,7 +653,69 @@ class JarvisOrchestrator:
                     task_id=request.task_id or f"task:{trace_context.trace_id}",
                     required_capabilities=tuple(request.selection.capabilities) if request.selection else (),
                 )
+                # Give the planner the actual registered capability IDs. This is
+                # discovery metadata only; execution still uses the security boundary.
+                available_capability_ids = []
+                candidate_agents = self.registry.list_agents()
+                if request.agent_id is not None:
+                    candidate_agents = [
+                        candidate for candidate in candidate_agents
+                        if candidate.id == request.agent_id
+                    ]
+                for capability in self.capability_registry.list_capabilities():
+                    if any(
+                        self.lifecycle.is_active(candidate.id)
+                        and self.security_executor.can_execute(
+                            candidate.id, candidate.id, capability.id
+                        )
+                        for candidate in candidate_agents
+                    ):
+                        available_capability_ids.append(capability.id)
+                task = replace(
+                    task,
+                    metadata={
+                        **task.metadata,
+                        "available_capabilities": available_capability_ids,
+                    },
+                )
                 plan = self.planner.plan(request.message, task=task)
+                if request.agent_id is None:
+                    # For capability steps without an explicit agent, choose only
+                    # an active agent already assigned and authorized for that capability.
+                    # This selects an existing permission; it never grants one.
+                    resolved_plan_steps = []
+                    for planned_step in plan.steps:
+                        if planned_step.capability_id is not None and planned_step.agent_id is None:
+                            criteria = AgentSelectionCriteria(
+                                role=planned_step.role,
+                                capabilities=planned_step.required_capabilities,
+                                pole_id=planned_step.pole_id,
+                                team_id=planned_step.team_id,
+                            )
+                            candidates = self.assignment.select(criteria)
+                            authorized = [
+                                candidate
+                                for candidate in candidates
+                                if self.lifecycle.is_active(candidate.id)
+                                and self.security_executor.can_execute(
+                                    candidate.id, candidate.id, planned_step.capability_id
+                                )
+                            ]
+                            if not authorized:
+                                raise LookupError(
+                                    f"Aucun agent actif et autorisé ne peut exécuter "
+                                    f"la capacité '{planned_step.capability_id}'."
+                                )
+                            planned_step = replace(planned_step, agent_id=authorized[0].id)
+                        resolved_plan_steps.append(planned_step)
+                    if tuple(resolved_plan_steps) != plan.steps:
+                        plan = ExecutionPlan(
+                            plan.goal,
+                            plan.analysis,
+                            tuple(resolved_plan_steps),
+                            plan.strategy,
+                            plan.metadata,
+                        )
                 completed: list[tuple[str, str]] = []
                 revisions = 0
                 agent = None
@@ -684,6 +746,26 @@ class JarvisOrchestrator:
                     step_agent = self.registry.get(resolved_step.agent_id)
                     if not self.lifecycle.is_active(step_agent.id):
                         raise ValueError(f"L'agent '{step_agent.id}' n'est pas actif.")
+
+                    if resolved_step.capability_id is not None:
+                        if resolved_step.action != "execute":
+                            raise ValueError(
+                                f"L'action '{resolved_step.action}' n'est pas prise en charge "
+                                "pour une étape de capacité."
+                            )
+                        # The capability's registered permission resource/action is
+                        # authoritative; planner-supplied resource text grants no access.
+                        capability_value = self.execute_capability(
+                            subject_id=step_agent.id,
+                            agent_id=step_agent.id,
+                            capability_id=resolved_step.capability_id,
+                            payload=resolved_step.capability_payload,
+                        )
+                        step_result = str(capability_value)
+                        report = self.verifier.verify(
+                            step.id, step_result, step.verification_contains
+                        )
+                        return step_agent, step.id, step_result, report
 
                     step_request = OrchestrationRequest(
                         message=step.prompt,

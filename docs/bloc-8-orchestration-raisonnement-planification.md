@@ -13,9 +13,10 @@ Objectif → analyse → planification → décomposition → sélection des res
 - ResourceResolver: sélectionne un agent actif par étape via AgentCoordinator.
 - MAF: exécute chaque étape.
 - OrchestrationVerifier: vérifie chaque sortie avant de poursuivre.
+- Les étapes peuvent déclarer une capacité enregistrée avec un payload JSON borné ; le planificateur reçoit la liste réelle des capacités disponibles.
 
 ## Contrôle
-Le plan n'accorde aucun droit supplémentaire. Les permissions, l'autonomie et la supervision restent appliquées par les couches existantes. Une étape de capacité continue d'utiliser la frontière de sécurité existante.
+Le plan n'accorde aucun droit supplémentaire. Les permissions, l'autonomie et la supervision restent appliquées par les couches existantes. Une étape de capacité passe par `execute_capability` et la frontière de sécurité existante ; une action non prise en charge est refusée. Le champ `resource` fourni par le plan n'est jamais une autorisation.
 
 ## Intégration
 Le ProcessingPipeline transmet le choix explicite de planification lorsqu'il est fourni ; sinon, il laisse `planning=None` afin que le cœur décisionnel choisisse le mode adapté. Les appels directs à JarvisOrchestrator restent rétrocompatibles avec `planning=False`.

@@ -23,6 +23,22 @@ class PlanStep:
     pole_id: str | None = None
     team_id: str | None = None
     depends_on: tuple[str, ...] = ()
+    capability_payload: object = None
+
+    def __post_init__(self) -> None:
+        if self.capability_id is not None and (
+            not isinstance(self.capability_id, str) or not self.capability_id.strip()
+        ):
+            raise ValueError("capability_id must be a non-empty string or None")
+        if self.capability_payload is not None:
+            if self.capability_id is None:
+                raise ValueError("capability_payload requires capability_id")
+            try:
+                serialized = json.dumps(self.capability_payload, ensure_ascii=False, allow_nan=False)
+            except (TypeError, ValueError, RecursionError) as exc:
+                raise ValueError("capability_payload must be valid JSON data") from exc
+            if len(serialized.encode("utf-8")) > 65_536:
+                raise ValueError("capability_payload exceeds 65536 bytes")
 
 @dataclass(frozen=True, slots=True)
 class ExecutionPlan:
@@ -65,7 +81,7 @@ class RuleBasedPlanner:
                 if isinstance(item, str) and item.strip(): steps.append(PlanStep(f"step-{index}", item.strip(), item.strip()))
                 elif isinstance(item, dict):
                     objective = str(item.get("objective", "")).strip(); prompt = str(item.get("prompt", objective)).strip()
-                    if objective and prompt: steps.append(PlanStep(str(item.get("id", f"step-{index}")), objective, prompt, tuple(item.get("required_capabilities", ())), tuple(item.get("preferred_capabilities", ())), item.get("agent_id"), item.get("capability_id"), str(item.get("action", "execute")), str(item.get("resource", "orchestration")), tuple(item.get("verification_contains", ())), item.get("role"), item.get("pole_id"), item.get("team_id"), tuple(item.get("depends_on", ()))))
+                    if objective and prompt: steps.append(PlanStep(str(item.get("id", f"step-{index}")), objective, prompt, tuple(item.get("required_capabilities", ())), tuple(item.get("preferred_capabilities", ())), item.get("agent_id"), item.get("capability_id"), str(item.get("action", "execute")), str(item.get("resource", "orchestration")), tuple(item.get("verification_contains", ())), item.get("role"), item.get("pole_id"), item.get("team_id"), tuple(item.get("depends_on", ())), item.get("capability_payload")))
             if steps: return ExecutionPlan(goal.strip(), "Plan déclaré explicitement par le contexte de tâche.", tuple(steps), "declared")
         return ExecutionPlan(goal.strip(), "Objectif normalisé en une étape exécutable sûre par défaut.", (PlanStep("step-1", goal.strip(), goal.strip()),))
 
@@ -78,10 +94,22 @@ class RuntimePlanner:
         if task is not None and task.metadata.get("steps"):
             return self.fallback.plan(goal, task=task)
         context = "" if task is None else f"\nRequired capabilities: {list(task.required_capabilities)}\nPreferred capabilities: {list(task.preferred_capabilities)}"
-        prompt = "Return ONLY valid JSON. Schema: {analysis:string,strategy:string,steps:[{id,objective,prompt,required_capabilities:[string],preferred_capabilities:[string],capability_id:string|null,action:string,resource:string,verification_contains:[string],role:string|null,pole_id:string|null,team_id:string|null}]}. Assign each step to the most appropriate organizational resource using capabilities, role, pole or team when useful. Do not execute anything. Goal: " + goal.strip() + context
+        available = task.metadata.get("available_capabilities", ()) if task is not None else ()
+        if isinstance(available, (list, tuple)):
+            available_context = f"\nAvailable executable capability IDs (use only these): {list(available)}"
+        else:
+            available_context = ""
+        prompt = (
+            "Return ONLY valid JSON. Schema: {analysis:string,strategy:string,steps:[{id,objective,prompt,required_capabilities:[string],preferred_capabilities:[string],capability_id:string|null,capability_payload:any JSON value|null,action:string,resource:string,verification_contains:[string],role:string|null,pole_id:string|null,team_id:string|null}]}. "
+            "Only set capability_id when one of the listed executable capability IDs is appropriate; otherwise set it to null and use an agent step. "
+            "For a capability step, action must be 'execute' and capability_payload must be valid JSON matching that capability's input contract. "
+            "The resource field does not grant permissions. Do not execute anything. "
+            "Assign each step to the most appropriate organizational resource using capabilities, role, pole or team when useful. Goal: "
+            + goal.strip() + context + available_context
+        )
         try:
             payload = self._parse_json(self.runtime.chat(prompt, task_id=task.task_id if task else None))
-            steps = tuple(PlanStep(str(x["id"]), str(x["objective"]), str(x["prompt"]), tuple(x.get("required_capabilities", ())), tuple(x.get("preferred_capabilities", ())), x.get("agent_id"), x.get("capability_id"), str(x.get("action", "execute")), str(x.get("resource", "orchestration")), tuple(x.get("verification_contains", ())), x.get("role"), x.get("pole_id"), x.get("team_id"), tuple(x.get("depends_on", ()))) for x in payload["steps"])
+            steps = tuple(PlanStep(str(x["id"]), str(x["objective"]), str(x["prompt"]), tuple(x.get("required_capabilities", ())), tuple(x.get("preferred_capabilities", ())), x.get("agent_id"), x.get("capability_id"), str(x.get("action", "execute")), str(x.get("resource", "orchestration")), tuple(x.get("verification_contains", ())), x.get("role"), x.get("pole_id"), x.get("team_id"), tuple(x.get("depends_on", ())), x.get("capability_payload")) for x in payload["steps"])
             return ExecutionPlan(goal.strip(), str(payload.get("analysis", "")), steps, str(payload.get("strategy", "model")))
         except (ValueError, KeyError, TypeError, json.JSONDecodeError): return self.fallback.plan(goal, task=task)
     def revise(self, plan: ExecutionPlan, *, failed_step: str, failure: str, completed_results: tuple[tuple[str, str], ...] = ()) -> ExecutionPlan:
@@ -105,7 +133,7 @@ class RuntimePlanner:
                     x.get("agent_id"), x.get("capability_id"),
                     str(x.get("action", "execute")), str(x.get("resource", "orchestration")),
                     tuple(x.get("verification_contains", ())), x.get("role"),
-                    x.get("pole_id"), x.get("team_id"), tuple(x.get("depends_on", ()))
+                    x.get("pole_id"), x.get("team_id"), tuple(x.get("depends_on", ())), x.get("capability_payload")
                 )
                 for x in payload["steps"]
             )
@@ -148,5 +176,5 @@ class ResourceResolver:
                     raise LookupError(f"Agent '{selected.id}' does not satisfy resources for step '{step.id}'.")
             else:
                 selected = self.coordinator.coordinate(task)
-            resolved.append(PlanStep(step.id, step.objective, step.prompt, step.required_capabilities, step.preferred_capabilities, selected.id, step.capability_id, step.action, step.resource, step.verification_contains, step.role, step.pole_id, step.team_id, step.depends_on))
+            resolved.append(PlanStep(step.id, step.objective, step.prompt, step.required_capabilities, step.preferred_capabilities, selected.id, step.capability_id, step.action, step.resource, step.verification_contains, step.role, step.pole_id, step.team_id, step.depends_on, step.capability_payload))
         return tuple(resolved)
