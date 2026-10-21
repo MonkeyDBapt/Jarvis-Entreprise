@@ -30,15 +30,15 @@ class GitHubIntegration:
     ) -> None:
         self.token = token if token is not None else os.getenv("JARVIS_GITHUB_TOKEN")
         self.timeout = timeout
-        self.allowed_repositories = (
-            frozenset(item.strip().lower() for item in allowed_repositories if item.strip())
-            if allowed_repositories is not None
-            else None
+        # None and an empty list both mean deny all. Repository access must
+        # be explicitly allowlisted before the read-only adapter can make a request.
+        self.allowed_repositories = frozenset(
+            item.strip().lower() for item in (allowed_repositories or []) if item.strip()
         )
 
     def _check_repository(self, owner: str, repo: str) -> None:
         repository = f"{owner}/{repo}".strip().lower()
-        if self.allowed_repositories is not None and repository not in self.allowed_repositories:
+        if repository not in self.allowed_repositories:
             raise PermissionError("repository is outside the configured GitHub allowlist")
 
     def _get_json(self, path: str) -> dict:
