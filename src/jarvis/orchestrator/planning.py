@@ -100,7 +100,7 @@ class RuntimePlanner:
         else:
             available_context = ""
         prompt = (
-            "Return ONLY valid JSON. Schema: {analysis:string,strategy:string,steps:[{id,objective,prompt,required_capabilities:[string],preferred_capabilities:[string],capability_id:string|null,capability_payload:JSON|null,action:string,resource:string,verification_contains:[string],role:string|null,pole_id:string|null,team_id:string|null}]}. "
+            "Return ONLY valid JSON. Schema: {analysis:string,strategy:string,steps:[{id,objective,prompt,required_capabilities:[string],preferred_capabilities:[string],capability_id:string|null,capability_payload:any JSON value|null,action:string,resource:string,verification_contains:[string],role:string|null,pole_id:string|null,team_id:string|null}]}. "
             "Only set capability_id when one of the listed executable capability IDs is appropriate; otherwise set it to null and use an agent step. "
             "For a capability step, provide capability_payload as valid JSON matching that capability's input contract. Do not execute anything. "
             "Assign each step to the most appropriate organizational resource using capabilities, role, pole or team when useful. Goal: "
