@@ -70,9 +70,10 @@ class Block5IntegrationTests(unittest.TestCase):
                 return b'{"name":"Jarvis-Entreprise"}'
 
         mocked_urlopen.return_value = Response()
-        result = GitHubIntegration(token="secret").repository(
-            "MonkeyDBapt", "Jarvis-Entreprise"
-        )
+        result = GitHubIntegration(
+            token="secret",
+            allowed_repositories={"MonkeyDBapt/Jarvis-Entreprise"},
+        ).repository("MonkeyDBapt", "Jarvis-Entreprise")
         self.assertEqual(result["name"], "Jarvis-Entreprise")
         request = mocked_urlopen.call_args.args[0]
         self.assertEqual(
