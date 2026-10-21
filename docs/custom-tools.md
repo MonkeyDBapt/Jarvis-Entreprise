@@ -30,7 +30,7 @@ Exemple minimal :
 |---|---|---|
 | `file_read` | Lire un fichier texte | Bac à sable de fichiers configuré, limite de taille |
 | `http_get` | Lire une ressource Web | HTTPS, hôtes autorisés explicitement, cible publique, redirections désactivées, taille bornée |
-| `github_read` | Lire des métadonnées ou fichiers GitHub | Liste de dépôts autorisés lorsqu'elle est configurée, token uniquement depuis l'environnement |
+| `github_read` | Lire des métadonnées ou fichiers GitHub | Liste de dépôts autorisés obligatoire ; absence ou liste vide = refus de tous les dépôts ; token uniquement depuis l'environnement |
 | `system_info` | Lire des informations système limitées | Aucune modification du système |
 
 Un outil personnalisé est un alias vers un de ces adaptateurs : il ne peut pas élargir sa politique réseau ou fichier. Les identifiants doivent commencer par `custom/`. Les capacités sont descriptives et ne donnent pas, à elles seules, de droits d'exécution.
@@ -49,4 +49,4 @@ Les outils personnalisés sont enregistrés avec l'action `read` et la ressource
 
 ## Limites actuelles
 
-Ce mécanisme rend exécutables des alias persistants vers les quatre adaptateurs intégrés. Il ne charge pas de plugins Python arbitraires, ne télécharge pas d'extensions et ne rend pas encore les agents personnalisés persistants/exécutables. L'ajout d'un nouvel adaptateur nécessite une modification de code, une revue des permissions et des tests.
+Ce mécanisme rend exécutables des alias persistants vers les adaptateurs intégrés lorsque les permissions sont accordées. Les profils d'agents personnalisés sont désormais persistants, sélectionnables et gérables depuis l'interface. En revanche, les outils personnalisés ne sont pas encore injectés automatiquement dans le pipeline conversationnel principal. Aucun plugin Python arbitraire n'est chargé et aucune extension n'est téléchargée. L'ajout d'un nouvel adaptateur nécessite une modification de code, une revue des permissions et des tests.
