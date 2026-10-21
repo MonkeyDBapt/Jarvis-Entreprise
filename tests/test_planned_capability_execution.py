@@ -64,6 +64,31 @@ class PlannedCapabilityExecutionTests(unittest.TestCase):
         self.assertIn("[capability-step]\n4", result)
         self.assertEqual(runtime.calls, [])
 
+    def test_automatic_agent_selection_chooses_authorized_capability_agent(self) -> None:
+        runtime = FakeRuntime()
+        orchestrator = JarvisOrchestrator(runtime, planner=StaticCapabilityPlanner("calculator", "2+2"))
+        create_first_operational_agent(orchestrator).prepare()
+        more_capable_but_unassigned = Agent(
+            id="custom/unassigned",
+            name="Unassigned",
+            role="assistant",
+            capabilities=["alpha", "beta", "gamma"],
+        )
+        orchestrator.register_agent(more_capable_but_unassigned)
+        orchestrator.lifecycle.activate(more_capable_but_unassigned.id)
+
+        result = asyncio.run(
+            orchestrator.run(
+                OrchestrationRequest(
+                    message="Calculate 2 + 2",
+                    planning=True,
+                )
+            )
+        )
+
+        self.assertIn("[capability-step]\\n4", result)
+        self.assertEqual(runtime.calls, [])
+
     def test_planned_capability_cannot_run_for_agent_without_assignment(self) -> None:
         runtime = FakeRuntime()
         orchestrator = JarvisOrchestrator(runtime, planner=StaticCapabilityPlanner("calculator", "2+2"))
