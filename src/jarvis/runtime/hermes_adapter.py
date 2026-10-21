@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import subprocess
 from pathlib import Path
@@ -151,8 +152,13 @@ class HermesAdapter:
             raise RuntimeError(f"Pont Hermes introuvable: {self.bridge}")
 
         effective_timeout = timeout if timeout is not None else _configured_chat_timeout()
-        if isinstance(effective_timeout, bool) or not isinstance(effective_timeout, (int, float)) or effective_timeout <= 0:
-            raise ValueError("Le timeout Hermes doit être un nombre positif.")
+        if (
+            isinstance(effective_timeout, bool)
+            or not isinstance(effective_timeout, (int, float))
+            or not math.isfinite(effective_timeout)
+            or effective_timeout <= 0
+        ):
+            raise ValueError("Le timeout Hermes doit être un nombre positif et fini.")
 
         request: dict[str, Any] = {
             "message": message,
