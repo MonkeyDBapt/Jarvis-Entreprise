@@ -653,6 +653,18 @@ class JarvisOrchestrator:
                     task_id=request.task_id or f"task:{trace_context.trace_id}",
                     required_capabilities=tuple(request.selection.capabilities) if request.selection else (),
                 )
+                # Give the planner the actual registered capability IDs. This is
+                # discovery metadata only; execution still uses the security boundary.
+                task = replace(
+                    task,
+                    metadata={
+                        **task.metadata,
+                        "available_capabilities": [
+                            capability.id
+                            for capability in self.capability_registry.list_capabilities()
+                        ],
+                    },
+                )
                 plan = self.planner.plan(request.message, task=task)
                 completed: list[tuple[str, str]] = []
                 revisions = 0
@@ -684,6 +696,26 @@ class JarvisOrchestrator:
                     step_agent = self.registry.get(resolved_step.agent_id)
                     if not self.lifecycle.is_active(step_agent.id):
                         raise ValueError(f"L'agent '{step_agent.id}' n'est pas actif.")
+
+                    if resolved_step.capability_id is not None:
+                        if resolved_step.action != "execute":
+                            raise ValueError(
+                                f"L'action '{resolved_step.action}' n'est pas prise en charge "
+                                "pour une étape de capacité."
+                            )
+                        # The capability's registered permission resource/action is
+                        # authoritative; planner-supplied resource text grants no access.
+                        capability_value = self.execute_capability(
+                            subject_id=step_agent.id,
+                            agent_id=step_agent.id,
+                            capability_id=resolved_step.capability_id,
+                            payload=resolved_step.capability_payload,
+                        )
+                        step_result = str(capability_value)
+                        report = self.verifier.verify(
+                            step.id, step_result, step.verification_contains
+                        )
+                        return step_agent, step.id, step_result, report
 
                     step_request = OrchestrationRequest(
                         message=step.prompt,
