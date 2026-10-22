@@ -35,6 +35,28 @@ Exemple minimal :
 
 Un outil personnalisé est un alias vers un de ces adaptateurs : il ne peut pas élargir sa politique réseau ou fichier. Les identifiants doivent commencer par `custom/`. Les capacités sont descriptives et ne donnent pas, à elles seules, de droits d'exécution.
 
+## Branchement explicite à l'orchestrateur
+
+Le socle d'orchestration peut recevoir un environnement d'outils via `JarvisOrchestrator(tool_environment=environment)`. Les outils sont alors enregistrés comme capacités exécutables via la frontière de sécurité existante. Cette intégration est explicite : elle ne construit pas automatiquement un environnement réseau et ne modifie pas encore la fabrique du pipeline conversationnel principal.
+
+Exemple de configuration en Python :
+
+```python
+from pathlib import Path
+
+from jarvis.integrations import build_tool_environment
+from jarvis.orchestrator import JarvisOrchestrator
+
+environment = build_tool_environment(
+    filesystem_root=Path(".data/tool-sandbox"),
+    web_allowed_hosts={"docs.example.org"},
+    github_allowed_repositories={"owner/repository"},
+)
+orchestrator = JarvisOrchestrator(tool_environment=environment)
+```
+
+L'environnement partagé doit conserver le même contrôleur de sécurité que l'orchestrateur. Aucun outil n'est affecté automatiquement à un agent et aucune permission n'est accordée automatiquement. Pour autoriser un outil, il faut affecter explicitement la capacité à un agent et accorder à cet agent l'action et la ressource de permission correspondantes. Les identifiants de sujet utilisés pour l'autorisation proviennent de l'appel d'orchestration de confiance, pas du contenu fourni par le modèle.
+
 ## Permissions
 
 Les outils personnalisés sont enregistrés avec l'action `read` et la ressource `tool:<identifiant>`. **Aucun droit n'est accordé automatiquement.** L'appelant doit accorder explicitement la permission au sujet concerné via le contrôleur de sécurité. Un outil désactivé reste inexécutable, même si une permission existe.
