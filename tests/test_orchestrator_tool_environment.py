@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import tempfile
+from dataclasses import replace
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from jarvis.core import Agent, SecurityController
@@ -50,6 +52,29 @@ class ToolEnvironmentOrchestratorTests(unittest.TestCase):
             )
 
             self.assertEqual(result, {"content": "approved content"})
+
+    def test_invalid_tool_configuration_does_not_partially_register_environment(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            environment = build_tool_environment(
+                filesystem_root=Path(directory) / "sandbox",
+                web_allowed_hosts={"example.com"},
+                github_allowed_repositories={"example/repository"},
+            )
+            tools = environment.registry.list_tools()
+            invalid = replace(
+                tools[0],
+                configuration={**tools[0].configuration, "risk_level": "extreme"},
+            )
+            orchestrator = JarvisOrchestrator()
+
+            with patch.object(
+                environment.registry, "list_tools", return_value=[invalid, *tools[1:]]
+            ):
+                with self.assertRaisesRegex(ValueError, "risk_level"):
+                    orchestrator.register_tool_environment(environment)
+
+            self.assertFalse(orchestrator.capability_registry.contains(invalid.id))
+            self.assertFalse(orchestrator.capability_registry.contains(tools[1].id))
 
     def test_tool_environment_must_share_the_orchestrator_security_controller(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
