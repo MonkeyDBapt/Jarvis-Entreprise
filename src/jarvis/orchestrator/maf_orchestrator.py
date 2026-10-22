@@ -27,6 +27,7 @@ from jarvis.core import (
     AutonomyPolicy,
     AutonomyThresholds,
     CompetenceEvidence,
+    Capability,
     CapabilityAssignmentManager,
     CapabilityExecutor,
     CapabilityRegistry,
@@ -47,6 +48,7 @@ from jarvis.intelligence import (
     ModelUsageRequest,
 )
 from jarvis.interfaces import AgentRuntime
+from jarvis.integrations import ToolEnvironment, make_tool_capability_handler
 from jarvis.personality import PersonalityManager, PersonalityProfile
 from jarvis.interfaces.memory_context import MemoryContextInjector
 from jarvis.observability import (
@@ -204,6 +206,7 @@ class JarvisOrchestrator:
         trace_recorder: TraceRecorder | None = None,
         audit_recorder: AuditRecorder | None = None,
         health_registry: HealthRegistry | None = None,
+        tool_environment: ToolEnvironment | None = None,
         planner=None,
         verifier=None,
     ) -> None:
@@ -222,7 +225,16 @@ class JarvisOrchestrator:
         self.capability_executor = capability_executor or CapabilityExecutor(
             self.registry, self.capability_registry, self.capability_assignment
         )
-        self.security_controller = security_controller or SecurityController()
+        if tool_environment is not None and security_controller is not None and (
+            security_controller is not tool_environment.security
+        ):
+            raise ValueError(
+                "L'environnement d'outils et l'orchestrateur doivent partager le même contrôleur de sécurité."
+            )
+        self.security_controller = security_controller or (
+            tool_environment.security if tool_environment is not None else SecurityController()
+        )
+        self._tool_capability_ids: set[str] = set()
         self.security_executor = SecurityControlledExecutor(
             self.capability_executor, self.security_controller
         )
@@ -263,6 +275,8 @@ class JarvisOrchestrator:
         self.resource_resolver = ResourceResolver(self.coordinator)
         self.verifier = verifier or OrchestrationVerifier()
         self.workflow = WorkflowBuilder(start_executor=self.hermes_executor).build()
+        if tool_environment is not None:
+            self.register_tool_environment(tool_environment)
 
     def _register_observability_metrics(self) -> None:
         definitions = (
@@ -525,6 +539,39 @@ class JarvisOrchestrator:
         """Register one concrete implementation at the capability boundary."""
         self.capability_executor.register_handler(capability_id, handler)
 
+    def register_tool_environment(self, environment: ToolEnvironment) -> None:
+        """Expose approved tool adapters as capabilities without granting access or assignments."""
+        if environment.security is not self.security_controller:
+            raise ValueError(
+                "L'environnement d'outils et l'orchestrateur doivent partager le même contrôleur de sécurité."
+            )
+        tools = environment.registry.list_tools()
+        duplicate_ids = [tool.id for tool in tools if self.capability_registry.contains(tool.id)]
+        if duplicate_ids:
+            raise ValueError(
+                "Identifiants de capacités déjà enregistrés : " + ", ".join(duplicate_ids)
+            )
+        missing_adapters = [tool.id for tool in tools if not environment.boundary.has_adapter(tool.id)]
+        if missing_adapters:
+            raise ValueError(
+                "Aucun adaptateur disponible pour : " + ", ".join(missing_adapters)
+            )
+
+        for tool in tools:
+            self.capability_registry.register(Capability(
+                id=tool.id,
+                name=tool.name,
+                description=tool.description,
+                risk_level=str(tool.configuration.get("risk_level", "medium")),
+                permission_action=str(tool.configuration.get("permission_action", "execute")),
+                permission_resource=str(tool.configuration.get("permission_resource", f"tool:{tool.id}")),
+            ))
+            self.capability_executor.register_handler(
+                tool.id,
+                make_tool_capability_handler(environment.boundary, tool.id),
+            )
+            self._tool_capability_ids.add(tool.id)
+
     def execute_capability(
         self,
         subject_id: str,
@@ -536,6 +583,9 @@ class JarvisOrchestrator:
         agent = self.registry.get(agent_id)
         if not self.lifecycle.is_active(agent.id):
             raise ValueError(f"L'agent '{agent.id}' n'est pas actif.")
+        if capability_id in self._tool_capability_ids:
+            # The subject comes from this trusted orchestration call, never from model payload.
+            payload = {"subject_id": subject_id, "tool_payload": payload}
         return self.security_executor.execute(subject_id, agent_id, capability_id, payload)
 
     def can_execute_capability(
