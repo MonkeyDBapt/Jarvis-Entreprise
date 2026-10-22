@@ -557,15 +557,26 @@ class JarvisOrchestrator:
                 "Aucun adaptateur disponible pour : " + ", ".join(missing_adapters)
             )
 
-        for tool in tools:
-            self.capability_registry.register(Capability(
-                id=tool.id,
-                name=tool.name,
-                description=tool.description,
-                risk_level=str(tool.configuration.get("risk_level", "medium")),
-                permission_action=str(tool.configuration.get("permission_action", "execute")),
-                permission_resource=str(tool.configuration.get("permission_resource", f"tool:{tool.id}")),
-            ))
+        # Validate every capability before mutating the registries. A malformed
+        # later tool must not leave a partially registered environment behind.
+        prepared = [
+            (
+                tool,
+                Capability(
+                    id=tool.id,
+                    name=tool.name,
+                    description=tool.description,
+                    risk_level=str(tool.configuration.get("risk_level", "medium")),
+                    permission_action=str(tool.configuration.get("permission_action", "execute")),
+                    permission_resource=str(
+                        tool.configuration.get("permission_resource", f"tool:{tool.id}")
+                    ),
+                ),
+            )
+            for tool in tools
+        ]
+        for tool, capability in prepared:
+            self.capability_registry.register(capability)
             self.capability_executor.register_handler(
                 tool.id,
                 make_tool_capability_handler(environment.boundary, tool.id),
