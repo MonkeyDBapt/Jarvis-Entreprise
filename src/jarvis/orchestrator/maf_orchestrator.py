@@ -67,6 +67,7 @@ from jarvis.observability import (
     TraceStatus,
 )
 from jarvis.runtime import HermesAdapter
+from jarvis.integrations.environment import ToolEnvironment
 from .decision import DecisionEngine, DecisionMode
 from .fallback import ResourceFallback
 from .planning import ExecutionPlan, ResourceResolver, RuntimePlanner
@@ -171,6 +172,7 @@ class JarvisOrchestrator:
         capability_assignment: CapabilityAssignmentManager | None = None,
         capability_executor: CapabilityExecutor | None = None,
         security_controller: SecurityController | None = None,
+        tool_environment: ToolEnvironment | None = None,
         memory_context_injector: MemoryContextInjector | None = None,
         model_registry: ModelRegistry | None = None,
         model_router: ModelRouter | None = None,
@@ -201,7 +203,10 @@ class JarvisOrchestrator:
         self.capability_executor = capability_executor or CapabilityExecutor(
             self.registry, self.capability_registry, self.capability_assignment
         )
-        self.security_controller = security_controller or SecurityController()
+        if tool_environment is not None and security_controller is not None and tool_environment.security is not security_controller:
+            raise ValueError("ToolEnvironment and orchestrator must share one SecurityController.")
+        self.security_controller = tool_environment.security if tool_environment is not None else (security_controller or SecurityController())
+        self.tool_environment = tool_environment
         self.security_executor = SecurityControlledExecutor(
             self.capability_executor, self.security_controller
         )
@@ -491,6 +496,36 @@ class JarvisOrchestrator:
         if not self.lifecycle.is_active(agent.id):
             return False
         return self.security_executor.can_execute(subject_id, agent_id, capability_id)
+
+    def attach_tool_environment(self, environment: ToolEnvironment) -> None:
+        """Attach tools only when they share the orchestrator's security boundary."""
+        if environment.security is not self.security_controller:
+            raise ValueError("ToolEnvironment must share the orchestrator SecurityController.")
+        self.tool_environment = environment
+
+    def list_tools(self, *, enabled_only: bool = True):
+        """List registered tool definitions without exposing adapter internals."""
+        if self.tool_environment is None:
+            return []
+        return [
+            tool for tool in self.tool_environment.registry.list_tools()
+            if not enabled_only or tool.enabled
+        ]
+
+    def can_execute_tool(self, subject_id: str, tool_id: str) -> bool:
+        """Check tool availability and explicit permission without executing it."""
+        if self.tool_environment is None:
+            return False
+        try:
+            return self.tool_environment.boundary.can_execute(subject_id, tool_id)
+        except KeyError:
+            return False
+
+    def execute_tool(self, subject_id: str, tool_id: str, payload=None):
+        """Execute one registered tool through the shared deny-by-default boundary."""
+        if self.tool_environment is None:
+            raise RuntimeError("L'environnement d'outils n'est pas configuré.")
+        return self.tool_environment.boundary.execute_result(subject_id, tool_id, payload)
 
     def build_memory_context(self, request: OrchestrationRequest) -> str:
         """Build prompt-ready memory context when a memory injector is configured."""
