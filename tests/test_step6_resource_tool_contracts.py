@@ -11,6 +11,7 @@ from jarvis.core import (
 )
 from jarvis.integrations import build_tool_environment
 from jarvis.integrations.tool_boundary import ToolIntegrationBoundary
+from jarvis.orchestrator import JarvisOrchestrator
 from jarvis.core import SecurityController, Tool, ToolRegistry
 
 
@@ -97,6 +98,33 @@ class Step6ResourceAndToolContractTests(unittest.TestCase):
 
             environment.security.allow("user", "execute", "tool:echo")
             allowed = environment.boundary.execute_result("user", "echo", "ok")
+            self.assertTrue(allowed.ok)
+            self.assertEqual("ok", allowed.value)
+
+    def test_orchestrator_exposes_tool_inventory_and_execution(self):
+        with tempfile.TemporaryDirectory() as directory:
+            environment = build_tool_environment(filesystem_root=Path(directory))
+            environment.install_tool(
+                Tool(
+                    id="echo",
+                    name="Echo",
+                    configuration={
+                        "permission_action": "execute",
+                        "permission_resource": "tool:echo",
+                    },
+                ),
+                _EchoAdapter(),
+            )
+            orchestrator = JarvisOrchestrator(tool_environment=environment)
+
+            self.assertIn("echo", {tool.id for tool in orchestrator.list_tools()})
+            self.assertFalse(orchestrator.can_execute_tool("user", "echo"))
+            denied = orchestrator.execute_tool("user", "echo", "blocked")
+            self.assertEqual(ExecutionStatus.DENIED, denied.status)
+
+            orchestrator.security_controller.allow("user", "execute", "tool:echo")
+            self.assertTrue(orchestrator.can_execute_tool("user", "echo"))
+            allowed = orchestrator.execute_tool("user", "echo", "ok")
             self.assertTrue(allowed.ok)
             self.assertEqual("ok", allowed.value)
 
