@@ -12,6 +12,7 @@ from jarvis.core import (
     ResourceKind,
     SecurityController,
     ToolRegistry,
+    Tool,
 )
 
 from .filesystem import FileSystemIntegration
@@ -30,6 +31,30 @@ class ToolEnvironment:
     boundary: ToolIntegrationBoundary
     catalog: ResourceCatalog
 
+    def install_tool(self, tool: Tool, adapter: object) -> ResourceDescriptor:
+        """Register a provider-neutral tool adapter without granting permissions."""
+        if getattr(adapter, "tool_id", None) != tool.id:
+            raise ValueError("adapter.tool_id must match tool.id")
+        self.registry.register(tool)
+        try:
+            self.boundary.register_adapter(adapter)
+            descriptor = ResourceDescriptor(
+                id=tool.id,
+                kind=ResourceKind.TOOL,
+                name=tool.name,
+                description=tool.description,
+                capabilities=tool.capabilities,
+                constraints={"risk_level": tool.configuration.get("risk_level", "unknown")},
+                metadata={"permission_action": tool.configuration.get("permission_action", "execute")},
+                enabled=tool.enabled,
+            )
+            self.catalog.register(descriptor)
+            return descriptor
+        except Exception:
+            self.boundary.unregister_adapter(tool.id) if self.boundary.has_adapter(tool.id) else None
+            self.registry.unregister(tool.id)
+            raise
+
 
 def build_tool_environment(
     *,
@@ -38,6 +63,7 @@ def build_tool_environment(
     github_allowed_repositories: set[str] | list[str] | None = None,
     web_allowed_hosts: set[str] | list[str] | None = None,
     github_token: str | None = None,
+    security_controller: SecurityController | None = None,
 ) -> ToolEnvironment:
     """Build the safe initial tool set and its generic resource descriptors.
 
@@ -49,7 +75,7 @@ def build_tool_environment(
     """
 
     registry = build_default_tool_registry()
-    security = SecurityController()
+    security = security_controller if security_controller is not None else SecurityController()
     boundary = ToolIntegrationBoundary(registry, security)
 
     boundary.register_adapter(
