@@ -46,6 +46,7 @@ from jarvis.intelligence import (
     ModelUsageRequest,
 )
 from jarvis.interfaces import AgentRuntime
+from jarvis.integrations.environment import ToolEnvironment
 from jarvis.personality import PersonalityManager
 from jarvis.interfaces.memory_context import MemoryContextInjector
 from jarvis.observability import (
@@ -67,7 +68,6 @@ from jarvis.observability import (
     TraceStatus,
 )
 from jarvis.runtime import HermesAdapter
-from jarvis.integrations.environment import ToolEnvironment
 from .decision import DecisionEngine, DecisionMode
 from .fallback import ResourceFallback
 from .planning import ExecutionPlan, ResourceResolver, RuntimePlanner
@@ -203,9 +203,17 @@ class JarvisOrchestrator:
         self.capability_executor = capability_executor or CapabilityExecutor(
             self.registry, self.capability_registry, self.capability_assignment
         )
-        if tool_environment is not None and security_controller is not None and tool_environment.security is not security_controller:
+        if (
+            tool_environment is not None
+            and security_controller is not None
+            and tool_environment.security is not security_controller
+        ):
             raise ValueError("ToolEnvironment and orchestrator must share one SecurityController.")
-        self.security_controller = tool_environment.security if tool_environment is not None else (security_controller or SecurityController())
+        self.security_controller = (
+            tool_environment.security
+            if tool_environment is not None
+            else (security_controller or SecurityController())
+        )
         self.tool_environment = tool_environment
         self.security_executor = SecurityControlledExecutor(
             self.capability_executor, self.security_controller
