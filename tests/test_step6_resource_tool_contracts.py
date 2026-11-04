@@ -72,6 +72,44 @@ class Step6ResourceAndToolContractTests(unittest.TestCase):
         )
         self.assertFalse(environment.security.is_allowed("user", "read", "tool:file_read"))
 
+    def test_dynamic_tool_installation_updates_catalog_without_granting_access(self):
+        with tempfile.TemporaryDirectory() as directory:
+            environment = build_tool_environment(filesystem_root=Path(directory))
+            tool = Tool(
+                id="echo",
+                name="Echo",
+                description="Test adapter",
+                capabilities=("text.echo",),
+                configuration={
+                    "permission_action": "execute",
+                    "permission_resource": "tool:echo",
+                    "risk_level": "low",
+                },
+            )
+
+            descriptor = environment.install_tool(tool, _EchoAdapter())
+
+            self.assertEqual("echo", descriptor.id)
+            self.assertEqual("echo", environment.catalog.get("echo").id)
+            self.assertFalse(environment.boundary.can_execute("user", "echo"))
+            denied = environment.boundary.execute_result("user", "echo", "blocked")
+            self.assertEqual(ExecutionStatus.DENIED, denied.status)
+
+            environment.security.allow("user", "execute", "tool:echo")
+            allowed = environment.boundary.execute_result("user", "echo", "ok")
+            self.assertTrue(allowed.ok)
+            self.assertEqual("ok", allowed.value)
+
+    def test_environment_can_reuse_orchestrator_security_controller(self):
+        controller = SecurityController()
+        with tempfile.TemporaryDirectory() as directory:
+            environment = build_tool_environment(
+                filesystem_root=Path(directory),
+                security_controller=controller,
+            )
+        self.assertIs(controller, environment.security)
+        self.assertIs(controller, environment.boundary.security)
+
     def test_boundary_uses_normalized_result_without_breaking_raw_execute(self):
         registry = ToolRegistry()
         registry.register(
