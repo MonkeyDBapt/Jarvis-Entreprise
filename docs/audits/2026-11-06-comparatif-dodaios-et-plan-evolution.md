@@ -579,5 +579,6 @@ Après la relance du workflow initial de la PR #91, les cinq matrices Python ont
 Le test visait la validation du chemin, pas le refus d'un dépôt non autorisé. Son fixture a donc été corrigé sur la branche de la PR #91 pour fournir explicitement le dépôt `MonkeyDBapt/Jarvis-Entreprise` comme allowlist. Aucun code de production n'a été modifié par cette correction.
 
 - Commit de correction : `433543b68675bcaab6a7bc09ef6d7b569742a4c4`.
-- Nouveau workflow associé : run `42135742233`, en cours au moment de la dernière consultation.
-- Le résultat final de cette exécution doit être vérifié avant de considérer la PR #91 validée.
+- Workflow associé : run `42135742233`, terminé avec succès.
+- Résultats : tests Python 3.10, 3.11, 3.12, 3.13 et 3.14 réussis ; compatibilité Windows Python 3.12 réussie ; smoke test Hermes réussi.
+- La CI est donc verte sur ce commit corrigé. La PR reste non fusionnée et sa base doit rester synchronisée avec `main`.
