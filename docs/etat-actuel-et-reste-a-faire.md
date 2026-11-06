@@ -1,7 +1,7 @@
 # JARVIS Enterprise — état de référence et reste à faire
 
-**Mise à jour : 22 octobre 2026**  
-**Référence technique :** branche `main` du dépôt `MonkeyDBapt/Jarvis-Entreprise`, complétée par les validations CI associées aux changements récents.
+**Mise à jour : 6 novembre 2026**  
+**Référence technique :** branche `main` du dépôt `MonkeyDBapt/Jarvis-Entreprise`, complétée par la branche de consolidation [PR #98](https://github.com/MonkeyDBapt/Jarvis-Entreprise/pull/98) et ses validations CI.
 
 Ce document distingue les fonctions présentes dans le dépôt des fonctions réellement validées sur le PC cible. Une CI verte ne prouve pas qu'un fournisseur, un modèle local, un microphone ou un navigateur particulier fonctionne sur la machine de l'utilisateur.
 
