@@ -65,7 +65,7 @@ class ToolEnvironmentOrchestratorTests(unittest.TestCase):
                 tools[0],
                 configuration={**tools[0].configuration, "risk_level": "extreme"},
             )
-            orchestrator = JarvisOrchestrator()
+            orchestrator = JarvisOrchestrator(security_controller=environment.security)
 
             with patch.object(
                 environment.registry, "list_tools", return_value=[invalid, *tools[1:]]

@@ -37,7 +37,7 @@ Un outil personnalisé est un alias vers un de ces adaptateurs : il ne peut pas 
 
 ## Branchement explicite à l'orchestrateur
 
-Le socle d'orchestration peut recevoir un environnement d'outils via `JarvisOrchestrator(tool_environment=environment)`. Les outils sont alors enregistrés comme capacités exécutables via la frontière de sécurité existante. Cette intégration est explicite : elle ne construit pas automatiquement un environnement réseau et ne modifie pas encore la fabrique du pipeline conversationnel principal.
+Le pipeline conversationnel construit maintenant l'environnement d'outils à partir de la configuration locale et le raccorde à `JarvisOrchestrator` avec le même `SecurityController`. Les outils sont enregistrés comme capacités exécutables via la frontière de sécurité existante. Cette intégration n'accorde aucune affectation ni permission automatiquement : chaque agent doit recevoir explicitement la capacité et l'autorisation correspondante avant toute exécution.
 
 Exemple de configuration en Python :
 
