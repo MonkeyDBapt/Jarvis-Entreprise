@@ -68,3 +68,8 @@ N'utilise pas `-DiscoverOllama` si Ollama n'est pas installé et démarré. Si t
 ```
 
 Cette vérification ne crée pas d'environnement virtuel, ne configure pas de modèle et ne lance pas le serveur.
+
+
+## Vérification du démarrage de l'interface
+
+Le lanceur vérifie si le port 8080 héberge déjà JARVIS. Si oui, il ouvre l'interface existante sans lancer un second serveur. Sinon, il démarre le serveur, attend une réponse valide de `/health` (jusqu'à 60 secondes), puis ouvre le navigateur. Si le port est occupé par un autre service, il s'arrête avec un message explicite.

@@ -50,12 +50,23 @@ class Block5IntegrationTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             web.get_text("https://not-allowed.example")
 
+    def test_empty_web_allowlist_denies_all(self):
+        web = WebIntegration(allowed_hosts=set())
+        with self.assertRaisesRegex(PermissionError, "host is not in the configured allowlist"):
+            web.get_text("https://example.com")
+
     def test_github_rejects_non_repository_paths(self):
-        github = GitHubIntegration()
+        github = GitHubIntegration(allowed_repositories={"MonkeyDBapt/Jarvis-Entreprise"})
         with self.assertRaises(ValueError):
             github._get_json("/users/MonkeyDBapt")
         with self.assertRaises(ValueError):
             github.file("MonkeyDBapt", "Jarvis-Entreprise", "../secret.txt")
+
+    def test_github_empty_allowlist_denies_all(self):
+        for allowlist in (None, set(), []):
+            github = GitHubIntegration(allowed_repositories=allowlist)
+            with self.assertRaisesRegex(PermissionError, "outside the configured GitHub allowlist"):
+                github.repository("MonkeyDBapt", "Jarvis-Entreprise")
 
     @patch("jarvis.integrations.github.urlopen")
     def test_github_repository_is_read_only_api_call(self, mocked_urlopen):
@@ -70,9 +81,10 @@ class Block5IntegrationTests(unittest.TestCase):
                 return b'{"name":"Jarvis-Entreprise"}'
 
         mocked_urlopen.return_value = Response()
-        result = GitHubIntegration(token="secret").repository(
-            "MonkeyDBapt", "Jarvis-Entreprise"
-        )
+        result = GitHubIntegration(
+            token="secret",
+            allowed_repositories={"MonkeyDBapt/Jarvis-Entreprise"},
+        ).repository("MonkeyDBapt", "Jarvis-Entreprise")
         self.assertEqual(result["name"], "Jarvis-Entreprise")
         request = mocked_urlopen.call_args.args[0]
         self.assertEqual(

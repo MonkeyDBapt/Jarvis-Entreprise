@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from typing import Callable
 
 from jarvis.agents import create_first_operational_agent
 from jarvis.core import load_custom_agent_definitions
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
+from jarvis.integrations import build_tool_environment
 from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextMemory
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
 from jarvis.runtime import data_dir
@@ -82,6 +84,25 @@ class ProcessingPipeline:
         try:
             request = self.build_request(value)
             orchestrator = self.orchestrator_factory()
+            if isinstance(orchestrator, JarvisOrchestrator):
+                workspace = os.getenv("JARVIS_WORKSPACE", str(data_dir() / "workspace"))
+                allowed_hosts = {
+                    item.strip().lower()
+                    for item in os.getenv("JARVIS_TOOL_ALLOWED_HOSTS", "").split(",")
+                    if item.strip()
+                }
+                allowed_repositories = {
+                    item.strip()
+                    for item in os.getenv("JARVIS_TOOL_ALLOWED_GITHUB_REPOSITORIES", "").split(",")
+                    if item.strip()
+                }
+                tool_environment = build_tool_environment(
+                    filesystem_root=workspace,
+                    web_allowed_hosts=allowed_hosts,
+                    github_allowed_repositories=allowed_repositories,
+                    security_controller=orchestrator.security_controller,
+                )
+                orchestrator.register_tool_environment(tool_environment)
 
             assert self.memory is not None
             memory_context = self.memory.build_context(

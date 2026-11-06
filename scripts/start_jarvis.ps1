@@ -182,7 +182,53 @@ if ($LASTEXITCODE -ne 0) {
 
 $env:JARVIS_HOST = "127.0.0.1"
 $env:JARVIS_PORT = "8080"
-Start-Process $Url
-Write-Host "JARVIS Enterprise démarre sur $Url"
-Write-Host "Laisse cette fenêtre ouverte. Ctrl+C arrête le serveur."
-& $VenvPython -m jarvis.interfaces.web --host 127.0.0.1 --port 8080
+
+# Avoid launching a second server when JARVIS is already healthy on the default port.
+$ExistingListener = Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue
+if ($ExistingListener) {
+    try {
+        $null = Invoke-RestMethod -Uri "$Url/health" -TimeoutSec 2
+        Write-Host "JARVIS Enterprise est déjà actif sur $Url."
+        Start-Process $Url
+        return
+    }
+    catch {
+        throw "Le port 8080 est déjà utilisé, mais le service ne répond pas comme JARVIS. Ferme le service concerné ou configure un autre port."
+    }
+}
+
+Write-Host "Démarrage de JARVIS Enterprise sur $Url..."
+$ServerProcess = Start-Process -FilePath $VenvPython -ArgumentList @(
+    "-m", "jarvis.interfaces.web", "--host", "127.0.0.1", "--port", "8080"
+) -PassThru -NoNewWindow
+
+try {
+    $Ready = $false
+    for ($Attempt = 0; $Attempt -lt 60; $Attempt++) {
+        if ($ServerProcess.HasExited) {
+            throw "Le serveur JARVIS s'est arrêté avant de devenir prêt. Consulte les erreurs affichées dans cette fenêtre."
+        }
+        try {
+            $null = Invoke-RestMethod -Uri "$Url/health" -TimeoutSec 2
+            $Ready = $true
+            break
+        }
+        catch {
+            Start-Sleep -Seconds 1
+        }
+    }
+
+    if (-not $Ready) {
+        throw "JARVIS n'a pas répondu à /health après 60 secondes. Vérifie les erreurs du serveur avant de réessayer."
+    }
+
+    Write-Host "JARVIS est prêt. Ouverture de l'interface Web."
+    Start-Process $Url
+    Write-Host "Laisse cette fenêtre ouverte. Ctrl+C arrête le serveur."
+    $ServerProcess.WaitForExit()
+}
+finally {
+    if ($ServerProcess -and -not $ServerProcess.HasExited) {
+        Stop-Process -Id $ServerProcess.Id -Force -ErrorAction SilentlyContinue
+    }
+}

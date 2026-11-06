@@ -40,6 +40,7 @@ def build_tool_environment(
     web_allowed_hosts: set[str] | list[str] | None = None,
     github_token: str | None = None,
     custom_tools_path: str | Path | None = None,
+    security_controller: SecurityController | None = None,
 ) -> ToolEnvironment:
     """Build the safe initial tool set and its generic resource descriptors.
 
@@ -51,7 +52,7 @@ def build_tool_environment(
     """
 
     registry = build_default_tool_registry()
-    security = SecurityController()
+    security = security_controller if security_controller is not None else SecurityController()
     boundary = ToolIntegrationBoundary(registry, security)
 
     adapters_by_type = {
