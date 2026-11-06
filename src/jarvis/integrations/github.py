@@ -15,8 +15,8 @@ class GitHubIntegration:
 
     Authentication is optional for public repositories and is read from
     JARVIS_GITHUB_TOKEN at runtime only; no token is persisted by this
-    integration. Access can additionally be constrained to an explicit
-    owner/repository allowlist.
+    integration. Repository access is always constrained by an explicit
+    owner/repository allowlist. None and an empty allowlist both deny all.
     """
 
     API_ROOT = "https://api.github.com"
@@ -30,15 +30,13 @@ class GitHubIntegration:
     ) -> None:
         self.token = token if token is not None else os.getenv("JARVIS_GITHUB_TOKEN")
         self.timeout = timeout
-        self.allowed_repositories = (
-            frozenset(item.strip().lower() for item in allowed_repositories if item.strip())
-            if allowed_repositories is not None
-            else None
+        self.allowed_repositories = frozenset(
+            item.strip().lower() for item in (allowed_repositories or []) if item.strip()
         )
 
     def _check_repository(self, owner: str, repo: str) -> None:
         repository = f"{owner}/{repo}".strip().lower()
-        if self.allowed_repositories is not None and repository not in self.allowed_repositories:
+        if repository not in self.allowed_repositories:
             raise PermissionError("repository is outside the configured GitHub allowlist")
 
     def _get_json(self, path: str) -> dict:
