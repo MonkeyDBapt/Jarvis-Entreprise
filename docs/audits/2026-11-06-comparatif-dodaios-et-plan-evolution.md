@@ -269,7 +269,7 @@ Une étape n'est pas considérée comme terminée uniquement parce que le code c
 - Aucun composant Dodaios copié.
 - Aucun paquet ajouté ou mis à jour.
 - Aucun changement de version Hermes.
-- Aucun test CI ou test runtime exécuté depuis cette inspection.
+- Aucun nouveau test de code exécuté sur cette branche ; seuls les workflows existants des PR #91, #94 et #96 ont été consultés.
 - Aucun Computer Use ajouté.
 - Aucun déploiement sur la machine cible.
 
@@ -442,7 +442,7 @@ Les descriptions des PR #94 et #96 signalent elles-mêmes une validation CI enco
 ### 12.5 Ordre de traitement corrigé
 
 1. Revoir la PR #94 et confirmer ses tests/contrats.
-2. Revoir la PR #91 et la remettre à jour par rapport à `main), puis confirmer la CI.
+2. Revoir la PR #91 et la remettre à jour par rapport à `main`, puis confirmer la CI.
 3. Décider de l'intégration de #94 et #91 selon la stratégie de branches du projet.
 4. Reprendre uniquement le branchement pipeline de #96 sur une branche actuelle, sans reprendre son historique divergent.
 5. Une fois l'environnement d'outils intégré, commencer la conception du Mission Manager et du Capability Broker inspirés de Dodaios.
