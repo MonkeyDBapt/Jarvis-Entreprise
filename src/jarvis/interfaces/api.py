@@ -18,7 +18,8 @@ from jarvis.capabilities import BUILTIN_CAPABILITIES
 from jarvis.core import (
     Agent, AgentRegistry, CapabilityRegistry, ResourceCatalog,
     load_custom_resource_descriptors, load_custom_agent_definitions,
-    load_custom_agent_manifest, save_custom_agent_manifest, synchronize_resource_catalog,
+    load_custom_agent_manifest, save_custom_agent_manifest, load_custom_tool_definitions,
+    synchronize_resource_catalog,
 )
 from jarvis.integrations.tool_boundary import build_default_tool_registry
 from jarvis.pipeline import ProcessingPipeline
@@ -273,10 +274,16 @@ class ApiApplication:
                 capabilities=[capability.id for capability in BUILTIN_CAPABILITIES],
             )
         )
+        for agent in load_custom_agent_definitions():
+            if not agents.contains(agent.id):
+                agents.register(agent)
         capabilities = CapabilityRegistry()
         for capability in BUILTIN_CAPABILITIES:
             capabilities.register(capability)
         tools = build_default_tool_registry()
+        for tool in load_custom_tool_definitions():
+            if not tools.contains(tool.id):
+                tools.register(tool)
         catalog = ResourceCatalog()
         synchronize_resource_catalog(
             catalog,

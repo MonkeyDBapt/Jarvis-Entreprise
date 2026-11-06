@@ -90,6 +90,53 @@ class ResourceCatalogApiTests(unittest.TestCase):
         self.assertNotIn("endpoint", custom)
         self.assertNotIn("configuration", custom)
 
+
+    def test_api_includes_persistent_custom_agents_and_tools_without_private_configuration(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            agents_path = root / "agents.json"
+            tools_path = root / "tools.json"
+            agents_path.write_text(json.dumps({
+                "version": 1,
+                "agents": [{
+                    "id": "custom/researcher",
+                    "name": "Researcher",
+                    "role": "research assistant",
+                    "description": "Research supplied sources.",
+                    "capabilities": ["research.summarize"],
+                    "model": "local-reasoner",
+                    "enabled": True,
+                }],
+            }), encoding="utf-8")
+            tools_path.write_text(json.dumps({
+                "version": 1,
+                "tools": [{
+                    "id": "custom/docs-reader",
+                    "name": "Documentation reader",
+                    "description": "Read approved documentation.",
+                    "adapter": "file_read",
+                    "capabilities": ["docs.read"],
+                    "enabled": True,
+                }],
+            }), encoding="utf-8")
+            with patch.dict("os.environ", {
+                "JARVIS_CUSTOM_AGENTS_CONFIG": str(agents_path),
+                "JARVIS_CUSTOM_TOOLS_CONFIG": str(tools_path),
+                "JARVIS_MODELS_CONFIG": str(root / "missing-models.json"),
+                "JARVIS_HOST": "127.0.0.1",
+            }):
+                resources = ApiApplication().get_resources()
+
+        by_id = {item["id"]: item for item in resources}
+        self.assertIn("agent/custom/researcher", by_id)
+        self.assertIn("tool/custom/docs-reader", by_id)
+        self.assertEqual(by_id["agent/custom/researcher"]["name"], "Researcher")
+        self.assertEqual(by_id["tool/custom/docs-reader"]["capabilities"], ["docs.read"])
+        serialized = json.dumps(resources)
+        self.assertNotIn("local-reasoner", serialized)
+        self.assertNotIn("adapter_type", serialized)
+        self.assertNotIn("configuration", serialized)
+
     def test_read_only_http_endpoint_returns_safe_resource_inventory(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "models.json"
