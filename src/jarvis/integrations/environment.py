@@ -40,18 +40,17 @@ def build_tool_environment(
     web_allowed_hosts: set[str] | list[str] | None = None,
     github_token: str | None = None,
     custom_tools_path: str | Path | None = None,
+    security_controller: SecurityController | None = None,
 ) -> ToolEnvironment:
     """Build the safe initial tool set and its generic resource descriptors.
 
     The factory registers adapters but never grants execution permissions.
-    Callers must authorize each subject explicitly through the security layer.
-    The catalog mirrors the initial tool registry so resource discovery can
-    operate through the generic resource contract without replacing the
-    specialized registry as the authoritative store.
+    Callers may provide the orchestrator's existing SecurityController so
+    inventory and execution share one authoritative default-deny boundary.
     """
 
     registry = build_default_tool_registry()
-    security = SecurityController()
+    security = security_controller if security_controller is not None else SecurityController()
     boundary = ToolIntegrationBoundary(registry, security)
 
     adapters_by_type = {
@@ -102,7 +101,6 @@ class _FileToolAdapter:
         if not isinstance(payload, dict) or not isinstance(payload.get("path"), str):
             raise TypeError("file_read payload must contain a path")
         return {"content": self.integration.read_text(payload["path"])}
-
 
 
 class _AliasedToolAdapter:
