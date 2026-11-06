@@ -491,3 +491,93 @@ Le problème de liste d'hôtes vide est donc présent dans cette branche égalem
 - Après stabilisation de #91 et #94, reprendre uniquement le branchement pipeline nécessaire sur la base actuelle de `main`, puis relancer toute la matrice CI.
 
 Aucun de ces échecs ne démontre à lui seul une régression du commit `main` : ils concernent les têtes de branches des PR examinées.
+
+
+## 14. Complément JARVIS — persistance disponible pour une future gestion des missions
+
+Inspection ciblée supplémentaire des fichiers :
+- `src/jarvis/memory/sqlite_store.py`
+- `src/jarvis/memory/operational.py`
+- `src/jarvis/communication/events.py`
+- `src/jarvis/communication/models.py`
+- `src/jarvis/observability/tracing.py`
+- `src/jarvis/observability/audit.py`
+- `src/jarvis/runtime/config.py`
+- `src/jarvis/pipeline.py`
+
+### 14.1 Ce qui est déjà persistant
+
+Le pipeline crée un `SQLiteMemoryStore` dans `data_dir()/memory.sqlite3`. Il stocke les échanges de conversation comme des objets `Memory`, avec une portée de session et des métadonnées structurées.
+
+Cette base est donc une persistance de mémoire/conversation. Elle n'est pas un registre de missions ni un journal transactionnel de leurs effets.
+
+### 14.2 Ce qui reste en mémoire du processus dans les composants inspectés
+
+- `InMemoryEventDelivery` distribue les événements de façon synchrone et conserve les abonnements en mémoire.
+- `TraceRecorder` conserve ses spans dans une liste en mémoire.
+- `AuditRecorder` conserve ses événements dans une liste en mémoire.
+- `CommunicationMessage` et `CommunicationEvent` portent déjà des identifiants de corrélation, de causalité, de session et de tâche, mais ces modèles ne constituent pas eux-mêmes un stockage durable.
+
+Aucun stockage persistant de missions ou de transitions de mission n'a été identifié dans ces fichiers ciblés. Cela ne constitue pas une preuve exhaustive de l'absence d'un tel composant ailleurs dans le dépôt.
+
+### 14.3 Recommandation de stockage
+
+Ne pas détourner la table `memories` pour stocker des missions. Les objets et politiques de mémoire répondent à une autre finalité.
+
+Pour une première version locale, étudier une base dédiée, par exemple `data_dir()/missions.sqlite3`, avec des tables séparées :
+
+| Table proposée | Rôle |
+|---|---|
+| `missions` | Identité, propriétaire, projet, état, version, dates, échéance et propriétaire d'exécution |
+| `mission_steps` | Étapes, dépendances, agent affecté, état, tentatives, contrat de payload et résultat expurgé |
+| `mission_events` | Journal append-only des transitions et événements métier |
+| `capability_grants` | Métadonnées des grants, portée, expiration, révocation et empreinte du jeton |
+| `mission_outbox` | Événements à publier après validation transactionnelle, avec déduplication |
+
+Le choix d'une base dédiée est une proposition à valider après inspection du système de sauvegarde/restauration et des règles de fermeture des connexions SQLite.
+
+### 14.4 Contrats de données à définir avant le code
+
+- `mission_id`, `step_id`, `worker_id`, `agent_id`, `subject_id`, `capability_id` distincts.
+- Un `instance_id` aléatoire pour chaque processus JARVIS propriétaire de missions.
+- Un numéro de version optimiste sur mission/étape pour refuser les mises à jour concurrentes obsolètes.
+- Un heartbeat et un bail d'ownership avec expiration.
+- Un identifiant de corrélation et de trace propagé aux événements et appels d'outils.
+- Des identifiants d'événements uniques et une publication dédupliquée.
+- Les payloads et sorties persistés doivent être bornés, validés et expurgés des secrets.
+- Les grants persistés ne contiennent jamais le bearer token brut : seulement son empreinte et ses métadonnées.
+- Une étape dont l'effet externe est incertain passe dans un état explicite de réconciliation ; elle n'est pas rejouée automatiquement.
+
+### 14.5 Règle transactionnelle fondamentale
+
+Pour toute opération à effet externe :
+
+1. enregistrer l'intention et l'identifiant d'idempotence avant l'appel ;
+2. vérifier le grant et les permissions au moment de l'exécution ;
+3. exécuter via le broker et l'adaptateur approuvé ;
+4. enregistrer le résultat observé et l'événement de fin ;
+5. si le processus s'interrompt après l'effet externe mais avant l'enregistrement du résultat, marquer l'issue comme inconnue et demander une réconciliation.
+
+Une transaction SQLite ne peut pas rendre atomique un appel à un service externe. La conception doit donc traiter explicitement la fenêtre entre l'effet externe et l'écriture du résultat.
+
+### 14.6 Séparation des responsabilités
+
+- **Mission Manager** : cycle de vie et persistance de la mission.
+- **AgentCoordinator** : choix de l'agent existant adapté à une étape.
+- **Worker Runtime** : exécution isolée d'une étape.
+- **Capability Broker** : accès temporaire et limité aux outils du superviseur.
+- **SecurityController** : décision finale d'autorisation.
+- **Approval Service** : consentement humain pour l'action précise.
+- **Trace/Audit** : corrélation et preuve des décisions et résultats.
+
+Le Mission Manager ne doit pas devenir un deuxième orchestrateur décisionnel qui concurrence `JarvisOrchestrator`.
+
+## 15. Correction de test sur la PR #91 et validation en cours
+
+Après la relance du workflow initial de la PR #91, les cinq matrices Python ont révélé une erreur unique : `test_github_rejects_non_repository_paths` instancie `GitHubIntegration()` sans allowlist, puis attend une erreur de validation de chemin. Avec la nouvelle politique deny-all, l'appel est légitimement refusé plus tôt par `PermissionError`.
+
+Le test visait la validation du chemin, pas le refus d'un dépôt non autorisé. Son fixture a donc été corrigé sur la branche de la PR #91 pour fournir explicitement le dépôt `MonkeyDBapt/Jarvis-Entreprise` comme allowlist. Aucun code de production n'a été modifié par cette correction.
+
+- Commit de correction : `433543b68675bcaab6a7bc09ef6d7b569742a4c4`.
+- Nouveau workflow associé : run `42135742233`, en cours au moment de la dernière consultation.
+- Le résultat final de cette exécution doit être vérifié avant de considérer la PR #91 validée.
