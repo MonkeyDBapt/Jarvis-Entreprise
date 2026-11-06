@@ -448,3 +448,46 @@ Les descriptions des PR #94 et #96 signalent elles-mêmes une validation CI enco
 5. Une fois l'environnement d'outils intégré, commencer la conception du Mission Manager et du Capability Broker inspirés de Dodaios.
 
 Cet ordre évite de développer la gestion des missions au-dessus d'une couche d'outils encore en cours de stabilisation.
+
+
+## 13. Diagnostic CI détaillé des PR d'intégration
+
+Les workflows GitHub Actions associés aux commits des PR ont été consultés, et pas seulement leurs badges de statut.
+
+### 13.1 PR #94 — échec reproductible sur la construction de l'environnement
+
+Workflow consulté : run `39773482309`, commit `a1140b304af6024f5246dea08b376871fe9980d5`.
+
+Sur les jobs Python 3.10 à 3.14, le test suite échoue. Le job Python 3.13 indique notamment :
+
+- trois erreurs de construction de l'environnement d'outils ;
+- les trois erreurs aboutissent à `ValueError: an explicit HTTPS host allowlist is required` dans `WebIntegration` ;
+- cinq tests de parcours conversationnel échouent ensuite car le pipeline retourne `success=False` ;
+- 478 tests ont été exécutés sur ce job, avec 5 échecs et 3 erreurs.
+
+Cela confirme que la PR #94 ne peut pas être considérée comme validée dans son état testé.
+
+### 13.2 PR #91 — correction pertinente, validation à obtenir
+
+Le diff de la PR #91 modifie `WebIntegration` pour que la liste vide soit un adaptateur deny-all valide, et modifie `GitHubIntegration` pour que l'absence de liste de dépôts signifie également deny-all.
+
+Cette correction traite directement la cause des trois erreurs observées dans le workflow de la PR #94.
+
+Le run initial de la PR #91 (`39691451447`) ne fournissait pas de détails de jobs exploitables. Une relance des jobs échoués a été demandée le 6 novembre 2026. Son résultat reste à vérifier avant de conclure.
+
+### 13.3 PR #96 — échec CI et divergence de branche
+
+Workflow consulté : run `41920845683`, commit `d61027d24ab57df3704f1ae21e853aebf8bba807`.
+
+Le smoke test Hermes réussit, mais les suites de tests échouent sur Python 3.10, 3.11, 3.12, 3.13 et 3.14. Les journaux montrent les mêmes erreurs de construction Web et des échecs en cascade du pipeline.
+
+Le problème de liste d'hôtes vide est donc présent dans cette branche également. La divergence de 142 commits derrière `main` reste un motif indépendant de ne pas fusionner cette branche telle quelle.
+
+### 13.4 Conséquence opérationnelle
+
+- Ne pas déclarer la PR #94 validée avant une exécution complète après intégration de la correction deny-all.
+- Ne pas fusionner #91 sur la seule base de son diff : attendre le résultat de la relance et confirmer que la branche est à jour.
+- Ne pas réutiliser la branche #96 comme base d'intégration.
+- Après stabilisation de #91 et #94, reprendre uniquement le branchement pipeline nécessaire sur la base actuelle de `main`, puis relancer toute la matrice CI.
+
+Aucun de ces échecs ne démontre à lui seul une régression du commit `main` : ils concernent les têtes de branches des PR examinées.
