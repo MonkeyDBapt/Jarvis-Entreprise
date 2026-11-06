@@ -51,7 +51,7 @@ class Block5IntegrationTests(unittest.TestCase):
             web.get_text("https://not-allowed.example")
 
     def test_github_rejects_non_repository_paths(self):
-        github = GitHubIntegration()
+        github = GitHubIntegration(allowed_repositories={"MonkeyDBapt/Jarvis-Entreprise"})
         with self.assertRaises(ValueError):
             github._get_json("/users/MonkeyDBapt")
         with self.assertRaises(ValueError):
