@@ -290,3 +290,96 @@ Le présent document constitue une base de décision et de préparation. Les ét
 - [ADR 0025 — Mission-scoped Worker Tool Broker](https://github.com/Dodaios/Dodaios/blob/main/docs/adr/0025-mission-scoped-worker-tool-broker.md)
 - [ADR 0031 — Mission-scoped Tool Preauthorization](https://github.com/Dodaios/Dodaios/blob/main/docs/adr/0031-mission-scoped-tool-preauthorization.md)
 - [ADR 0023 — Hybrid Native Computer Use](https://github.com/Dodaios/Dodaios/blob/main/docs/adr/0023-hybrid-native-computer-use.md)
+
+
+## 11. Complément d'inspection Dodaios — révision épinglée
+
+Une inspection plus approfondie a été effectuée sur la révision Dodaios :
+
+`a802239d96cd0e3e74c01aa44526969c0a188140`
+
+Cette référence est utilisée pour éviter de mélanger des comportements issus de révisions différentes. Les liens vers les fichiers ci-dessous pointent vers cette révision.
+
+### 11.1 Broker : garanties techniques observées
+
+Le fichier `dodaios/missions/workers/worker_tool_broker.py` confirme que :
+
+- le worker ne reçoit pas directement l'objet outil ni les credentials du connecteur ;
+- l'exécution réelle reste côté superviseur via `ToolExecutor` ;
+- le pont CLI passe par un endpoint HTTP loopback authentifié ; le chemin API peut utiliser un callback asynchrone direct ;
+- les grants possèdent une durée de vie et peuvent être révoqués ;
+- le catalogue exposé au worker est filtré selon les sources autorisées et une denylist ;
+- les appels sont tracés avec un identifiant et un statut ;
+- la révocation annule les tâches en cours lorsque possible ;
+- si un appel actif est interrompu sans certitude sur son effet, son résultat est marqué `outcome_unknown`, plutôt que présenté comme un simple échec ;
+- les outils récursifs ou de contrôle/configuration sensibles sont exclus du périmètre worker.
+
+**Point architectural majeur :** le broker n'exécute pas lui-même les outils. Il délègue au gateway et au `ToolExecutor` du superviseur. C'est le principe à retenir pour JARVIS : les agents demandent une capacité ; un composant contrôlé vérifie et exécute.
+
+### 11.2 Préautorisation : ne pas confondre approbation et permission
+
+L'ADR-0031 de Dodaios décrit une préautorisation qui reste encadrée :
+
+- elle est armée par le broker pour la durée de vie du grant ;
+- l'ensemble autorisé est l'intersection entre les outils accordés et une allowlist de configuration ;
+- la vérification est fail-closed ;
+- le gate d'approbation reçoit une décision explicite sur le bus ; il n'est pas contourné ;
+- la chaîne d'audit reste présente ;
+- les familles d'outils sensibles ne sont pas autorisées par défaut.
+
+Pour JARVIS, cela doit se traduire par deux décisions distinctes :
+1. le contrôleur de sécurité détermine si le sujet est autorisé ;
+2. le mécanisme d'approbation détermine si cette opération précise a reçu le consentement requis.
+
+Une approbation ne doit jamais créer ou élargir un droit permanent.
+
+### 11.3 Missions : états et récupération après crash
+
+Les fichiers `dodaios/missions/state_machine.py` et `dodaios/missions/recovery.py` montrent que Dodaios possède une machine à états explicite, avec notamment :
+
+- `PENDING`, `RUNNING`, `CRITIQUING`, `LOOPING` ;
+- états terminaux `APPROVED`, `FAILED`, `CANCELLED`, `TIMED_OUT` ;
+- `WAITING_CAPACITY`, état non terminal permettant de mettre une mission en attente et de la reprendre.
+
+La récupération au démarrage ne se contente pas de marquer toutes les missions actives comme échouées. Le code documente des garde-fous contre les faux positifs lorsque plusieurs instances partagent la base :
+- réconcilier l'en-tête avec un événement terminal déjà présent ;
+- ignorer une mission dont l'activité est récente ;
+- utiliser l'identité du propriétaire du processus lorsqu'elle est connue pour détecter un worker réellement orphelin.
+
+Le document `docs/mission-capacity.md` décrit également les checkpoints, les reprises différées avec backoff, et le refus de basculer silencieusement vers une dépense API payante.
+
+**Leçon pour JARVIS :** la persistance d'une mission doit être accompagnée d'une propriété de mission, de battements de vie, de règles de récupération, d'états légaux et de règles anti-rejeu. Un simple statut SQLite ne suffit pas.
+
+### 11.4 Tests du broker observés
+
+Les tests de cycle de vie consultés couvrent notamment :
+- expiration d'un grant ;
+- refus d'un appel après expiration ;
+- révocation avant l'exécution d'un appel déjà résolu ;
+- fermeture d'un grant pendant un appel actif ;
+- retrait d'un outil du catalogue en cours de mission ;
+- filtrage des outils récursifs.
+
+Ces tests donnent une base de scénarios à adapter. Ils ne prouvent pas que le code Dodaios peut être copié tel quel dans JARVIS.
+
+### 11.5 Priorités ajustées après cette inspection
+
+L'ordre recommandé devient :
+
+1. **Contrats et modèle de sécurité des missions** : identité, ownership, état, transitions, événements, traces, approbations.
+2. **Mission Manager persistant et récupération** : machine à états, heartbeat/ownership, checkpoint, annulation, reprise et backoff.
+3. **Capability Broker** : grant borné, catalogue filtré, révocation, expiration, résultat `outcome_unknown`, exécution par la frontière JARVIS.
+4. **Tests de fiabilité et d'intégrité** : concurrence, multi-instance, crash, action externe interrompue, rejeu et secrets.
+5. **Injection des outils personnalisés** dans le pipeline, derrière les mêmes contrats de sécurité.
+6. **Computer Use et multimodal**, après stabilisation des couches précédentes.
+
+Cette inspection renforce la priorité des missions persistantes et du broker, mais elle ne justifie toujours pas l'import de code Dodaios avant une analyse de dépendances, de licence et d'adaptation.
+
+### Références Dodaios épinglées
+
+- [Worker Tool Broker](https://github.com/Dodaios/Dodaios/blob/a802239d96cd0e3e74c01aa44526969c0a188140/dodaios/missions/workers/worker_tool_broker.py)
+- [Machine à états](https://github.com/Dodaios/Dodaios/blob/a802239d96cd0e3e74c01aa44526969c0a188140/dodaios/missions/state_machine.py)
+- [Récupération après crash](https://github.com/Dodaios/Dodaios/blob/a802239d96cd0e3e74c01aa44526969c0a188140/dodaios/missions/recovery.py)
+- [Gestionnaire de missions](https://github.com/Dodaios/Dodaios/blob/a802239d96cd0e3e74c01aa44526969c0a188140/dodaios/missions/manager.py)
+- [ADR-0031 — Préautorisation liée à une mission](https://github.com/Dodaios/Dodaios/blob/a802239d96cd0e3e74c01aa44526969c0a188140/docs/adr/0031-mission-scoped-tool-preauthorization.md)
+- [Capacité et reprise des missions](https://github.com/Dodaios/Dodaios/blob/a802239d96cd0e3e74c01aa44526969c0a188140/docs/mission-capacity.md)
