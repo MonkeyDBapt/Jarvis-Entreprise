@@ -1,0 +1,292 @@
+# Audit comparatif JARVIS Enterprise / Dodaios
+
+**Date :** 6 novembre 2026  
+**Dépôt de référence :** `MonkeyDBapt/Jarvis-Entreprise`  
+**Branche de travail :** `audit/dodaios-comparatif-2026-11-06`  
+**Référence observée sur `main` :** `c5ee6991c160e6ee6b6f53033c477b04b2823a43`  
+**Périmètre :** audit documentaire et inspection ciblée du code source. Aucun code applicatif n'est modifié par ce document.
+
+## 1. Conclusion exécutive
+
+JARVIS Enterprise doit rester le projet maître. L'audit ne justifie ni remplacement global par Dodaios, ni fusion des deux architectures.
+
+JARVIS possède déjà un cœur d'orchestration, une sélection organisationnelle d'agents, une planification, une résolution de ressources, MAF, Hermes, un registre de capacités, une frontière de sécurité, des mécanismes de vérification et de l'observabilité. Plusieurs mécanismes sont explicitement décrits et validés dans les documents du dépôt.
+
+Dodaios est une référence pertinente pour approfondir la gestion des missions longues, l'isolation des workers, la délégation des outils via un broker de capacités, les cycles de revue/correction et le contrôle du bureau. Ces domaines doivent être étudiés comme des améliorations ciblées, non comme des remplacements automatiques.
+
+**Décision :** conserver les fondations JARVIS, compléter les lacunes démontrées et adopter une intégration incrémentale, testée et réversible.
+
+## 2. Références JARVIS inspectées
+
+Les constats ci-dessous reposent sur les fichiers consultés dans la branche `main` à la date de l'audit.
+
+| Fichier | Éléments examinés |
+|---|---|
+| `src/jarvis/orchestrator/maf_orchestrator.py` | Orchestrateur MAF, coordinateur, registres d'agents et de capacités, exécuteur contrôlé, planification, vérification et observabilité |
+| `src/jarvis/orchestrator/planning.py` | `ExecutionPlan`, `PlanStep`, dépendances, capacités requises/préférées, résolution des agents |
+| `src/jarvis/core/security.py` | Autorisation explicite par sujet/action/ressource, refus par défaut, contrôle avant exécution |
+| `src/jarvis/runtime/hermes_adapter.py` | Isolation du runtime Hermes, timeouts, validation et réduction des erreurs exposées |
+| `src/jarvis/runtime/hermes_bridge.py` | Pont de processus Hermes, sélection fournisseur/modèle, validation du catalogue |
+| `scripts/setup_hermes.sh` | Version Hermes épinglée et installation isolée |
+| `docs/etat-actuel-et-reste-a-faire.md` | État déclaré, limites et validations PC cible |
+| `docs/custom-tools.md` | Outils personnalisés, adaptateurs approuvés, permissions et limites d'injection |
+| `docs/resource-catalog.md` | Catalogue de découverte commun et limites des registres persistants |
+| `docs/bloc-6-agents-organisation.md` | Organisation, sélection d'agents et parallélisme opt-in |
+| `docs/bloc-13-evolution-controlee.md` | Gouvernance, approbation explicite, versionnement et rollback |
+
+Les références Dodaios inspectées comprennent notamment :
+
+- `dodaios/missions/workers/worker_tool_broker.py`
+- `docs/adr/0025-mission-scoped-worker-tool-broker.md`
+- `tests/missions/test_worker_tool_broker.py`
+- `docs/adr/0031-mission-scoped-tool-preauthorization.md`
+- `dodaios/missions/kontrollierer/orchestrator.py`
+- `docs/adr/0023-hybrid-native-computer-use.md`
+
+Les chemins Dodaios doivent être revalidés sur la révision exacte retenue avant toute extraction de code.
+
+## 3. État technique observé dans JARVIS
+
+### 3.1 Orchestration et agents — déjà présents
+
+Le code de `maf_orchestrator.py` construit un `JarvisOrchestrator` avec notamment :
+
+- registre et cycle de vie des agents ;
+- organisation et affectation ;
+- `AgentCoordinator` ;
+- registre et affectation des capacités ;
+- `CapabilityExecutor` ;
+- `SecurityController` et `SecurityControlledExecutor` ;
+- routeur de modèles facultatif ;
+- routeur de communication facultatif ;
+- journalisation, métriques, traces, audit et contrôles de santé ;
+- planificateur, résolveur de ressources et vérificateur.
+
+Le plan d'exécution décrit dans `planning.py` contient déjà les identifiants d'agents/capacités, les capacités requises et préférées, les dépendances, le rôle, le pôle, l'équipe et le payload de capacité.
+
+Le Bloc 6 documente une exécution parallèle opt-in, limitée et désactivée par défaut. Il serait redondant de reconstruire ces mécanismes à partir de Dodaios.
+
+### 3.2 Sécurité des capacités — fondation existante
+
+`SecurityController` applique une politique de refus par défaut : une opération n'est autorisée que si le triplet sujet/action/ressource a été explicitement accordé.
+
+`SecurityControlledExecutor.execute` vérifie l'autorisation immédiatement avant l'exécution de la capacité.
+
+Les outils personnalisés sont des alias vers des adaptateurs intégrés approuvés. Leur manifeste ne permet pas d'injecter du code arbitraire, d'élargir les politiques réseau/fichier ou d'accorder automatiquement des droits.
+
+**Limite documentée :** `docs/custom-tools.md` indique que le manifeste rend les outils disponibles via la fabrique d'environnement, mais que l'injection automatique dans tous les agents du pipeline conversationnel principal n'est pas encore réalisée.
+
+### 3.3 Catalogue des ressources — ne pas le confondre avec un moteur d'exécution
+
+Le `ResourceCatalog` est un index de découverte. Il ne remplace pas les registres spécialisés, ne lance aucun outil et n'accorde aucune permission.
+
+Les ressources personnalisées descriptives ne sont pas, par leur seule présence, exécutables. Les agents et outils personnalisés créés uniquement en mémoire ne constituent pas encore des registres persistants partagés avec l'API.
+
+La future gestion des missions doit donc s'appuyer sur les registres et contrats d'exécution réels, pas uniquement sur les métadonnées du catalogue.
+
+### 3.4 Hermes — conserver, puis auditer la mise à niveau
+
+Le script `scripts/setup_hermes.sh` épingle actuellement `v2026.9.14`.
+
+L'adaptateur JARVIS appelle le runtime dans son environnement isolé via `uv` et un pont JSON. Le pont utilise directement `AIAgent`, `run_conversation` et certaines interfaces de configuration/catalogue Hermes.
+
+Toute mise à niveau doit vérifier la compatibilité de ces interfaces, les sessions persistantes, les fournisseurs, les modèles, les erreurs et les timeouts. La version amont plus récente ne doit pas être adoptée sur la seule base de son numéro de version.
+
+### 3.5 État et limites PC cible
+
+Le document d'état JARVIS daté du 22 octobre 2026 distingue explicitement les fonctionnalités présentes dans le dépôt de celles validées sur le PC cible.
+
+Il signale notamment que l'installation d'Hermes et la disponibilité locale ne prouvent pas qu'un fournisseur répond, que la validation réelle nécessite un test live et que les entrées multimodales générales et la conversation audio bidirectionnelle complète restent à intégrer.
+
+Cette distinction doit être conservée dans les futurs rapports et critères d'acceptation.
+
+## 4. Comparaison fonctionnelle et décisions
+
+| Domaine | État JARVIS observé | Apport de Dodaios à étudier | Décision |
+|---|---|---|---|
+| Intelligence centrale | Décision, planification et orchestration déjà présentes | Supervision des missions et workers | Conserver JARVIS |
+| Agents et équipes | Organisation, sélection, capacités et parallélisme borné | Cycle de vie de workers pour missions longues | Améliorer sans dupliquer AgentCoordinator |
+| Missions persistantes | Plan et exécution présents ; gestion de mission longue à caractériser davantage | Missions en arrière-plan, étapes, états, reprise et revue | Priorité de conception |
+| Outils et capacités | Registres, adaptateurs et sécurité explicite | Broker de capacités à portée de mission | Priorité de conception |
+| Permissions | Refus par défaut et contrôle avant exécution | Autorisations temporaires et révocables des workers | Étudier l'adaptation au contrôleur existant |
+| Vérification | Vérificateur d'orchestration et vérification des étapes | Revue worker/reviewer et cycles correctifs | Amélioration ciblée |
+| Mémoire | Mémoire gouvernée et explicitement gérée | Mémoire liée aux missions/agents | Complément éventuel, sans remplacement |
+| Computer Use | Pas de capacité complète confirmée dans l'état courant | Interaction avec le bureau et navigateur | Ajouter ultérieurement comme module à permissions strictes |
+| Interface/voix | Interface Web, dictée et lecture facultatives ; multimodal incomplet | Expérience desktop et interaction multimodale plus intégrées | S'inspirer, sans importer l'application entière |
+| Évolution | Gouvernance, approbation, versionnement et rollback | Boucles d'amélioration et construction de capacités | Conserver la gouvernance JARVIS |
+
+## 5. Architecture cible proposée
+
+Cette architecture est une proposition de conception, pas une description de fonctionnalités déjà implémentées.
+
+1. **JARVIS Intelligence** : comprendre la demande, choisir la stratégie, sélectionner les ressources, planifier et superviser.
+2. **Mission Manager** : suivre les missions longues, leurs étapes, dépendances, états, échéances, annulations, reprises et livrables.
+3. **Agent Coordinator** : sélectionner les agents et équipes à partir des registres et de l'organisation existants.
+4. **Mission/Worker Runtime** : exécuter une étape dans un contexte isolé lorsque son risque et sa nature le justifient.
+5. **Capability Broker** : fournir aux workers un accès indirect et limité aux capacités autorisées, sans leur transmettre de secrets.
+6. **Security Boundary** : rester l'autorité finale sur chaque opération ; le broker ne doit jamais accorder une permission à lui seul.
+7. **Verifier/Reviewer** : contrôler le résultat et décider si une reprise bornée est possible.
+8. **Observability** : tracer mission, étape, agent, capacité, autorisation, résultat, erreur et approbation.
+9. **Human Approval** : arrêter le flux avant toute action qui exige une validation humaine.
+10. **Memory** : enregistrer uniquement les éléments autorisés, utiles et rattachés à la bonne portée.
+
+### Règles non négociables
+
+- Aucun worker ne reçoit directement un secret fournisseur ou un jeton personnel.
+- Aucun worker ne peut élargir ses propres permissions.
+- Le broker n'est pas une seconde autorité de sécurité : le contrôleur JARVIS reste la source de décision.
+- Les accès de mission doivent être limités par identité, mission, capacité, portée, durée et révocation.
+- Les appels d'outils restent contrôlés au moment de leur exécution ; une autorisation préparée ne contourne pas le contrôle final.
+- Une approbation humaine est liée à une action/mission précise et n'accorde pas implicitement d'autres droits.
+- Les opérations avec effets externes doivent être idempotentes lorsque possible, ou signalées comme non rejouables.
+- Annulation et expiration ne garantissent pas l'annulation d'un effet externe déjà réalisé.
+- Les reprises sont bornées et ne doivent pas répéter aveuglément une opération non idempotente.
+- Chaque livrable doit être vérifié et conservé avec sa provenance.
+
+## 6. Plan de travail recommandé
+
+### P0 — Audit de conception et contrats (avant tout code)
+
+- Cartographier les chemins exacts d'exécution des capacités dans le pipeline conversationnel.
+- Déterminer où les outils personnalisés sont construits, injectés et autorisés.
+- Identifier les modèles de tâches, traces, événements, tâches persistantes et stockage déjà disponibles.
+- Définir les états de mission et d'étape, les transitions permises et les états terminaux.
+- Définir l'identité d'un worker et le format d'un grant de capacité.
+- Définir les garanties d'annulation, expiration, reprise et idempotence.
+- Produire des ADR ciblés avant implémentation.
+
+**Sortie attendue :** contrats d'API internes, diagrammes de séquence, décisions d'architecture et matrice de risques.
+
+### P1 — Mission Manager minimal
+
+Construire d'abord un gestionnaire de missions persistant sans Computer Use et sans autonomie supplémentaire.
+
+Capacités attendues :
+- créer une mission à partir d'un plan validé ;
+- conserver l'état et l'historique ;
+- suivre les dépendances ;
+- reprendre après redémarrage sans rejouer une étape terminée ;
+- annuler une mission ;
+- marquer explicitement les étapes non rejouables ;
+- exposer un état consultable en lecture seule.
+
+### P2 — Capability Broker sécurisé
+
+- Grants courts, limités à une mission, un worker et une capacité.
+- Vérification de l'identité et du périmètre à chaque appel.
+- Révocation, expiration et protection contre le rejeu.
+- Aucune exposition de credentials.
+- Délégation finale à la frontière de sécurité JARVIS.
+- Journal d'audit complet.
+- Tests de refus par défaut et de contournement.
+
+### P3 — Revue, reprise et fiabilité
+
+- Revue des livrables par critères explicites.
+- Nombre maximal de tentatives.
+- Préservation des étapes réussies.
+- Pas de répétition automatique des actions externes non idempotentes.
+- Gestion des timeouts, workers perdus, processus interrompus et résultats incomplets.
+- Tests d'injection de panne et de redémarrage.
+
+### P4 — Outils personnalisés dans le pipeline
+
+- Connecter les outils personnalisés aux agents via les contrats existants.
+- Réutiliser les adaptateurs approuvés.
+- Appliquer les permissions du sujet/agent au moment de l'appel.
+- Ajouter les tests d'absence de droit, outil désactivé, capacité inconnue, payload invalide et fuite de secrets.
+
+### P5 — Computer Use et multimodal
+
+À traiter après la stabilisation des missions et du broker :
+- module séparé ;
+- permissions spécifiques par application et action ;
+- confirmation humaine pour les opérations sensibles ;
+- contrôle visuel post-action ;
+- journalisation des captures et données sensibles ;
+- tests sur les systèmes réellement ciblés.
+
+### P6 — Mise à niveau Hermes
+
+- Comparer la version épinglée aux versions amont ;
+- vérifier les interfaces utilisées par `hermes_adapter.py` et `hermes_bridge.py` ;
+- tester Windows et Linux, sessions, modèles, fournisseurs, erreurs et timeouts ;
+- tester sur une branche isolée ;
+- modifier le pin uniquement après validation.
+
+## 7. Critères d'acceptation obligatoires
+
+Une étape n'est pas considérée comme terminée uniquement parce que le code compile.
+
+### Missions
+- création, consultation, annulation et transitions d'état testées ;
+- persistance après redémarrage ;
+- aucune réexécution des étapes terminées ;
+- reprise bornée et documentée ;
+- dépendances respectées.
+
+### Sécurité
+- refus par défaut ;
+- accès hors mission refusé ;
+- grant expiré ou révoqué refusé ;
+- worker non autorisé refusé ;
+- payload hors contrat refusé ;
+- aucun secret dans les prompts, journaux ou résultats ;
+- approbation liée à la bonne action et au bon plan ;
+- aucun contournement par appel direct au runtime.
+
+### Fiabilité
+- worker indisponible ;
+- timeout ;
+- processus interrompu ;
+- résultat incomplet ;
+- erreur de vérification ;
+- annulation pendant une étape ;
+- action externe non idempotente ;
+- reprise après redémarrage.
+
+### Qualité
+- tests unitaires et intégration ;
+- CI sur les versions Python prises en charge ;
+- tests Windows/Linux lorsque concernés ;
+- documentation et état du projet mis à jour ;
+- validation réelle sur la machine cible pour les fonctions dépendantes du matériel ou du fournisseur.
+
+## 8. Risques et points non tranchés
+
+1. **Isolation réelle :** un worker en processus séparé n'est pas nécessairement isolé au niveau système. Le niveau d'isolation doit être défini selon les outils et les données accessibles.
+2. **Rejeu :** une mission persistée ne suffit pas à rendre une opération externe sûre à rejouer.
+3. **Permissions :** les grants de mission ne doivent pas remplacer les permissions globales JARVIS.
+4. **Secrets :** les credentials doivent rester dans le service d'exécution approuvé.
+5. **Stockage :** le choix entre SQLite, stockage événementiel ou autre doit être déterminé après inspection des services persistants déjà présents.
+6. **Dépendances Dodaios :** ne pas importer son code ou ses dépendances sans examiner les versions, la licence, les vulnérabilités, la maintenance et les tests.
+7. **Licence JARVIS :** aucun fichier `LICENSE` n'a été trouvé à la racine lors de l'inspection ciblée. Clarifier la licence du projet avant toute redistribution de code.
+8. **Hermes :** la compatibilité de la version amont doit être prouvée par tests, pas déduite des notes de version.
+
+## 9. Ce qui n'a pas été fait
+
+- Aucun code applicatif modifié.
+- Aucun composant Dodaios copié.
+- Aucun paquet ajouté ou mis à jour.
+- Aucun changement de version Hermes.
+- Aucun test CI ou test runtime exécuté depuis cette inspection.
+- Aucun Computer Use ajouté.
+- Aucun déploiement sur la machine cible.
+
+Le présent document constitue une base de décision et de préparation. Les étapes d'implémentation doivent être menées séparément, avec tests et revue de chaque changement.
+
+## 10. Sources de code
+
+### JARVIS Enterprise
+- [Orchestrateur MAF](https://github.com/MonkeyDBapt/Jarvis-Entreprise/blob/main/src/jarvis/orchestrator/maf_orchestrator.py)
+- [Planification](https://github.com/MonkeyDBapt/Jarvis-Entreprise/blob/main/src/jarvis/orchestrator/planning.py)
+- [Contrôle de sécurité](https://github.com/MonkeyDBapt/Jarvis-Entreprise/blob/main/src/jarvis/core/security.py)
+- [Adaptateur Hermes](https://github.com/MonkeyDBapt/Jarvis-Entreprise/blob/main/src/jarvis/runtime/hermes_adapter.py)
+- [Pont Hermes](https://github.com/MonkeyDBapt/Jarvis-Entreprise/blob/main/src/jarvis/runtime/hermes_bridge.py)
+- [État actuel et reste à faire](https://github.com/MonkeyDBapt/Jarvis-Entreprise/blob/main/docs/etat-actuel-et-reste-a-faire.md)
+
+### Dodaios
+- [Worker Tool Broker](https://github.com/Dodaios/Dodaios/blob/main/dodaios/missions/workers/worker_tool_broker.py)
+- [ADR 0025 — Mission-scoped Worker Tool Broker](https://github.com/Dodaios/Dodaios/blob/main/docs/adr/0025-mission-scoped-worker-tool-broker.md)
+- [ADR 0031 — Mission-scoped Tool Preauthorization](https://github.com/Dodaios/Dodaios/blob/main/docs/adr/0031-mission-scoped-tool-preauthorization.md)
+- [ADR 0023 — Hybrid Native Computer Use](https://github.com/Dodaios/Dodaios/blob/main/docs/adr/0023-hybrid-native-computer-use.md)
