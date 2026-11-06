@@ -583,3 +583,30 @@ Le test visait la validation du chemin, pas le refus d'un dépôt non autorisé.
 - Workflow associé : run `42135742233`, terminé avec succès.
 - Résultats : tests Python 3.10, 3.11, 3.12, 3.13 et 3.14 réussis ; compatibilité Windows Python 3.12 réussie ; smoke test Hermes réussi.
 - La CI est donc verte sur ce commit corrigé. La PR reste non fusionnée et sa base doit rester synchronisée avec `main`.
+
+
+## 16. Addendum après fusion de la PR #98
+
+La présente section prévaut sur les constats antérieurs du document qui décrivaient l'état de `main` avant la consolidation du runtime d'outils.
+
+Référence : commit de fusion PR #98 `dfdfdf47de74be402312872a28bea8cd7edd1451`. Le dernier run CI sur la tête de PR, `42218066279`, a réussi pour Python 3.10 à 3.14, Windows/PowerShell et le smoke test Hermes.
+
+### Changements désormais présents dans main
+
+- Le pipeline conversationnel construit l'environnement d'outils et le raccorde à `JarvisOrchestrator`.
+- Le même `SecurityController` est partagé par l'environnement d'outils et l'orchestrateur.
+- Les adaptateurs sont exposés comme capacités, sans affectation d'agent ni permission automatique.
+- Les allowlists Web/GitHub absentes ou vides entraînent un refus par défaut.
+- Le lanceur Windows attend la disponibilité de `/health`, réutilise un serveur JARVIS déjà actif et refuse un port occupé par un autre service.
+- L'API de catalogue charge les définitions personnalisées activées d'agents et d'outils avant de synchroniser l'inventaire ; les configurations privées ne sont pas sérialisées.
+
+### Limites toujours ouvertes
+
+- Le `SecurityController` fourni au pipeline reste construit en mémoire ; aucune persistance durable des grants/affectations n'est ajoutée par la PR #98.
+- L'enregistrement d'une capacité ne donne pas à un agent le droit de l'utiliser : l'affectation et l'autorisation doivent rester explicites.
+- Le catalogue reste un index descriptif ; il ne constitue ni un broker ni un moteur d'exécution.
+- La gestion utilisateur complète des affectations et permissions dans l'interface reste à terminer.
+- Aucun Mission Manager persistant, mécanisme de reprise de mission ou broker à grants limités dans le temps n'est ajouté.
+- La CI ne remplace pas la recette sur le PC Windows réel avec fournisseur/modèle configuré.
+
+Les PR #91 et #93 ont été fermées comme remplacées par la consolidation. La PR #94 est fusionnée. La PR #96 n'est pas à fusionner telle quelle car sa base est ancienne et divergente. Le contenu documentaire de la PR #97 est repris ici sur une branche propre ; son historique de branche n'est pas repris.
