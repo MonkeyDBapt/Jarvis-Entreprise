@@ -383,3 +383,68 @@ Cette inspection renforce la priorité des missions persistantes et du broker, m
 - [Gestionnaire de missions](https://github.com/Dodaios/Dodaios/blob/a802239d96cd0e3e74c01aa44526969c0a188140/dodaios/missions/manager.py)
 - [ADR-0031 — Préautorisation liée à une mission](https://github.com/Dodaios/Dodaios/blob/a802239d96cd0e3e74c01aa44526969c0a188140/docs/adr/0031-mission-scoped-tool-preauthorization.md)
 - [Capacité et reprise des missions](https://github.com/Dodaios/Dodaios/blob/a802239d96cd0e3e74c01aa44526969c0a188140/docs/mission-capacity.md)
+
+
+## 12. Audit des demandes de fusion déjà ouvertes dans JARVIS
+
+Une inspection des PR ouvertes le 6 novembre 2026 a révélé des travaux préexistants directement liés à la présente feuille de route. Ils doivent être traités avant toute nouvelle implémentation.
+
+| PR | Branche source | Base | État observé | Portée |
+|---|---|---|---|---|
+| [#94](https://github.com/MonkeyDBapt/Jarvis-Entreprise/pull/94) | `feat/orchestrator-tool-environment` | `main` | Ouverte, non brouillon, mergeable=true | Expose l'environnement d'outils comme capacités de l'orchestrateur via la frontière de sécurité |
+| [#96](https://github.com/MonkeyDBapt/Jarvis-Entreprise/pull/96) | `step-6-tools-runtime-integration` | `step-6-tools-resource-infrastructure` | Ouverte, brouillon | Branche l'environnement d'outils au pipeline et ajoute des API directes d'inventaire/exécution |
+| [#91](https://github.com/MonkeyDBapt/Jarvis-Entreprise/pull/91) | `security/require-explicit-tool-allowlists` | `main` | Ouverte, non brouillon, mergeable=true | Rend les allowlists HTTP et GitHub explicitement deny-all par défaut |
+
+### 12.1 PR #94 — point d'intégration sécurité/capacités
+
+La PR #94 est basée directement sur le commit `main` de référence `c5ee6991` et comporte cinq commits en avance, sans commit en retard au moment de la comparaison.
+
+Elle propose :
+- un `ToolEnvironment` partagé avec le même `SecurityController` que l'orchestrateur ;
+- l'enregistrement des adaptateurs approuvés comme capacités ;
+- la vérification de l'absence de doublons et d'adaptateurs manquants ;
+- une validation avant mutation des registres ;
+- l'encapsulation du payload avec le sujet provenant de l'appel d'orchestration de confiance ;
+- aucune affectation d'agent ni permission automatique.
+
+Les tests ajoutés couvrent notamment le refus par défaut, l'utilisation du contrôleur partagé, le refus d'une configuration invalide et l'exécution contrôlée d'un outil.
+
+**Limite déclarée dans la PR :** le pipeline conversationnel principal ne construit pas encore automatiquement l'environnement d'outils.
+
+**Décision :** conserver cette PR comme candidat de référence pour l'intégration outils → capacités, sous réserve de validation CI et de revue du code complet. Ne pas réimplémenter cette partie sur une autre branche.
+
+### 12.2 PR #96 — branche trop divergente pour être reprise directement
+
+La PR #96 contient un branchement de l'environnement d'outils dans `src/jarvis/pipeline.py`, ainsi qu'un accès direct à l'inventaire et à l'exécution des outils par l'orchestrateur.
+
+Cependant, sa base est `step-6-tools-resource-infrastructure`, pas `main`. La comparaison de sa branche source avec `main` indiquait 19 commits en avance et 142 en retard. La comparaison avec la branche de la PR #94 indiquait 19 commits en avance et 147 en retard, avec une divergence d'historique.
+
+Cela crée un risque élevé de réintroduire des versions anciennes ou des changements incompatibles si la branche est fusionnée directement.
+
+**Décision :** ne pas fusionner la PR #96 telle quelle et ne pas la prendre comme nouvelle base. Extraire uniquement, après revue, le besoin fonctionnel de branchement pipeline, puis l'adapter sur une branche basée sur le `main` actuel et sur le contrat de la PR #94.
+
+### 12.3 PR #91 — sécurisation des allowlists
+
+La PR #91 transforme l'absence de liste d'hôtes ou de dépôts autorisés en politique deny-all, ce qui évite de traiter une configuration vide comme une permission générale.
+
+La comparaison indiquait cinq commits en avance et un commit en retard par rapport à `main`. La PR est annoncée mergeable par GitHub, mais elle nécessite de vérifier son statut CI et sa compatibilité avec les changements récents.
+
+**Décision :** conserver la correction de sécurité ; vérifier le diff et la CI après mise à jour de sa base avant toute fusion.
+
+### 12.4 Validation CI observée
+
+La consultation des statuts de commit pour les têtes des PR #91, #94 et #96 n'a renvoyé aucun statut exploitable. Cela ne permet pas de conclure que les tests ont réussi.
+
+Les descriptions des PR #94 et #96 signalent elles-mêmes une validation CI encore à confirmer ou des lancements qui échouaient avant le démarrage des jobs.
+
+**Décision :** aucune de ces PR ne doit être considérée comme validée uniquement parce que GitHub la marque mergeable.
+
+### 12.5 Ordre de traitement corrigé
+
+1. Revoir la PR #94 et confirmer ses tests/contrats.
+2. Revoir la PR #91 et la remettre à jour par rapport à `main), puis confirmer la CI.
+3. Décider de l'intégration de #94 et #91 selon la stratégie de branches du projet.
+4. Reprendre uniquement le branchement pipeline de #96 sur une branche actuelle, sans reprendre son historique divergent.
+5. Une fois l'environnement d'outils intégré, commencer la conception du Mission Manager et du Capability Broker inspirés de Dodaios.
+
+Cet ordre évite de développer la gestion des missions au-dessus d'une couche d'outils encore en cours de stabilisation.
