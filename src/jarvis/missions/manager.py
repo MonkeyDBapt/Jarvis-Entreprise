@@ -874,7 +874,7 @@ class MissionManager:
         return self.get_mission(mission_id)
 
     def cancel_mission(self, mission_id: str, *, actor_id: str) -> Mission:
-        """Cancel pending work; an in-flight step is quarantined, not assumed stopped."""
+        """Cancel pending work; reject active missions until cooperative stop exists."""
         with self.store.transaction() as connection:
             mission = connection.execute("SELECT * FROM missions WHERE id = ?", (mission_id,)).fetchone()
             if mission is None:
