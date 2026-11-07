@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from jarvis.integrations import ToolEnvironment, build_tool_environment
-from jarvis.orchestrator import JarvisOrchestrator
 from .config import data_dir
+
+if TYPE_CHECKING:
+    from jarvis.orchestrator import JarvisOrchestrator
 
 
 class RuntimeServiceContainer:
@@ -52,6 +55,9 @@ class RuntimeServiceContainer:
         """Create an isolated orchestrator bound to the shared tool security gate."""
         if self._closed:
             raise RuntimeError("JARVIS runtime services are closed")
+        # Import lazily: the orchestrator itself imports jarvis.runtime.HermesAdapter.
+        from jarvis.orchestrator import JarvisOrchestrator
+
         return JarvisOrchestrator(security_controller=self.security_controller)
 
     def close(self) -> None:
