@@ -54,7 +54,7 @@ class RuntimeServiceContainerTests(unittest.TestCase):
             try:
                 value = InterfaceInput(
                     interface_id="api",
-                    payload={"message": "Check shared services"},
+                    payload={"message": "Bonjour"},
                     request_id="shared-runtime-services",
                 )
                 with patch(
