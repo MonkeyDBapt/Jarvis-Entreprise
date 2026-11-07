@@ -23,6 +23,13 @@ from .memory import Memory, MemoryType
 from .memory_types import MemoryKind
 from .organization import Agent, Organization, Pole, Team
 from .organization_manager import OrganizationManager
+from .organization_registry import (
+    build_organization,
+    load_organization_manifest,
+    organization_config_path,
+    save_organization_manifest,
+    validate_organization_manifest,
+)
 from .permission import Permission
 from .permission_assignment import PermissionAssignment, PermissionAssignmentRegistry
 from .permission_registry import PermissionRegistry
@@ -56,6 +63,8 @@ __all__ = [
     "MemoryKind", "MemoryType", "Organization", "OrganizationManager",
     "Permission", "PermissionAssignment", "PermissionAssignmentRegistry",
     "PermissionRegistry", "Pole", "ResourceCatalog", "ResourceDescriptor",
+    "build_organization", "load_organization_manifest", "organization_config_path",
+    "save_organization_manifest", "validate_organization_manifest",
     "ResourceKind", "RiskLevel", "SecurityController", "synchronize_resource_catalog",
     "custom_resource_config_path", "load_custom_resource_descriptors",
     "custom_tool_config_path", "load_custom_tool_definitions",
