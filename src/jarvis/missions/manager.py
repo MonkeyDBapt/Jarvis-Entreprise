@@ -242,6 +242,17 @@ class MissionManager:
         self.store = store
 
     @staticmethod
+    def _require_lease(mission: sqlite3.Row, instance_id: str) -> None:
+        expiry = datetime.fromisoformat(mission["lease_expires_at"]) if mission["lease_expires_at"] else None
+        if (
+            mission["status"] != MissionStatus.RUNNING.value
+            or mission["lease_owner"] != instance_id
+            or expiry is None
+            or expiry <= _now()
+        ):
+            raise MissionConflictError("operation requires the current unexpired mission lease")
+
+    @staticmethod
     def _validate_plan(steps: Sequence[MissionStepSpec]) -> tuple[MissionStepSpec, ...]:
         normalized = tuple(steps)
         if not normalized or len(normalized) > MAX_STEPS:
@@ -424,10 +435,10 @@ class MissionManager:
             lease_expiry = datetime.fromisoformat(row["lease_expires_at"]) if row["lease_expires_at"] else None
             if status is MissionStatus.PENDING:
                 next_status = MissionStatus.RUNNING
-            elif status is MissionStatus.RUNNING and current_owner == instance_id:
-                next_status = MissionStatus.RUNNING
             elif status is MissionStatus.RUNNING and (lease_expiry is None or lease_expiry <= now):
                 raise MissionConflictError("expired mission lease requires reconciliation before it can be claimed")
+            elif status is MissionStatus.RUNNING and current_owner == instance_id:
+                next_status = MissionStatus.RUNNING
             else:
                 raise MissionConflictError(f"mission cannot be claimed from state {status.value!r}")
             if current_owner and current_owner != instance_id and lease_expiry and lease_expiry > now:
@@ -463,8 +474,7 @@ class MissionManager:
             mission = connection.execute("SELECT * FROM missions WHERE id = ?", (mission_id,)).fetchone()
             if mission is None:
                 raise MissionNotFoundError(mission_id)
-            if mission["status"] != MissionStatus.RUNNING.value or mission["lease_owner"] != instance_id:
-                raise MissionConflictError("step execution requires the current mission lease")
+            self._require_lease(mission, instance_id)
             step = connection.execute(
                 "SELECT * FROM mission_steps WHERE mission_id = ? AND id = ?", (mission_id, step_id)
             ).fetchone()
@@ -501,8 +511,7 @@ class MissionManager:
             mission = connection.execute("SELECT * FROM missions WHERE id = ?", (mission_id,)).fetchone()
             if mission is None:
                 raise MissionNotFoundError(mission_id)
-            if mission["status"] != MissionStatus.RUNNING.value or mission["lease_owner"] != instance_id:
-                raise MissionConflictError("step completion requires the current mission lease")
+            self._require_lease(mission, instance_id)
             step = connection.execute(
                 "SELECT status FROM mission_steps WHERE mission_id = ? AND id = ?", (mission_id, step_id)
             ).fetchone()
@@ -539,8 +548,7 @@ class MissionManager:
             mission = connection.execute("SELECT * FROM missions WHERE id = ?", (mission_id,)).fetchone()
             if mission is None:
                 raise MissionNotFoundError(mission_id)
-            if mission["status"] != MissionStatus.RUNNING.value or mission["lease_owner"] != instance_id:
-                raise MissionConflictError("step failure requires the current mission lease")
+            self._require_lease(mission, instance_id)
             step = connection.execute(
                 "SELECT status FROM mission_steps WHERE mission_id = ? AND id = ?", (mission_id, step_id)
             ).fetchone()
@@ -569,8 +577,7 @@ class MissionManager:
             mission = connection.execute("SELECT * FROM missions WHERE id = ?", (mission_id,)).fetchone()
             if mission is None:
                 raise MissionNotFoundError(mission_id)
-            if mission["status"] != MissionStatus.RUNNING.value or mission["lease_owner"] != instance_id:
-                raise MissionConflictError("reconciliation requires the current mission lease")
+            self._require_lease(mission, instance_id)
             step = connection.execute(
                 "SELECT status FROM mission_steps WHERE mission_id = ? AND id = ?", (mission_id, step_id)
             ).fetchone()
@@ -623,7 +630,7 @@ class MissionManager:
             if step["status"] != StepStatus.NEEDS_RECONCILIATION.value:
                 raise MissionConflictError("step does not require reconciliation")
             step_status = StepStatus.COMPLETED if outcome == "completed" else StepStatus.FAILED
-            mission_status = MissionStatus.RUNNING if outcome == "completed" else MissionStatus.FAILED
+            mission_status = MissionStatus.PENDING if outcome == "completed" else MissionStatus.FAILED
             connection.execute(
                 """UPDATE mission_steps SET status = ?, result_json = ?, error = ?
                    WHERE mission_id = ? AND id = ?""",
@@ -652,7 +659,9 @@ class MissionManager:
                         "UPDATE missions SET status = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
                         (MissionStatus.COMPLETED.value, _timestamp(), mission_id),
                     )
-                    self._event(connection, mission_id, "mission.completed", actor_id, from_status=MissionStatus.RUNNING.value, to_status=MissionStatus.COMPLETED.value)
+                    self._event(connection, mission_id, "mission.completed", actor_id, from_status=MissionStatus.WAITING_RECONCILIATION.value, to_status=MissionStatus.COMPLETED.value)
+                else:
+                    self._event(connection, mission_id, "mission.ready_to_resume", actor_id, from_status=MissionStatus.WAITING_RECONCILIATION.value, to_status=MissionStatus.PENDING.value)
         return self.get_mission(mission_id)
 
     def cancel_mission(self, mission_id: str, *, actor_id: str) -> Mission:
@@ -687,6 +696,58 @@ class MissionManager:
             )
             self._event(connection, mission_id, "mission.cancel_requested" if running else "mission.cancelled", actor_id, from_status=status.value, to_status=next_status.value)
         return self.get_mission(mission_id)
+
+    def recover_expired_leases(self) -> list[str]:
+        """Reconcile expired owners without replaying any in-flight external step.
+
+        Missions with no running step are returned to pending. A running step is
+        quarantined for explicit reconciliation because its external effect may
+        already have happened before the previous process stopped.
+        """
+        now = _now()
+        recovered: list[str] = []
+        with self.store.transaction() as connection:
+            rows = connection.execute(
+                """SELECT * FROM missions
+                   WHERE status = ? AND (lease_expires_at IS NULL OR lease_expires_at <= ?)""",
+                (MissionStatus.RUNNING.value, _timestamp(now)),
+            ).fetchall()
+            for mission in rows:
+                running_steps = connection.execute(
+                    "SELECT id FROM mission_steps WHERE mission_id = ? AND status = ?",
+                    (mission["id"], StepStatus.RUNNING.value),
+                ).fetchall()
+                if running_steps:
+                    connection.execute(
+                        """UPDATE mission_steps SET status = ?, error = ?
+                           WHERE mission_id = ? AND status = ?""",
+                        (
+                            StepStatus.NEEDS_RECONCILIATION.value,
+                            "Runtime lease expired while this step was running; external outcome is unknown.",
+                            mission["id"],
+                            StepStatus.RUNNING.value,
+                        ),
+                    )
+                    next_status = MissionStatus.WAITING_RECONCILIATION
+                    event_type = "mission.recovery_requires_reconciliation"
+                else:
+                    next_status = MissionStatus.PENDING
+                    event_type = "mission.recovered_pending"
+                connection.execute(
+                    """UPDATE missions SET status = ?, lease_owner = NULL, lease_expires_at = NULL,
+                       updated_at = ?, revision = revision + 1 WHERE id = ?""",
+                    (next_status.value, _timestamp(now), mission["id"]),
+                )
+                self._event(
+                    connection,
+                    mission["id"],
+                    event_type,
+                    "mission-recovery",
+                    from_status=MissionStatus.RUNNING.value,
+                    to_status=next_status.value,
+                )
+                recovered.append(mission["id"])
+        return recovered
 
     def close(self) -> None:
         self.store.close()
