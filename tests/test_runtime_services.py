@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from jarvis.interfaces.contracts import InterfaceInput
-from jarvis.missions import MissionManager, MissionStore, MissionStatus
+from jarvis.missions import MissionManager, MissionStore, MissionStatus, MissionStepSpec
 from jarvis.orchestrator import JarvisOrchestrator
 from jarvis.pipeline import ProcessingPipeline
 from jarvis.runtime import RuntimeServiceContainer
@@ -45,7 +45,7 @@ class RuntimeServiceContainerTests(unittest.TestCase):
                     mission = services.mission_manager.create_mission(
                         "Persistent runtime mission",
                         (
-                            __import__("jarvis.missions", fromlist=["MissionStepSpec"]).MissionStepSpec(
+                            MissionStepSpec(
                                 "step", "Check persistence", "Check persistence"
                             ),
                         ),
