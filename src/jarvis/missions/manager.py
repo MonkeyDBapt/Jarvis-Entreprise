@@ -880,30 +880,23 @@ class MissionManager:
             if mission is None:
                 raise MissionNotFoundError(mission_id)
             status = MissionStatus(mission["status"])
-            if status in _TERMINAL_MISSION_STATES:
-                raise MissionConflictError(f"terminal mission cannot be cancelled from {status.value!r}")
-            running = connection.execute(
-                "SELECT id FROM mission_steps WHERE mission_id = ? AND status = ?",
-                (mission_id, StepStatus.RUNNING.value),
-            ).fetchall()
+            if status is not MissionStatus.PENDING:
+                raise MissionConflictError(
+                    "only pending missions can be cancelled; active execution needs a cooperative stop mechanism"
+                )
             connection.execute(
                 "UPDATE mission_steps SET status = ? WHERE mission_id = ? AND status = ?",
                 (StepStatus.CANCELLED.value, mission_id, StepStatus.PENDING.value),
             )
-            if running:
-                connection.execute(
-                    "UPDATE mission_steps SET status = ?, error = ? WHERE mission_id = ? AND status = ?",
-                    (StepStatus.NEEDS_RECONCILIATION.value, "Cancellation requested while the external action was in flight.", mission_id, StepStatus.RUNNING.value),
-                )
-                next_status = MissionStatus.WAITING_RECONCILIATION
-            else:
-                next_status = MissionStatus.CANCELLED
             connection.execute(
-                """UPDATE missions SET status = ?, lease_owner = NULL, lease_expires_at = NULL,
-                   updated_at = ?, revision = revision + 1 WHERE id = ?""",
-                (next_status.value, _timestamp(), mission_id),
+                """UPDATE missions SET status = ?, updated_at = ?, revision = revision + 1
+                   WHERE id = ?""",
+                (MissionStatus.CANCELLED.value, _timestamp(), mission_id),
             )
-            self._event(connection, mission_id, "mission.cancel_requested" if running else "mission.cancelled", actor_id, from_status=status.value, to_status=next_status.value)
+            self._event(
+                connection, mission_id, "mission.cancelled", actor_id,
+                from_status=status.value, to_status=MissionStatus.CANCELLED.value,
+            )
         return self.get_mission(mission_id)
 
     def recover_expired_leases(self) -> list[str]:
