@@ -710,6 +710,14 @@ class JarvisOrchestrator:
                     )
                     effective_request = replace(request, model_usage=effective_usage)
             if decision.mode is DecisionMode.PLAN:
+                # Registered custom agents are eligible for objective-based
+                # selection during planned work. Lifecycle activation is not
+                # a capability assignment and never grants tool permissions.
+                for candidate in self.registry.list_agents():
+                    if candidate.id.startswith("custom/"):
+                        state = self.lifecycle.get_state(candidate.id)
+                        if state.value in {"registered", "inactive"}:
+                            self.lifecycle.activate(candidate.id)
                 task = request.task or AgentTask(
                     task_id=request.task_id or f"task:{trace_context.trace_id}",
                     required_capabilities=tuple(request.selection.capabilities) if request.selection else (),
