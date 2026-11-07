@@ -222,6 +222,13 @@ class MissionStore:
                     ON mission_events(mission_id, sequence);
                 """
             )
+            step_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(mission_steps)").fetchall()
+            }
+            if "metadata_json" not in step_columns:
+                connection.execute(
+                    "ALTER TABLE mission_steps ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}'"
+                )
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
@@ -337,10 +344,11 @@ class MissionManager:
                 connection.execute(
                     """INSERT INTO mission_steps
                        (id, mission_id, ordinal, objective, prompt, depends_on_json,
-                        replay_safe, status)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                        replay_safe, status, metadata_json)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (step.id, identifier, ordinal, step.objective.strip(), step.prompt.strip(),
-                     json.dumps(step.depends_on), int(step.replay_safe), StepStatus.PENDING.value),
+                     json.dumps(step.depends_on), int(step.replay_safe), StepStatus.PENDING.value,
+                     _json_object(step.metadata, maximum=MAX_METADATA_BYTES, label="step metadata")),
                 )
             self._event(connection, identifier, "mission.created", owner_id, to_status=MissionStatus.PENDING.value)
         return self.get_mission(identifier)
