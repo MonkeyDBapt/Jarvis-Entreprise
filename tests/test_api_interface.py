@@ -86,6 +86,70 @@ class ApiInterfaceTests(unittest.TestCase):
                 self.assertTrue(application.forget_user_memory(str(record["id"]), "local-user", "project-1"))
                 self.assertEqual(application.list_user_memories("local-user", "project-1"), [])
 
+    def test_organization_manifest_is_loopback_only_and_persistent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict("os.environ", {"JARVIS_DATA_DIR": directory, "JARVIS_HOST": "127.0.0.1"}):
+                application = ApiApplication()
+                self.assertEqual(application.get_organization_manifest(), {"version": 1, "poles": []})
+                saved = application.save_organization([{
+                    "id": "finance",
+                    "name": "Finance",
+                    "teams": [{"id": "analysis", "name": "Analysis", "agent_ids": ["custom/analyst"]}],
+                }])
+                self.assertEqual(saved["poles"][0]["teams"][0]["agent_ids"], ["custom/analyst"])
+                self.assertEqual(application.get_organization_manifest(), saved)
+
+        with patch.dict("os.environ", {"JARVIS_HOST": "0.0.0.0"}):
+            application = ApiApplication()
+            self.assertFalse(application.organization_management_allowed())
+            with self.assertRaises(PermissionError):
+                application.get_organization_manifest()
+            with self.assertRaises(PermissionError):
+                application.save_organization([])
+
+    def test_organization_http_endpoint_loads_and_saves_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict("os.environ", {"JARVIS_DATA_DIR": directory, "JARVIS_HOST": "127.0.0.1"}):
+                server = create_server(host="127.0.0.1", port=0, application=ApiApplication())
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                connection = HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+                try:
+                    connection.request("GET", "/v1/organization")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read())["poles"], [])
+
+                    body = json.dumps({"poles": [{
+                        "id": "operations",
+                        "name": "Operations",
+                        "teams": [{"id": "general", "name": "General", "agent_ids": ["jarvis-assistant"]}],
+                    }]})
+                    connection.request("POST", "/v1/organization", body=body, headers={"Content-Type": "application/json"})
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read())["poles"][0]["id"], "operations")
+
+                    connection.request("GET", "/v1/organization")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read())["poles"][0]["teams"][0]["id"], "general")
+
+                    connection.request(
+                        "POST",
+                        "/v1/organization",
+                        body=json.dumps({"poles": [{"id": "../unsafe", "name": "Unsafe"}]}),
+                        headers={"Content-Type": "application/json"},
+                    )
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 400)
+                    response.read()
+                finally:
+                    connection.close()
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=2)
+
     def test_memory_management_is_disabled_for_non_loopback_bind_host(self):
         with patch.dict("os.environ", {"JARVIS_HOST": "0.0.0.0"}):
             application = ApiApplication()
