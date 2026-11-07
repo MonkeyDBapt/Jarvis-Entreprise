@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from jarvis.interfaces.contracts import InterfaceInput
+from jarvis.missions import MissionManager, MissionStore, MissionStatus
 from jarvis.orchestrator import JarvisOrchestrator
 from jarvis.pipeline import ProcessingPipeline
 from jarvis.runtime import RuntimeServiceContainer
@@ -32,6 +33,63 @@ class RuntimeServiceContainerTests(unittest.TestCase):
                 self.assertIs(first.security_controller, second.security_controller)
             finally:
                 services.close()
+
+    def test_runtime_container_shares_durable_mission_manager(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict("os.environ", {"JARVIS_DATA_DIR": directory}):
+                services = RuntimeServiceContainer(workspace=Path(directory) / "workspace")
+                try:
+                    first = services.create_orchestrator()
+                    second = services.create_orchestrator()
+                    self.assertIs(first.mission_manager, second.mission_manager)
+                    mission = services.mission_manager.create_mission(
+                        "Persistent runtime mission",
+                        (
+                            __import__("jarvis.missions", fromlist=["MissionStepSpec"]).MissionStepSpec(
+                                "step", "Check persistence", "Check persistence"
+                            ),
+                        ),
+                        owner_id="local-user",
+                    )
+                    self.assertEqual(
+                        services.mission_manager.get_mission(mission.id).status,
+                        MissionStatus.PENDING,
+                    )
+                    self.assertEqual(
+                        services.mission_manager.list_missions(owner_id="local-user")[0].id,
+                        mission.id,
+                    )
+                finally:
+                    services.close()
+
+    def test_pipeline_records_completed_planned_mission(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            store = MissionStore(Path(directory) / "missions.sqlite3")
+            manager = MissionManager(store)
+            orchestrator = JarvisOrchestrator(
+                runtime=StubRuntime(),
+                mission_manager=manager,
+                runtime_instance_id="test-runtime",
+            )
+            pipeline = ProcessingPipeline(
+                "api",
+                orchestrator_factory=lambda: orchestrator,
+            )
+            try:
+                value = InterfaceInput(
+                    interface_id="api",
+                    payload={"message": "Prepare a concise report", "planning": True},
+                    request_id="mission-pipeline",
+                )
+                output = asyncio.run(pipeline.process(value))
+                self.assertTrue(output.success, output.error)
+                missions = manager.list_missions(owner_id="local-user")
+                self.assertEqual(len(missions), 1)
+                self.assertEqual(missions[0].status, MissionStatus.COMPLETED)
+                self.assertEqual(missions[0].steps[0].status.value, "completed")
+            finally:
+                pipeline.close()
+                manager.close()
 
     def test_closed_container_refuses_new_orchestrators(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
