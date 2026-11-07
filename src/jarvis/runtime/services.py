@@ -51,11 +51,21 @@ class RuntimeServiceContainer:
             github_allowed_repositories=allowed_repositories,
         )
         self.security_controller = self.tool_environment.security
-        self.mission_store = MissionStore(data_dir() / "missions.sqlite3")
-        self.mission_manager = MissionManager(self.mission_store)
-        self.mission_manager.recover_expired_leases()
+        self._mission_store: MissionStore | None = None
+        self._mission_manager: MissionManager | None = None
         self.instance_id = f"jarvis-runtime-{uuid4()}"
         self._closed = False
+
+    @property
+    def mission_manager(self) -> MissionManager:
+        """Open durable mission storage on first use, not merely when the UI starts."""
+        if self._closed:
+            raise RuntimeError("JARVIS runtime services are closed")
+        if self._mission_manager is None:
+            self._mission_store = MissionStore(data_dir() / "missions.sqlite3")
+            self._mission_manager = MissionManager(self._mission_store)
+            self._mission_manager.recover_expired_leases()
+        return self._mission_manager
 
     def create_orchestrator(self) -> JarvisOrchestrator:
         """Create an isolated orchestrator bound to the shared tool security gate."""
@@ -73,7 +83,10 @@ class RuntimeServiceContainer:
     def close(self) -> None:
         """Mark the container unavailable; adapters own no persistent open handles."""
         if not self._closed:
-            self.mission_manager.close()
+            if self._mission_manager is not None:
+                self._mission_manager.close()
+                self._mission_manager = None
+                self._mission_store = None
             self._closed = True
 
 
