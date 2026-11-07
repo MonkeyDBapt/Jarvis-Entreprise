@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from uuid import uuid4
 from typing import TYPE_CHECKING
 
 from jarvis.integrations import ToolEnvironment, build_tool_environment
+from jarvis.missions import MissionManager, MissionStore
 from .config import data_dir
 
 if TYPE_CHECKING:
@@ -49,6 +51,10 @@ class RuntimeServiceContainer:
             github_allowed_repositories=allowed_repositories,
         )
         self.security_controller = self.tool_environment.security
+        self.mission_store = MissionStore(data_dir() / "missions.sqlite3")
+        self.mission_manager = MissionManager(self.mission_store)
+        self.mission_manager.recover_expired_leases()
+        self.instance_id = f"jarvis-runtime-{uuid4()}"
         self._closed = False
 
     def create_orchestrator(self) -> JarvisOrchestrator:
@@ -58,11 +64,17 @@ class RuntimeServiceContainer:
         # Import lazily: the orchestrator itself imports jarvis.runtime.HermesAdapter.
         from jarvis.orchestrator import JarvisOrchestrator
 
-        return JarvisOrchestrator(security_controller=self.security_controller)
+        return JarvisOrchestrator(
+            security_controller=self.security_controller,
+            mission_manager=self.mission_manager,
+            runtime_instance_id=self.instance_id,
+        )
 
     def close(self) -> None:
         """Mark the container unavailable; adapters own no persistent open handles."""
-        self._closed = True
+        if not self._closed:
+            self.mission_manager.close()
+            self._closed = True
 
 
 __all__ = ["RuntimeServiceContainer"]
