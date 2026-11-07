@@ -20,6 +20,8 @@ from jarvis.core import (
     load_custom_resource_descriptors, load_custom_agent_definitions,
     load_custom_agent_manifest, save_custom_agent_manifest, load_custom_tool_definitions,
     synchronize_resource_catalog,
+    load_organization_manifest,
+    save_organization_manifest,
 )
 from jarvis.integrations.tool_boundary import build_default_tool_registry
 from jarvis.pipeline import ProcessingPipeline
@@ -36,6 +38,7 @@ from jarvis.runtime import HermesAdapter, bind_host, bind_port, data_dir
 
 INTERFACE_ID = "api"
 MAX_CUSTOM_AGENT_MANIFEST_BYTES = 1_048_576
+MAX_ORGANIZATION_MANIFEST_BYTES = 1_048_576
 
 
 class ApiValidationError(ValueError):
@@ -211,6 +214,21 @@ class ApiApplication:
             return pipeline.list_sessions(limit=limit)
         finally:
             pipeline.close()
+
+    def organization_management_allowed(self) -> bool:
+        """Only expose organizational configuration over a loopback-bound API."""
+        host = self._memory_api_host.strip().lower()
+        return host in {"127.0.0.1", "localhost", "::1"}
+
+    def get_organization_manifest(self) -> dict[str, object]:
+        if not self.organization_management_allowed():
+            raise PermissionError("Organization management is available only on loopback.")
+        return load_organization_manifest()
+
+    def save_organization(self, poles: object) -> dict[str, object]:
+        if not self.organization_management_allowed():
+            raise PermissionError("Organization management is available only on loopback.")
+        return save_organization_manifest({"version": 1, "poles": poles})
 
     def get_custom_agent_profiles(self) -> list[dict[str, object]]:
         """Expose the validated editable custom-agent manifest for loopback management."""
@@ -618,6 +636,17 @@ def make_handler(application: ApiApplication):
                     "runtime": readiness,
                 })
                 return
+            if self.path == "/v1/organization":
+                if not application.organization_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Organization management is available only on loopback."})
+                    return
+                try:
+                    organization = application.get_organization_manifest()
+                except Exception:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Organization manifest unavailable; validate the local configuration."})
+                    return
+                self._send_json(HTTPStatus.OK, organization)
+                return
             if self.path == "/v1/agents/manage":
                 if not application.custom_agents_allowed():
                     self._send_json(
@@ -761,10 +790,14 @@ def make_handler(application: ApiApplication):
             if route not in {
                 "/v1/requests",
                 "/v1/memories",
+                "/v1/organization",
                 "/v1/voice/transcribe",
                 "/v1/voice/synthesize",
             }:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                return
+            if route == "/v1/organization" and not application.organization_management_allowed():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Organization management is available only on loopback."})
                 return
             if route in {"/v1/voice/transcribe", "/v1/voice/synthesize"} and not application.local_voice_allowed():
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "Local voice endpoints are available only on loopback."})
@@ -816,6 +849,9 @@ def make_handler(application: ApiApplication):
                 length = int(self.headers.get("Content-Length", "0"))
                 if length <= 0:
                     raise ValueError("request body is empty")
+                if route == "/v1/organization" and length > MAX_ORGANIZATION_MANIFEST_BYTES:
+                    self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Organization manifest exceeds the size limit."})
+                    return
                 if route == "/v1/voice/synthesize" and length > 8192:
                     self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Synthesis request exceeds the size limit."})
                     return
@@ -827,6 +863,35 @@ def make_handler(application: ApiApplication):
                     HTTPStatus.BAD_REQUEST,
                     {"error": f"invalid JSON request: {exc}"},
                 )
+                return
+
+            if route == "/v1/organization":
+                if set(payload) != {"poles"} or not isinstance(payload.get("poles"), list):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Request must contain only a 'poles' list."})
+                    return
+                origin = self.headers.get("Origin")
+                if origin:
+                    parsed_origin = urlparse(origin)
+                    request_host = self.headers.get("Host", "").strip().lower()
+                    if (
+                        parsed_origin.scheme not in {"http", "https"}
+                        or not parsed_origin.netloc
+                        or parsed_origin.netloc.lower() != request_host
+                    ):
+                        self._send_json(HTTPStatus.FORBIDDEN, {"error": "Cross-origin organization management is not allowed."})
+                        return
+                try:
+                    organization = application.save_organization(payload["poles"])
+                except (TypeError, ValueError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except Exception:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Organization manifest could not be saved."})
+                    return
+                self._send_json(HTTPStatus.OK, organization)
                 return
 
             if route == "/v1/memories":
