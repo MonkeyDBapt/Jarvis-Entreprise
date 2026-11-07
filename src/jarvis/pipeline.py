@@ -13,7 +13,7 @@ from jarvis.core import (
     load_organization_manifest,
 )
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
-from jarvis.integrations import build_tool_environment
+from jarvis.integrations import ToolEnvironment, build_tool_environment
 from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextMemory
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
 from jarvis.runtime import data_dir
@@ -29,6 +29,7 @@ class ProcessingPipeline:
     orchestrator_factory: Callable[[], JarvisOrchestrator] = JarvisOrchestrator
     memory: OperationalMemory | None = None
     user_context: UserContextMemory | None = None
+    tool_environment: ToolEnvironment | None = None
     _owns_memory: bool = field(init=False, default=False, repr=False)
     _owns_user_context: bool = field(init=False, default=False, repr=False)
 
@@ -89,23 +90,25 @@ class ProcessingPipeline:
             request = self.build_request(value)
             orchestrator = self.orchestrator_factory()
             if isinstance(orchestrator, JarvisOrchestrator):
-                workspace = os.getenv("JARVIS_WORKSPACE", str(data_dir() / "workspace"))
-                allowed_hosts = {
-                    item.strip().lower()
-                    for item in os.getenv("JARVIS_TOOL_ALLOWED_HOSTS", "").split(",")
-                    if item.strip()
-                }
-                allowed_repositories = {
-                    item.strip()
-                    for item in os.getenv("JARVIS_TOOL_ALLOWED_GITHUB_REPOSITORIES", "").split(",")
-                    if item.strip()
-                }
-                tool_environment = build_tool_environment(
-                    filesystem_root=workspace,
-                    web_allowed_hosts=allowed_hosts,
-                    github_allowed_repositories=allowed_repositories,
-                    security_controller=orchestrator.security_controller,
-                )
+                tool_environment = self.tool_environment
+                if tool_environment is None:
+                    workspace = os.getenv("JARVIS_WORKSPACE", str(data_dir() / "workspace"))
+                    allowed_hosts = {
+                        item.strip().lower()
+                        for item in os.getenv("JARVIS_TOOL_ALLOWED_HOSTS", "").split(",")
+                        if item.strip()
+                    }
+                    allowed_repositories = {
+                        item.strip()
+                        for item in os.getenv("JARVIS_TOOL_ALLOWED_GITHUB_REPOSITORIES", "").split(",")
+                        if item.strip()
+                    }
+                    tool_environment = build_tool_environment(
+                        filesystem_root=workspace,
+                        web_allowed_hosts=allowed_hosts,
+                        github_allowed_repositories=allowed_repositories,
+                        security_controller=orchestrator.security_controller,
+                    )
                 orchestrator.register_tool_environment(tool_environment)
 
             assert self.memory is not None
