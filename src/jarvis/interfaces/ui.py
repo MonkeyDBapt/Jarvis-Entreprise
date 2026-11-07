@@ -143,6 +143,18 @@ _HTML = r'''<!doctype html>
         </div>
         <div id="agent-management-status" class="hint" role="status">La gestion est disponible uniquement sur une API liée à loopback.</div>
       </details>
+      <details id="organization-management" class="settings-subsection">
+        <summary>Organisation · Pôles et équipes</summary>
+        <p class="hint">Les équipes regroupent des agents existants. Leur appartenance ne leur accorde aucune permission d'outil.</p>
+        <label class="setting" for="organization-json">Configuration de l'organisation (JSON)
+          <textarea id="organization-json" rows="10" maxlength="1048576" spellcheck="false" placeholder='{"poles":[{"id":"finance","name":"Finance","teams":[{"id":"analysis","name":"Analysis","agent_ids":["custom/finance-analyst"]}]}]}'></textarea>
+        </label>
+        <div class="voice-controls">
+          <button id="organization-load" type="button">Charger</button>
+          <button id="organization-save" type="button">Enregistrer</button>
+        </div>
+        <p id="organization-status" class="hint" role="status">Gestion disponible uniquement sur une API liée à loopback.</p>
+      </details>
       <label class="setting" for="preference-user-id">Identifiant de profil mémoire
         <input id="preference-user-id" type="text" maxlength="128" value="local-user" autocomplete="off" />
       </label>
@@ -267,6 +279,10 @@ _HTML = r'''<!doctype html>
   const agentProfileNewButton = document.getElementById('agent-profile-new');
   const agentProfileSaveButton = document.getElementById('agent-profile-save');
   const agentProfileDeleteButton = document.getElementById('agent-profile-delete');
+  const organizationJson = document.getElementById('organization-json');
+  const organizationLoadButton = document.getElementById('organization-load');
+  const organizationSaveButton = document.getElementById('organization-save');
+  const organizationStatus = document.getElementById('organization-status');
   const userIdInput = document.getElementById('preference-user-id');
   const projectIdInput = document.getElementById('preference-project-id');
   const memoryContentInput = document.getElementById('memory-content');
@@ -546,6 +562,59 @@ _HTML = r'''<!doctype html>
   memoryExportButton.addEventListener('click', exportUserMemories);
   memoryDeleteProjectButton.addEventListener('click', () => deleteAllUserMemories(true));
   memoryDeleteAllButton.addEventListener('click', () => deleteAllUserMemories(false));
+
+  async function refreshOrganization() {
+    organizationLoadButton.disabled = true;
+    try {
+      const response = await fetch('/v1/organization', {headers: {Accept: 'application/json'}});
+      const payload = await response.json();
+      if (!response.ok || !Array.isArray(payload.poles)) {
+        throw new Error(payload.error || 'Configuration de l’organisation indisponible.');
+      }
+      organizationJson.value = JSON.stringify(payload, null, 2);
+      organizationStatus.textContent = payload.poles.length + ' pôle(s) chargé(s).';
+    } catch (error) {
+      organizationStatus.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      organizationLoadButton.disabled = false;
+    }
+  }
+
+  async function saveOrganization() {
+    let document;
+    try {
+      document = JSON.parse(organizationJson.value);
+    } catch (_) {
+      organizationStatus.textContent = 'JSON invalide : vérifiez la syntaxe avant l’enregistrement.';
+      return;
+    }
+    if (!document || typeof document !== 'object' || Array.isArray(document) || !Array.isArray(document.poles)) {
+      organizationStatus.textContent = 'La configuration doit contenir une liste "poles".';
+      return;
+    }
+    organizationSaveButton.disabled = true;
+    try {
+      const response = await fetch('/v1/organization', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({poles: document.poles})
+      });
+      const payload = await response.json();
+      if (!response.ok || !Array.isArray(payload.poles)) {
+        throw new Error(payload.error || 'Impossible d’enregistrer l’organisation.');
+      }
+      organizationJson.value = JSON.stringify(payload, null, 2);
+      organizationStatus.textContent = 'Organisation enregistrée. Les changements seront chargés aux prochaines requêtes.';
+    } catch (error) {
+      organizationStatus.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      organizationSaveButton.disabled = false;
+    }
+  }
+
+  organizationLoadButton.addEventListener('click', refreshOrganization);
+  organizationSaveButton.addEventListener('click', saveOrganization);
+  refreshOrganization();
 
   async function loadAvailableModels() {
     try {
