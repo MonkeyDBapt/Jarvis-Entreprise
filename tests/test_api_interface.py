@@ -8,6 +8,7 @@ from http.client import HTTPConnection
 from unittest.mock import patch
 
 from jarvis.interfaces.api import ApiApplication, ApiValidationError, build_input, build_request, create_server
+from jarvis.missions import MissionStepSpec
 from jarvis.interfaces.ui import INTERFACE_ID as UI_INTERFACE_ID, render
 
 
@@ -85,6 +86,52 @@ class ApiInterfaceTests(unittest.TestCase):
                     })
                 self.assertTrue(application.forget_user_memory(str(record["id"]), "local-user", "project-1"))
                 self.assertEqual(application.list_user_memories("local-user", "project-1"), [])
+
+    def test_mission_http_endpoints_are_loopback_scoped_and_readable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict("os.environ", {"JARVIS_DATA_DIR": directory, "JARVIS_HOST": "127.0.0.1"}):
+                application = ApiApplication()
+                mission = application._runtime_services.mission_manager.create_mission(
+                    "Test API mission",
+                    (MissionStepSpec("step-1", "Check API", "Check the mission API"),),
+                    owner_id="local-user",
+                )
+                server = create_server(host="127.0.0.1", port=0, application=application)
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                connection = HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+                try:
+                    connection.request("GET", "/v1/missions")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read())["missions"][0]["id"], mission.id)
+
+                    connection.request("GET", f"/v1/missions/{mission.id}")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read())["status"], "pending")
+
+                    connection.request("GET", f"/v1/missions/{mission.id}/events")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read())["events"][0]["event_type"], "mission.created")
+
+                    connection.request("POST", f"/v1/missions/{mission.id}/cancel")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read())["status"], "cancelled")
+                finally:
+                    connection.close()
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=2)
+
+    def test_mission_management_is_disabled_for_non_loopback_bind_host(self):
+        with patch.dict("os.environ", {"JARVIS_HOST": "0.0.0.0"}):
+            application = ApiApplication()
+            self.assertFalse(application.mission_management_allowed())
+            with self.assertRaises(PermissionError):
+                application.list_missions()
 
     def test_organization_manifest_is_loopback_only_and_persistent(self):
         with tempfile.TemporaryDirectory() as directory:
