@@ -18,6 +18,47 @@ class MultiAgentRuntime:
 
 
 class MultiAgentOrganizationTests(unittest.TestCase):
+    def test_registered_custom_agent_is_activated_for_planned_coordination(self) -> None:
+        from jarvis.agents import AgentTask
+
+        runtime = MultiAgentRuntime()
+        orchestrator = JarvisOrchestrator(runtime)
+        orchestrator.register_agent(
+            Agent(
+                id="custom/researcher",
+                name="Researcher",
+                role="research",
+                capabilities=["research"],
+            )
+        )
+        task = AgentTask(
+            task_id="custom-plan",
+            metadata={
+                "steps": [{
+                    "id": "research-step",
+                    "objective": "research",
+                    "prompt": "Research the supplied topic",
+                    "required_capabilities": ["research"],
+                }]
+            },
+        )
+        request = OrchestrationRequest(
+            message="Prepare a research summary",
+            task_id="custom-plan",
+            task=task,
+            planning=True,
+        )
+
+        result = asyncio.run(orchestrator.run(request))
+
+        self.assertIn("[research-step]", result)
+        self.assertEqual(len(runtime.calls), 1)
+        self.assertEqual(
+            runtime.calls[0]["task_id"],
+            "custom-plan:research-step",
+        )
+        self.assertTrue(orchestrator.lifecycle.is_active("custom/researcher"))
+
     def test_complex_plan_is_distributed_and_results_are_recovered(self) -> None:
         runtime = MultiAgentRuntime()
         organization = OrganizationManager(Organization("jarvis", "JARVIS Enterprise"))
