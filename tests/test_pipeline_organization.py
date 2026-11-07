@@ -70,7 +70,11 @@ class PipelineOrganizationBootstrapTests(unittest.TestCase):
                 "JARVIS_ORGANIZATION_CONFIG": str(organization_path),
                 "JARVIS_DATA_DIR": directory,
             }):
-                output = asyncio.run(ProcessingPipeline("api", orchestrator_factory=factory).process(value))
+                pipeline = ProcessingPipeline("api", orchestrator_factory=factory)
+                try:
+                    output = asyncio.run(pipeline.process(value))
+                finally:
+                    pipeline.close()
 
         self.assertTrue(output.success, output.error)
         orchestrator = orchestrators[0]
@@ -108,9 +112,11 @@ class PipelineOrganizationBootstrapTests(unittest.TestCase):
                 "JARVIS_ORGANIZATION_CONFIG": str(organization_path),
                 "JARVIS_DATA_DIR": directory,
             }):
-                output = asyncio.run(
-                    ProcessingPipeline("api", orchestrator_factory=InspectingOrchestrator).process(value)
-                )
+                pipeline = ProcessingPipeline("api", orchestrator_factory=InspectingOrchestrator)
+                try:
+                    output = asyncio.run(pipeline.process(value))
+                finally:
+                    pipeline.close()
         self.assertFalse(output.success)
         self.assertIn("absent, désactivé ou invalide", output.error or "")
 
