@@ -283,6 +283,9 @@ _HTML = r'''<!doctype html>
   const organizationLoadButton = document.getElementById('organization-load');
   const organizationSaveButton = document.getElementById('organization-save');
   const organizationStatus = document.getElementById('organization-status');
+  const missionRefreshButton = document.getElementById('mission-refresh');
+  const missionStatus = document.getElementById('mission-status');
+  const missionList = document.getElementById('mission-list');
   const userIdInput = document.getElementById('preference-user-id');
   const projectIdInput = document.getElementById('preference-project-id');
   const memoryContentInput = document.getElementById('memory-content');
@@ -615,6 +618,73 @@ _HTML = r'''<!doctype html>
   organizationLoadButton.addEventListener('click', refreshOrganization);
   organizationSaveButton.addEventListener('click', saveOrganization);
   refreshOrganization();
+
+  function renderMissionList(missions) {
+    missionList.replaceChildren();
+    if (!missions.length) {
+      missionList.textContent = 'Aucune mission enregistrée.';
+      return;
+    }
+    missions.forEach(mission => {
+      const item = document.createElement('section');
+      item.className = 'mission-item';
+      const heading = document.createElement('strong');
+      heading.textContent = mission.goal + ' · ' + mission.status;
+      item.appendChild(heading);
+      const meta = document.createElement('p');
+      meta.className = 'hint';
+      meta.textContent = 'ID : ' + mission.id + ' · Mise à jour : ' + mission.updated_at;
+      item.appendChild(meta);
+      const steps = document.createElement('ul');
+      mission.steps.forEach(step => {
+        const entry = document.createElement('li');
+        entry.textContent = step.objective + ' — ' + step.status;
+        steps.appendChild(entry);
+      });
+      item.appendChild(steps);
+      if (['pending', 'running', 'waiting_approval', 'waiting_reconciliation'].includes(mission.status)) {
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.textContent = 'Annuler la mission';
+        cancel.addEventListener('click', async () => {
+          if (!window.confirm('Demander l’annulation de cette mission ? Une étape en cours peut nécessiter une réconciliation.')) return;
+          cancel.disabled = true;
+          try {
+            const response = await fetch('/v1/missions/' + encodeURIComponent(mission.id) + '/cancel', {method: 'POST'});
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.error || 'Annulation impossible.');
+            await refreshMissions();
+          } catch (error) {
+            missionStatus.textContent = error instanceof Error ? error.message : String(error);
+            cancel.disabled = false;
+          }
+        });
+        item.appendChild(cancel);
+      }
+      missionList.appendChild(item);
+    });
+  }
+
+  async function refreshMissions() {
+    missionRefreshButton.disabled = true;
+    try {
+      const response = await fetch('/v1/missions?limit=50', {headers: {Accept: 'application/json'}});
+      const payload = await response.json();
+      if (!response.ok || !Array.isArray(payload.missions)) {
+        throw new Error(payload.error || 'Historique des missions indisponible.');
+      }
+      renderMissionList(payload.missions);
+      missionStatus.textContent = payload.count + ' mission(s) enregistrée(s).';
+    } catch (error) {
+      missionList.replaceChildren();
+      missionStatus.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      missionRefreshButton.disabled = false;
+    }
+  }
+
+  missionRefreshButton.addEventListener('click', refreshMissions);
+  refreshMissions();
 
   async function loadAvailableModels() {
     try {
