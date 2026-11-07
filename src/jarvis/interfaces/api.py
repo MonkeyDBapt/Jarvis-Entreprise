@@ -34,7 +34,7 @@ from jarvis.voice import (
 from jarvis.voice.local_voice import MAX_AUDIO_BYTES
 from jarvis.memory import SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextCategory, UserContextItem, UserContextMemory
 from jarvis.personality import profile_from_preferences
-from jarvis.runtime import HermesAdapter, bind_host, bind_port, data_dir
+from jarvis.runtime import HermesAdapter, RuntimeServiceContainer, bind_host, bind_port, data_dir
 
 INTERFACE_ID = "api"
 MAX_CUSTOM_AGENT_MANIFEST_BYTES = 1_048_576
@@ -186,6 +186,7 @@ class ApiApplication:
         memory_api_host: str | None = None,
     ) -> None:
         self._memory_api_host = memory_api_host or bind_host()
+        self._runtime_services: RuntimeServiceContainer | None = None
         if pipeline_factory is not None and orchestrator_factory is not None:
             raise ValueError("provide pipeline_factory or orchestrator_factory, not both")
 
@@ -197,7 +198,18 @@ class ApiApplication:
                 orchestrator_factory=orchestrator_factory,
             )
         else:
-            self._pipeline_factory = lambda: ProcessingPipeline(INTERFACE_ID)
+            self._runtime_services = RuntimeServiceContainer()
+            self._pipeline_factory = lambda: ProcessingPipeline(
+                INTERFACE_ID,
+                orchestrator_factory=self._runtime_services.create_orchestrator,
+                tool_environment=self._runtime_services.tool_environment,
+            )
+
+    def close(self) -> None:
+        """Release process-scoped runtime services during application shutdown."""
+        if self._runtime_services is not None:
+            self._runtime_services.close()
+            self._runtime_services = None
 
     async def get_session_history(self, session_id: str, *, limit: int = 50) -> list[dict[str, str]]:
         if not session_id.strip():
@@ -1077,6 +1089,20 @@ def make_handler(application: ApiApplication):
     return ApiHandler
 
 
+class _JarvisHTTPServer(ThreadingHTTPServer):
+    """HTTP server that closes its process-scoped application services."""
+
+    def __init__(self, address, handler, application: ApiApplication) -> None:
+        self.application = application
+        super().__init__(address, handler)
+
+    def server_close(self) -> None:
+        try:
+            super().server_close()
+        finally:
+            self.application.close()
+
+
 def create_server(
     host: str | None = None,
     port: int | None = None,
@@ -1088,7 +1114,7 @@ def create_server(
     resolved_port = bind_port() if port is None else port
     app = application or ApiApplication(memory_api_host=resolved_host)
     app.configure_memory_api_host(resolved_host)
-    return ThreadingHTTPServer((resolved_host, resolved_port), make_handler(app))
+    return _JarvisHTTPServer((resolved_host, resolved_port), make_handler(app), app)
 
 
 def main(argv: list[str] | None = None) -> int:
