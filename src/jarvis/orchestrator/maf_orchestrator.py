@@ -50,7 +50,7 @@ from jarvis.intelligence import (
 )
 from jarvis.interfaces import AgentRuntime
 from jarvis.integrations import ToolEnvironment, make_tool_capability_handler
-from jarvis.missions import MissionManager, MissionStepSpec
+from jarvis.missions import MissionConflictError, MissionManager, MissionStepSpec
 from jarvis.personality import PersonalityManager, PersonalityProfile
 from jarvis.interfaces.memory_context import MemoryContextInjector
 from jarvis.observability import (
@@ -848,12 +848,15 @@ class JarvisOrchestrator:
                     async def maintain_mission_lease() -> None:
                         while True:
                             await asyncio.sleep(30)
-                            await asyncio.to_thread(
-                                self.mission_manager.heartbeat,
-                                mission_id,
-                                self.runtime_instance_id,
-                                lease_seconds=120,
-                            )
+                            try:
+                                await asyncio.to_thread(
+                                    self.mission_manager.heartbeat,
+                                    mission_id,
+                                    self.runtime_instance_id,
+                                    lease_seconds=120,
+                                )
+                            except MissionConflictError:
+                                return
 
                     heartbeat_task = asyncio.create_task(maintain_mission_lease())
 
@@ -1097,11 +1100,13 @@ class JarvisOrchestrator:
         except Exception as exc:
             if mission_id is not None and self.mission_manager is not None:
                 try:
-                    self.mission_manager.fail_mission(
-                        mission_id,
-                        actor_id=self.runtime_instance_id,
-                        reason=str(exc)[:2_000],
-                    )
+                    current_mission = self.mission_manager.get_mission(mission_id)
+                    if current_mission.status.value == "running":
+                        self.mission_manager.fail_mission(
+                            mission_id,
+                            actor_id=self.runtime_instance_id,
+                            reason=str(exc)[:2_000],
+                        )
                 except Exception:
                     # Preserve the original orchestration error. The mission
                     # manager's lease recovery will quarantine uncertain steps.
