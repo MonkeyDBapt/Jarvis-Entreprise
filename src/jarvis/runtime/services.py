@@ -1,0 +1,62 @@
+"""Process-scoped runtime services shared by request-scoped orchestrators."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from jarvis.integrations import ToolEnvironment, build_tool_environment
+from jarvis.orchestrator import JarvisOrchestrator
+from .config import data_dir
+
+
+class RuntimeServiceContainer:
+    """Own long-lived integration services while keeping workflows request-scoped.
+
+    The container shares the tool boundary and its default-deny security
+    controller across API requests. Each request still receives a fresh
+    JarvisOrchestrator and MAF workflow, avoiding concurrent workflow reuse.
+    """
+
+    def __init__(
+        self,
+        *,
+        workspace: str | Path | None = None,
+        allowed_hosts: set[str] | None = None,
+        allowed_repositories: set[str] | None = None,
+    ) -> None:
+        resolved_workspace = workspace or os.getenv(
+            "JARVIS_WORKSPACE", str(data_dir() / "workspace")
+        )
+        if allowed_hosts is None:
+            allowed_hosts = {
+                item.strip().lower()
+                for item in os.getenv("JARVIS_TOOL_ALLOWED_HOSTS", "").split(",")
+                if item.strip()
+            }
+        if allowed_repositories is None:
+            allowed_repositories = {
+                item.strip()
+                for item in os.getenv("JARVIS_TOOL_ALLOWED_GITHUB_REPOSITORIES", "").split(",")
+                if item.strip()
+            }
+        self.tool_environment: ToolEnvironment = build_tool_environment(
+            filesystem_root=resolved_workspace,
+            web_allowed_hosts=allowed_hosts,
+            github_allowed_repositories=allowed_repositories,
+        )
+        self.security_controller = self.tool_environment.security
+        self._closed = False
+
+    def create_orchestrator(self) -> JarvisOrchestrator:
+        """Create an isolated orchestrator bound to the shared tool security gate."""
+        if self._closed:
+            raise RuntimeError("JARVIS runtime services are closed")
+        return JarvisOrchestrator(security_controller=self.security_controller)
+
+    def close(self) -> None:
+        """Mark the container unavailable; adapters own no persistent open handles."""
+        self._closed = True
+
+
+__all__ = ["RuntimeServiceContainer"]
