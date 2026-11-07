@@ -25,6 +25,7 @@ from jarvis.core import (
 )
 from jarvis.integrations.tool_boundary import build_default_tool_registry
 from jarvis.pipeline import ProcessingPipeline
+from jarvis.missions import MissionStatus
 from jarvis.voice import (
     LocalVoiceExecutionError,
     LocalVoiceInputError,
@@ -226,6 +227,77 @@ class ApiApplication:
             return pipeline.list_sessions(limit=limit)
         finally:
             pipeline.close()
+
+    def mission_management_allowed(self) -> bool:
+        """Mission data is available only through the local runtime API."""
+        host = self._memory_api_host.strip().lower()
+        return host in {"127.0.0.1", "localhost", "::1"} and self._runtime_services is not None
+
+    @staticmethod
+    def _mission_payload(mission: Any) -> dict[str, object]:
+        return {
+            "id": mission.id,
+            "goal": mission.goal,
+            "owner_id": mission.owner_id,
+            "project_id": mission.project_id,
+            "status": mission.status.value,
+            "created_at": mission.created_at,
+            "updated_at": mission.updated_at,
+            "revision": mission.revision,
+            "steps": [
+                {
+                    "id": step.id,
+                    "objective": step.objective,
+                    "status": step.status.value,
+                    "attempts": step.attempts,
+                    "depends_on": list(step.depends_on),
+                    "agent_id": step.metadata.get("agent_id"),
+                    "error": step.error,
+                }
+                for step in mission.steps
+            ],
+        }
+
+    def list_missions(self, *, limit: int = 50, status: str | None = None) -> list[dict[str, object]]:
+        if not self.mission_management_allowed():
+            raise PermissionError("Mission management is available only on a local runtime API.")
+        parsed_status = MissionStatus(status) if status else None
+        missions = self._runtime_services.mission_manager.list_missions(
+            status=parsed_status,
+            limit=limit,
+        )
+        return [self._mission_payload(mission) for mission in missions]
+
+    def get_mission(self, mission_id: str) -> dict[str, object]:
+        if not self.mission_management_allowed():
+            raise PermissionError("Mission management is available only on a local runtime API.")
+        return self._mission_payload(self._runtime_services.mission_manager.get_mission(mission_id))
+
+    def get_mission_events(self, mission_id: str, *, after_sequence: int = 0) -> list[dict[str, object]]:
+        if not self.mission_management_allowed():
+            raise PermissionError("Mission management is available only on a local runtime API.")
+        return [
+            {
+                "sequence": event.sequence,
+                "event_type": event.event_type,
+                "step_id": event.step_id,
+                "from_status": event.from_status,
+                "to_status": event.to_status,
+                "actor_id": event.actor_id,
+                "created_at": event.created_at,
+            }
+            for event in self._runtime_services.mission_manager.list_events(
+                mission_id, after_sequence=after_sequence
+            )
+        ]
+
+    def cancel_mission(self, mission_id: str) -> dict[str, object]:
+        if not self.mission_management_allowed():
+            raise PermissionError("Mission management is available only on a local runtime API.")
+        mission = self._runtime_services.mission_manager.cancel_mission(
+            mission_id, actor_id="local-user"
+        )
+        return self._mission_payload(mission)
 
     def organization_management_allowed(self) -> bool:
         """Only expose organizational configuration over a loopback-bound API."""
@@ -648,6 +720,60 @@ def make_handler(application: ApiApplication):
                     "runtime": readiness,
                 })
                 return
+            mission_path = urlparse(self.path).path
+            if mission_path == "/v1/missions":
+                if not application.mission_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only on a local runtime API."})
+                    return
+                query = parse_qs(urlparse(self.path).query)
+                try:
+                    limit = int(query.get("limit", ["50"])[0])
+                    status = query.get("status", [None])[0]
+                    missions = application.list_missions(limit=limit, status=status)
+                except (ValueError, TypeError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except Exception:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Mission listing failed."})
+                    return
+                self._send_json(HTTPStatus.OK, {"missions": missions, "count": len(missions)})
+                return
+            mission_events_prefix = "/v1/missions/"
+            if mission_path.startswith(mission_events_prefix) and mission_path.endswith("/events"):
+                if not application.mission_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only on a local runtime API."})
+                    return
+                mission_id = unquote(mission_path[len(mission_events_prefix):-len("/events")]).strip("/")
+                query = parse_qs(urlparse(self.path).query)
+                try:
+                    after_sequence = int(query.get("after", ["0"])[0])
+                    events = application.get_mission_events(mission_id, after_sequence=after_sequence)
+                except (ValueError, TypeError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except KeyError:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "mission not found"})
+                    return
+                except Exception:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Mission event listing failed."})
+                    return
+                self._send_json(HTTPStatus.OK, {"mission_id": mission_id, "events": events})
+                return
+            if mission_path.startswith(mission_events_prefix):
+                if not application.mission_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only on a local runtime API."})
+                    return
+                mission_id = unquote(mission_path[len(mission_events_prefix):]).strip("/")
+                try:
+                    mission = application.get_mission(mission_id)
+                except KeyError:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "mission not found"})
+                    return
+                except Exception:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Mission lookup failed."})
+                    return
+                self._send_json(HTTPStatus.OK, mission)
+                return
             if self.path == "/v1/organization":
                 if not application.organization_management_allowed():
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "Organization management is available only on loopback."})
@@ -799,14 +925,29 @@ def make_handler(application: ApiApplication):
 
         def do_POST(self) -> None:  # noqa: N802
             route = urlparse(self.path).path
+            mission_cancel_match = re.fullmatch(r"/v1/missions/([^/]+)/cancel", route)
             if route not in {
                 "/v1/requests",
                 "/v1/memories",
                 "/v1/organization",
                 "/v1/voice/transcribe",
                 "/v1/voice/synthesize",
-            }:
+            } and mission_cancel_match is None:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                return
+            if mission_cancel_match is not None:
+                if not application.mission_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only on a local runtime API."})
+                    return
+                try:
+                    mission = application.cancel_mission(unquote(mission_cancel_match.group(1)))
+                except KeyError:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "mission not found"})
+                    return
+                except Exception as exc:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": str(exc)})
+                    return
+                self._send_json(HTTPStatus.OK, mission)
                 return
             if route == "/v1/organization" and not application.organization_management_allowed():
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "Organization management is available only on loopback."})
