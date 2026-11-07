@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, replace
+from uuid import uuid4
 from datetime import datetime, timezone
 
 from agent_framework import Executor, WorkflowBuilder, WorkflowContext, handler
@@ -49,6 +50,7 @@ from jarvis.intelligence import (
 )
 from jarvis.interfaces import AgentRuntime
 from jarvis.integrations import ToolEnvironment, make_tool_capability_handler
+from jarvis.missions import MissionManager, MissionStepSpec
 from jarvis.personality import PersonalityManager, PersonalityProfile
 from jarvis.interfaces.memory_context import MemoryContextInjector
 from jarvis.observability import (
@@ -209,6 +211,8 @@ class JarvisOrchestrator:
         tool_environment: ToolEnvironment | None = None,
         planner=None,
         verifier=None,
+        mission_manager: MissionManager | None = None,
+        runtime_instance_id: str | None = None,
     ) -> None:
         self.registry = registry or AgentRegistry()
         self.organization = OrganizationManager(
@@ -274,6 +278,8 @@ class JarvisOrchestrator:
         self.decision_engine = DecisionEngine()
         self.resource_resolver = ResourceResolver(self.coordinator)
         self.verifier = verifier or OrchestrationVerifier()
+        self.mission_manager = mission_manager
+        self.runtime_instance_id = runtime_instance_id or f"jarvis-runtime-{uuid4()}"
         self.workflow = WorkflowBuilder(start_executor=self.hermes_executor).build()
         if tool_environment is not None:
             self.register_tool_environment(tool_environment)
