@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import threading
 
 
 @dataclass(frozen=True)
@@ -19,18 +20,22 @@ class SecurityController:
     """Evaluate explicit authorization rules using a default-deny policy."""
 
     rules: set[SecurityRule] = field(default_factory=set)
+    _lock: threading.RLock = field(default_factory=threading.RLock, init=False, repr=False, compare=False)
 
     def allow(self, subject_id: str, action: str, resource: str) -> None:
         """Grant one explicit permission."""
-        self.rules.add(SecurityRule(subject_id, action, resource))
+        with self._lock:
+            self.rules.add(SecurityRule(subject_id, action, resource))
 
     def revoke(self, subject_id: str, action: str, resource: str) -> None:
         """Remove one explicit permission if it exists."""
-        self.rules.discard(SecurityRule(subject_id, action, resource))
+        with self._lock:
+            self.rules.discard(SecurityRule(subject_id, action, resource))
 
     def is_allowed(self, subject_id: str, action: str, resource: str) -> bool:
         """Return whether the requested operation is explicitly authorized."""
-        return SecurityRule(subject_id, action, resource) in self.rules
+        with self._lock:
+            return SecurityRule(subject_id, action, resource) in self.rules
 
     def authorize(self, subject_id: str, action: str, resource: str) -> None:
         """Authorize an operation or reject it with default-deny semantics."""
