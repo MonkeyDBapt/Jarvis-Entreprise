@@ -642,12 +642,12 @@ _HTML = r'''<!doctype html>
         steps.appendChild(entry);
       });
       item.appendChild(steps);
-      if (['pending', 'running', 'waiting_approval', 'waiting_reconciliation'].includes(mission.status)) {
+      if (mission.status === 'pending') {
         const cancel = document.createElement('button');
         cancel.type = 'button';
         cancel.textContent = 'Annuler la mission';
         cancel.addEventListener('click', async () => {
-          if (!window.confirm('Demander l’annulation de cette mission ? Une étape en cours peut nécessiter une réconciliation.')) return;
+          if (!window.confirm('Annuler cette mission en attente ?')) return;
           cancel.disabled = true;
           try {
             const response = await fetch('/v1/missions/' + encodeURIComponent(mission.id) + '/cancel', {method: 'POST'});
