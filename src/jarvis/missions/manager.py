@@ -7,6 +7,7 @@ execute agents or tools: orchestration remains owned by JarvisOrchestrator.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -168,6 +169,12 @@ class MissionStore:
         if str(self.path) != ":memory:":
             self._connection.execute("PRAGMA journal_mode = WAL")
         self._initialize()
+        if str(self.path) != ":memory:" and os.name == "posix":
+            try:
+                os.chmod(self.path, 0o600)
+            except OSError:
+                self._connection.close()
+                raise
 
     def _initialize(self) -> None:
         with self.transaction() as connection:
