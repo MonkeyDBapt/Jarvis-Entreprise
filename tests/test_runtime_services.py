@@ -1,0 +1,73 @@
+from __future__ import annotations
+
+import asyncio
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from jarvis.interfaces.contracts import InterfaceInput
+from jarvis.orchestrator import JarvisOrchestrator
+from jarvis.pipeline import ProcessingPipeline
+from jarvis.runtime import RuntimeServiceContainer
+
+
+class StubRuntime:
+    def chat(self, message: str, **kwargs) -> str:
+        return "runtime service response"
+
+
+class RuntimeServiceContainerTests(unittest.TestCase):
+    def test_orchestrators_are_isolated_but_share_tool_environment_security(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            services = RuntimeServiceContainer(workspace=Path(directory) / "workspace")
+            try:
+                first = services.create_orchestrator()
+                second = services.create_orchestrator()
+                self.assertIsNot(first, second)
+                self.assertIs(first.security_controller, services.security_controller)
+                self.assertIs(second.security_controller, services.security_controller)
+                first.register_tool_environment(services.tool_environment)
+                second.register_tool_environment(services.tool_environment)
+                self.assertIs(first.security_controller, second.security_controller)
+            finally:
+                services.close()
+
+    def test_closed_container_refuses_new_orchestrators(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            services = RuntimeServiceContainer(workspace=Path(directory) / "workspace")
+            services.close()
+            with self.assertRaises(RuntimeError):
+                services.create_orchestrator()
+
+    def test_pipeline_reuses_shared_tool_environment_without_rebuilding(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            services = RuntimeServiceContainer(workspace=Path(directory) / "workspace")
+            pipeline = ProcessingPipeline(
+                "api",
+                orchestrator_factory=lambda: JarvisOrchestrator(
+                    runtime=StubRuntime(),
+                    security_controller=services.security_controller,
+                ),
+                tool_environment=services.tool_environment,
+            )
+            try:
+                value = InterfaceInput(
+                    interface_id="api",
+                    payload={"message": "Check shared services"},
+                    request_id="shared-runtime-services",
+                )
+                with patch(
+                    "jarvis.pipeline.build_tool_environment",
+                    side_effect=AssertionError("tool environment must not be rebuilt"),
+                ):
+                    output = asyncio.run(pipeline.process(value))
+                self.assertTrue(output.success, output.error)
+                self.assertEqual(output.payload["response"], "runtime service response")
+            finally:
+                pipeline.close()
+                services.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
