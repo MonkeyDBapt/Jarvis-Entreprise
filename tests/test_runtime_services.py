@@ -18,6 +18,17 @@ class StubRuntime:
         return "runtime service response"
 
 
+class FailingRuntime:
+    def __init__(self):
+        self.calls = 0
+
+    def chat(self, message: str, **kwargs) -> str:
+        self.calls += 1
+        if self.calls == 1:
+            return "planner fallback"
+        raise RuntimeError("simulated runtime interruption")
+
+
 class RuntimeServiceContainerTests(unittest.TestCase):
     def test_orchestrators_are_isolated_but_share_tool_environment_security(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -61,6 +72,31 @@ class RuntimeServiceContainerTests(unittest.TestCase):
                     )
                 finally:
                     services.close()
+
+    def test_interrupted_step_is_quarantined_for_reconciliation(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            manager = MissionManager(MissionStore(Path(directory) / "missions.sqlite3"))
+            orchestrator = JarvisOrchestrator(
+                runtime=FailingRuntime(),
+                mission_manager=manager,
+                runtime_instance_id="interrupted-runtime",
+            )
+            pipeline = ProcessingPipeline("api", orchestrator_factory=lambda: orchestrator)
+            try:
+                value = InterfaceInput(
+                    interface_id="api",
+                    payload={"message": "Perform a planned action", "planning": True},
+                    request_id="mission-interrupted",
+                )
+                output = asyncio.run(pipeline.process(value))
+                self.assertFalse(output.success)
+                missions = manager.list_missions(owner_id="local-user")
+                self.assertEqual(len(missions), 1)
+                self.assertEqual(missions[0].status.value, "waiting_reconciliation")
+                self.assertEqual(missions[0].steps[0].status.value, "needs_reconciliation")
+            finally:
+                pipeline.close()
+                manager.close()
 
     def test_pipeline_records_completed_planned_mission(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
