@@ -678,6 +678,194 @@ class MissionManager:
                     self._event(connection, mission_id, "mission.ready_to_resume", actor_id, from_status=MissionStatus.WAITING_RECONCILIATION.value, to_status=MissionStatus.PENDING.value)
         return self.get_mission(mission_id)
 
+    def mark_step_needs_revision(
+        self, mission_id: str, step_id: str, instance_id: str, reason: str
+    ) -> Mission:
+        """Pause a failed verification step so the planner can replace it safely."""
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 2_000:
+            raise ValueError("reason must contain 1-2000 characters")
+        with self.store.transaction() as connection:
+            mission = connection.execute("SELECT * FROM missions WHERE id = ?", (mission_id,)).fetchone()
+            if mission is None:
+                raise MissionNotFoundError(mission_id)
+            self._require_lease(mission, instance_id)
+            step = connection.execute(
+                "SELECT status FROM mission_steps WHERE mission_id = ? AND id = ?", (mission_id, step_id)
+            ).fetchone()
+            if step is None:
+                raise MissionNotFoundError(f"{mission_id}/{step_id}")
+            if step["status"] != StepStatus.RUNNING.value:
+                raise MissionConflictError("only running steps can be revised")
+            connection.execute(
+                "UPDATE mission_steps SET status = ?, error = ? WHERE mission_id = ? AND id = ?",
+                (StepStatus.NEEDS_REVISION.value, reason, mission_id, step_id),
+            )
+            connection.execute(
+                "UPDATE missions SET updated_at = ?, revision = revision + 1 WHERE id = ?",
+                (_timestamp(), mission_id),
+            )
+            self._event(
+                connection, mission_id, "step.needs_revision", instance_id,
+                step_id=step_id, from_status=StepStatus.RUNNING.value,
+                to_status=StepStatus.NEEDS_REVISION.value, payload={"reason": reason},
+            )
+        return self.get_mission(mission_id)
+
+    def replace_pending_steps(
+        self,
+        mission_id: str,
+        instance_id: str,
+        steps: Sequence[MissionStepSpec],
+    ) -> Mission:
+        """Atomically replace pending plan work while preserving completed steps."""
+        plan = tuple(steps)
+        if not plan or len(plan) > MAX_STEPS:
+            raise ValueError(f"a revised plan must contain between 1 and {MAX_STEPS} steps")
+        ids = [step.id for step in plan]
+        if len(ids) != len(set(ids)):
+            raise ValueError("revised plan step ids must be unique")
+
+        with self.store.transaction() as connection:
+            mission = connection.execute("SELECT * FROM missions WHERE id = ?", (mission_id,)).fetchone()
+            if mission is None:
+                raise MissionNotFoundError(mission_id)
+            self._require_lease(mission, instance_id)
+            existing_rows = connection.execute(
+                "SELECT * FROM mission_steps WHERE mission_id = ?", (mission_id,)
+            ).fetchall()
+            existing = {row["id"]: row for row in existing_rows}
+            completed_ids = {
+                row["id"] for row in existing_rows if row["status"] == StepStatus.COMPLETED.value
+            }
+            new_ids = set(ids)
+            known_ids = new_ids | completed_ids
+            for step in plan:
+                if set(step.depends_on) - known_ids:
+                    raise ValueError(f"revised step {step.id!r} has unknown dependencies")
+                if step.id in step.depends_on:
+                    raise ValueError(f"step {step.id!r} cannot depend on itself")
+            remaining = set(ids)
+            resolved = set(completed_ids)
+            while remaining:
+                ready = [
+                    step.id for step in plan
+                    if step.id in remaining and set(step.depends_on) <= resolved
+                ]
+                if not ready:
+                    raise ValueError("revised plan dependencies contain a cycle")
+                resolved.update(ready)
+                remaining.difference_update(ready)
+
+            for row in existing_rows:
+                if row["id"] not in new_ids and row["status"] in {
+                    StepStatus.PENDING.value, StepStatus.NEEDS_REVISION.value
+                }:
+                    connection.execute(
+                        "UPDATE mission_steps SET status = ?, error = ? WHERE mission_id = ? AND id = ?",
+                        (StepStatus.CANCELLED.value, "Removed by a verified plan revision.", mission_id, row["id"]),
+                    )
+                    self._event(
+                        connection, mission_id, "step.removed_by_revision", instance_id,
+                        step_id=row["id"], from_status=row["status"], to_status=StepStatus.CANCELLED.value,
+                    )
+
+            next_ordinal = max((row["ordinal"] for row in existing_rows), default=-1) + 1
+            for step in plan:
+                row = existing.get(step.id)
+                if row is not None and row["status"] == StepStatus.COMPLETED.value:
+                    continue
+                if row is not None and row["status"] in {
+                    StepStatus.RUNNING.value, StepStatus.NEEDS_RECONCILIATION.value,
+                    StepStatus.FAILED.value,
+                }:
+                    raise MissionConflictError(
+                        f"revised plan cannot overwrite step {step.id!r} in state {row['status']!r}"
+                    )
+                metadata_json = _json_object(
+                    step.metadata, maximum=MAX_METADATA_BYTES, label="step metadata"
+                )
+                if row is None:
+                    connection.execute(
+                        """INSERT INTO mission_steps
+                           (id, mission_id, ordinal, objective, prompt, depends_on_json,
+                            replay_safe, status, metadata_json)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            step.id, mission_id, next_ordinal, step.objective.strip(),
+                            step.prompt.strip(), json.dumps(step.depends_on),
+                            int(step.replay_safe), StepStatus.PENDING.value, metadata_json,
+                        ),
+                    )
+                    next_ordinal += 1
+                else:
+                    connection.execute(
+                        """UPDATE mission_steps SET objective = ?, prompt = ?, depends_on_json = ?,
+                           replay_safe = ?, status = ?, result_json = NULL, error = NULL,
+                           metadata_json = ? WHERE mission_id = ? AND id = ?""",
+                        (
+                            step.objective.strip(), step.prompt.strip(), json.dumps(step.depends_on),
+                            int(step.replay_safe), StepStatus.PENDING.value, metadata_json,
+                            mission_id, step.id,
+                        ),
+                    )
+            connection.execute(
+                "UPDATE missions SET updated_at = ?, revision = revision + 1 WHERE id = ?",
+                (_timestamp(), mission_id),
+            )
+            self._event(
+                connection, mission_id, "mission.plan_revised", instance_id,
+                from_status=MissionStatus.RUNNING.value, to_status=MissionStatus.RUNNING.value,
+                payload={"step_ids": ids},
+            )
+        return self.get_mission(mission_id)
+
+    def fail_mission(self, mission_id: str, *, actor_id: str, reason: str) -> Mission:
+        """Fail a mission without assuming that in-flight external actions stopped."""
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 2_000:
+            raise ValueError("reason must contain 1-2000 characters")
+        with self.store.transaction() as connection:
+            mission = connection.execute("SELECT * FROM missions WHERE id = ?", (mission_id,)).fetchone()
+            if mission is None:
+                raise MissionNotFoundError(mission_id)
+            status = MissionStatus(mission["status"])
+            if status in _TERMINAL_MISSION_STATES:
+                raise MissionConflictError(f"terminal mission cannot fail from {status.value!r}")
+            running = connection.execute(
+                "SELECT id FROM mission_steps WHERE mission_id = ? AND status = ?",
+                (mission_id, StepStatus.RUNNING.value),
+            ).fetchall()
+            connection.execute(
+                """UPDATE mission_steps SET status = ?, error = ?
+                   WHERE mission_id = ? AND status IN (?, ?)""",
+                (
+                    StepStatus.CANCELLED.value, reason, mission_id,
+                    StepStatus.PENDING.value, StepStatus.NEEDS_REVISION.value,
+                ),
+            )
+            if running:
+                connection.execute(
+                    """UPDATE mission_steps SET status = ?, error = ?
+                       WHERE mission_id = ? AND status = ?""",
+                    (
+                        StepStatus.NEEDS_RECONCILIATION.value, reason,
+                        mission_id, StepStatus.RUNNING.value,
+                    ),
+                )
+                next_status = MissionStatus.WAITING_RECONCILIATION
+            else:
+                next_status = MissionStatus.FAILED
+            connection.execute(
+                """UPDATE missions SET status = ?, lease_owner = NULL, lease_expires_at = NULL,
+                   updated_at = ?, revision = revision + 1 WHERE id = ?""",
+                (next_status.value, _timestamp(), mission_id),
+            )
+            self._event(
+                connection, mission_id, "mission.failed" if not running else "mission.failed_requires_reconciliation",
+                actor_id, from_status=status.value, to_status=next_status.value,
+                payload={"reason": reason},
+            )
+        return self.get_mission(mission_id)
+
     def cancel_mission(self, mission_id: str, *, actor_id: str) -> Mission:
         """Cancel pending work; an in-flight step is quarantined, not assumed stopped."""
         with self.store.transaction() as connection:
