@@ -32,7 +32,7 @@ Un heartbeat renouvelle le bail pendant les opérations longues. En cas d'erreur
 
 ## Consultation locale
 
-L'API loopback expose `GET /v1/missions`, `GET /v1/missions/{id}`, `GET /v1/missions/{id}/events` et `POST /v1/missions/{id}/cancel`. L'interface Web affiche l'historique des missions et permet de demander leur annulation. Une annulation pendant une étape active place celle-ci en réconciliation ; elle ne prétend pas interrompre un effet externe déjà lancé.
+L'API loopback expose `GET /v1/missions`, `GET /v1/missions/{id}`, `GET /v1/missions/{id}/events` et `POST /v1/missions/{id}/cancel`. L'interface Web affiche l'historique des missions et permet de demander leur annulation. L'annulation est autorisée uniquement pour une mission en attente. Une mission active est refusée tant qu'un mécanisme d'arrêt coopératif ne permet pas de confirmer l'interruption réelle de ses actions.
 
 ## Données conservées
 
