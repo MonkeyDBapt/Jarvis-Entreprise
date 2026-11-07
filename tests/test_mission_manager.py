@@ -157,14 +157,21 @@ class MissionManagerTests(unittest.TestCase):
         self.assertEqual(failed.status, MissionStatus.FAILED)
         self.assertEqual(failed.steps[1].status, StepStatus.CANCELLED)
 
-    def test_cancel_during_running_step_requires_reconciliation(self) -> None:
+    def test_running_mission_cannot_be_cancelled_without_cooperative_stop(self) -> None:
         mission = self.create()
         self.manager.claim_mission(mission.id, "runtime-a")
         self.manager.start_step(mission.id, "research", "runtime-a")
+        with self.assertRaises(MissionConflictError):
+            self.manager.cancel_mission(mission.id, actor_id="operator")
+        current = self.manager.get_mission(mission.id)
+        self.assertEqual(current.status, MissionStatus.RUNNING)
+        self.assertEqual(current.steps[0].status, StepStatus.RUNNING)
+
+    def test_pending_mission_can_be_cancelled(self) -> None:
+        mission = self.create()
         cancelled = self.manager.cancel_mission(mission.id, actor_id="operator")
-        self.assertEqual(cancelled.status, MissionStatus.WAITING_RECONCILIATION)
-        self.assertEqual(cancelled.steps[0].status, StepStatus.NEEDS_RECONCILIATION)
-        self.assertEqual(cancelled.steps[1].status, StepStatus.CANCELLED)
+        self.assertEqual(cancelled.status, MissionStatus.CANCELLED)
+        self.assertTrue(all(step.status is StepStatus.CANCELLED for step in cancelled.steps))
 
     def test_result_size_is_bounded(self) -> None:
         mission = self.create(steps=(MissionStepSpec("only", "Only step", "Do it"),))
