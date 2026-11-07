@@ -10,7 +10,7 @@ import json
 import sqlite3
 import threading
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from pathlib import Path
@@ -60,6 +60,7 @@ class StepStatus(str, Enum):
     RUNNING = "running"
     WAITING_APPROVAL = "waiting_approval"
     NEEDS_RECONCILIATION = "needs_reconciliation"
+    NEEDS_REVISION = "needs_revision"
     COMPLETED = "completed"
     FAILED = "failed"
     CANCELLED = "cancelled"
@@ -80,6 +81,7 @@ class MissionStepSpec:
     prompt: str
     depends_on: tuple[str, ...] = ()
     replay_safe: bool = False
+    metadata: dict[str, object] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id.strip() or len(self.id) > 128:
@@ -94,6 +96,7 @@ class MissionStepSpec:
             raise ValueError("step dependencies must be non-empty identifiers")
         if len(set(self.depends_on)) != len(self.depends_on):
             raise ValueError("step dependencies must be unique")
+        _json_object(self.metadata, maximum=MAX_METADATA_BYTES, label="step metadata")
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +112,7 @@ class MissionStep:
     attempts: int
     result: object | None
     error: str | None
+    metadata: dict[str, object]
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,6 +202,7 @@ class MissionStore:
                     attempts INTEGER NOT NULL DEFAULT 0,
                     result_json TEXT,
                     error TEXT,
+                    metadata_json TEXT NOT NULL DEFAULT '{}',
                     PRIMARY KEY (mission_id, id),
                     UNIQUE (mission_id, ordinal)
                 );
@@ -356,6 +361,7 @@ class MissionManager:
                 attempts=item["attempts"],
                 result=json.loads(item["result_json"]) if item["result_json"] is not None else None,
                 error=item["error"],
+                metadata=json.loads(item["metadata_json"]),
             )
             for item in step_rows
         )
@@ -525,8 +531,8 @@ class MissionManager:
                 (StepStatus.COMPLETED.value, result_json, mission_id, step_id),
             )
             remaining = connection.execute(
-                "SELECT COUNT(*) AS count FROM mission_steps WHERE mission_id = ? AND status != ?",
-                (mission_id, StepStatus.COMPLETED.value),
+                "SELECT COUNT(*) AS count FROM mission_steps WHERE mission_id = ? AND status NOT IN (?, ?)",
+                (mission_id, StepStatus.COMPLETED.value, StepStatus.CANCELLED.value),
             ).fetchone()["count"]
             next_status = MissionStatus.COMPLETED if remaining == 0 else MissionStatus.RUNNING
             connection.execute(
@@ -651,8 +657,8 @@ class MissionManager:
                 self._event(connection, mission_id, "mission.failed", actor_id, from_status=MissionStatus.WAITING_RECONCILIATION.value, to_status=MissionStatus.FAILED.value)
             else:
                 remaining = connection.execute(
-                    "SELECT COUNT(*) AS count FROM mission_steps WHERE mission_id = ? AND status != ?",
-                    (mission_id, StepStatus.COMPLETED.value),
+                    "SELECT COUNT(*) AS count FROM mission_steps WHERE mission_id = ? AND status NOT IN (?, ?)",
+                    (mission_id, StepStatus.COMPLETED.value, StepStatus.CANCELLED.value),
                 ).fetchone()["count"]
                 if remaining == 0:
                     connection.execute(
