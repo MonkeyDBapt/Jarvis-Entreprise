@@ -35,6 +35,12 @@ Structure versionnée :
 
 Le manifeste ne contient que des identifiants et métadonnées. Les définitions d'agents restent dans leur registre propre. Un agent désactivé, absent ou invalide référencé par une équipe provoque un refus explicite au chargement du pipeline.
 
+## Services runtime partagés
+
+L'API crée un `RuntimeServiceContainer` au démarrage du processus. Il construit une seule fois l'environnement d'outils et son contrôleur de sécurité. Chaque requête reçoit toujours un nouvel orchestrateur et un nouveau workflow MAF, mais ils utilisent le même environnement d'outils et le même contrôleur de sécurité thread-safe. Le serveur ferme le conteneur à son arrêt.
+
+Cela évite de reconstruire les adaptateurs à chaque requête sans partager une instance de workflow mutable entre deux requêtes concurrentes. Le contrôleur conserve les règles pendant la vie du processus ; leur persistance après redémarrage et leur interface de gestion restent à implémenter.
+
 ## Démarrage et sélection
 
 À chaque requête, le pipeline :
@@ -62,7 +68,7 @@ L'interface Web locale expose un éditeur JSON de l'organisation via `/v1/organi
 ## Limites restantes
 
 - Les équipes persistantes sont configurées par manifeste ; le système ne crée pas encore automatiquement une équipe éphémère pour chaque mission.
-- Les registres de services exécutables et leur cycle de vie ne sont pas encore unifiés.
+- Le conteneur runtime ne gère encore que l'environnement d'outils et son contrôleur de sécurité ; les autres services n'ont pas encore de cycle de vie unifié.
 - Les agents personnalisés restent des définitions model-backed ; ils ne constituent pas encore des workers isolés.
 - Les missions persistantes et le broker de capacités sont développés séparément.
 - L'interface actuelle est un éditeur de configuration, pas encore un tableau de bord visuel complet de l'organisation.
