@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import ipaddress
 import re
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -20,9 +21,12 @@ from jarvis.core import (
     load_custom_resource_descriptors, load_custom_agent_definitions,
     load_custom_agent_manifest, save_custom_agent_manifest, load_custom_tool_definitions,
     synchronize_resource_catalog,
+    load_organization_manifest,
+    save_organization_manifest,
 )
 from jarvis.integrations.tool_boundary import build_default_tool_registry
 from jarvis.pipeline import ProcessingPipeline
+from jarvis.missions import MissionStatus
 from jarvis.voice import (
     LocalVoiceExecutionError,
     LocalVoiceInputError,
@@ -32,10 +36,11 @@ from jarvis.voice import (
 from jarvis.voice.local_voice import MAX_AUDIO_BYTES
 from jarvis.memory import SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextCategory, UserContextItem, UserContextMemory
 from jarvis.personality import profile_from_preferences
-from jarvis.runtime import HermesAdapter, bind_host, bind_port, data_dir
+from jarvis.runtime import HermesAdapter, RuntimeServiceContainer, bind_host, bind_port, data_dir
 
 INTERFACE_ID = "api"
 MAX_CUSTOM_AGENT_MANIFEST_BYTES = 1_048_576
+MAX_ORGANIZATION_MANIFEST_BYTES = 1_048_576
 
 
 class ApiValidationError(ValueError):
@@ -183,6 +188,7 @@ class ApiApplication:
         memory_api_host: str | None = None,
     ) -> None:
         self._memory_api_host = memory_api_host or bind_host()
+        self._runtime_services: RuntimeServiceContainer | None = None
         if pipeline_factory is not None and orchestrator_factory is not None:
             raise ValueError("provide pipeline_factory or orchestrator_factory, not both")
 
@@ -194,7 +200,18 @@ class ApiApplication:
                 orchestrator_factory=orchestrator_factory,
             )
         else:
-            self._pipeline_factory = lambda: ProcessingPipeline(INTERFACE_ID)
+            self._runtime_services = RuntimeServiceContainer()
+            self._pipeline_factory = lambda: ProcessingPipeline(
+                INTERFACE_ID,
+                orchestrator_factory=self._runtime_services.create_orchestrator,
+                tool_environment=self._runtime_services.tool_environment,
+            )
+
+    def close(self) -> None:
+        """Release process-scoped runtime services during application shutdown."""
+        if self._runtime_services is not None:
+            self._runtime_services.close()
+            self._runtime_services = None
 
     async def get_session_history(self, session_id: str, *, limit: int = 50) -> list[dict[str, str]]:
         if not session_id.strip():
@@ -211,6 +228,92 @@ class ApiApplication:
             return pipeline.list_sessions(limit=limit)
         finally:
             pipeline.close()
+
+    def mission_management_allowed(self) -> bool:
+        """Mission data is available only through the local runtime API."""
+        host = self._memory_api_host.strip().lower()
+        return host in {"127.0.0.1", "localhost", "::1"} and self._runtime_services is not None
+
+    @staticmethod
+    def _mission_payload(mission: Any) -> dict[str, object]:
+        return {
+            "id": mission.id,
+            "goal": mission.goal,
+            "owner_id": mission.owner_id,
+            "project_id": mission.project_id,
+            "status": mission.status.value,
+            "created_at": mission.created_at,
+            "updated_at": mission.updated_at,
+            "revision": mission.revision,
+            "steps": [
+                {
+                    "id": step.id,
+                    "objective": step.objective,
+                    "status": step.status.value,
+                    "attempts": step.attempts,
+                    "depends_on": list(step.depends_on),
+                    "agent_id": step.metadata.get("agent_id"),
+                    "error": step.error,
+                }
+                for step in mission.steps
+            ],
+        }
+
+    def list_missions(self, *, limit: int = 50, status: str | None = None) -> list[dict[str, object]]:
+        if not self.mission_management_allowed():
+            raise PermissionError("Mission management is available only on a local runtime API.")
+        parsed_status = MissionStatus(status) if status else None
+        missions = self._runtime_services.mission_manager.list_missions(
+            status=parsed_status,
+            limit=limit,
+        )
+        return [self._mission_payload(mission) for mission in missions]
+
+    def get_mission(self, mission_id: str) -> dict[str, object]:
+        if not self.mission_management_allowed():
+            raise PermissionError("Mission management is available only on a local runtime API.")
+        return self._mission_payload(self._runtime_services.mission_manager.get_mission(mission_id))
+
+    def get_mission_events(self, mission_id: str, *, after_sequence: int = 0) -> list[dict[str, object]]:
+        if not self.mission_management_allowed():
+            raise PermissionError("Mission management is available only on a local runtime API.")
+        return [
+            {
+                "sequence": event.sequence,
+                "event_type": event.event_type,
+                "step_id": event.step_id,
+                "from_status": event.from_status,
+                "to_status": event.to_status,
+                "actor_id": event.actor_id,
+                "created_at": event.created_at,
+            }
+            for event in self._runtime_services.mission_manager.list_events(
+                mission_id, after_sequence=after_sequence
+            )
+        ]
+
+    def cancel_mission(self, mission_id: str) -> dict[str, object]:
+        if not self.mission_management_allowed():
+            raise PermissionError("Mission management is available only on a local runtime API.")
+        mission = self._runtime_services.mission_manager.cancel_mission(
+            mission_id, actor_id="local-user"
+        )
+        return self._mission_payload(mission)
+
+    def organization_management_allowed(self) -> bool:
+        """Only expose organizational configuration over a loopback-bound API."""
+        host = self._memory_api_host.strip().lower()
+        return host in {"127.0.0.1", "localhost", "::1"}
+
+    def get_organization_manifest(self) -> dict[str, object]:
+        if not self.organization_management_allowed():
+            raise PermissionError("Organization management is available only on loopback.")
+        return load_organization_manifest()
+
+    def save_organization(self, poles: object) -> dict[str, object]:
+        if not self.organization_management_allowed():
+            raise PermissionError("Organization management is available only on loopback.")
+        return save_organization_manifest({"version": 1, "poles": poles})
 
     def get_custom_agent_profiles(self) -> list[dict[str, object]]:
         """Expose the validated editable custom-agent manifest for loopback management."""
@@ -578,6 +681,34 @@ def make_handler(application: ApiApplication):
     class ApiHandler(BaseHTTPRequestHandler):
         server_version = "JARVIS-Enterprise-API/1.0"
 
+        def _trusted_loopback_request(self) -> bool:
+            """Reject DNS-rebinding and cross-origin access to local mission controls."""
+            host_header = self.headers.get("Host", "").strip()
+            try:
+                parsed_host = urlparse("//" + host_header)
+                hostname = parsed_host.hostname
+                if hostname is None:
+                    return False
+                is_loopback = hostname.lower() == "localhost" or ipaddress.ip_address(hostname).is_loopback
+            except ValueError:
+                return False
+            if not is_loopback:
+                return False
+
+            origin = self.headers.get("Origin")
+            if origin:
+                parsed_origin = urlparse(origin)
+                if (
+                    parsed_origin.scheme not in {"http", "https"}
+                    or not parsed_origin.netloc
+                    or parsed_origin.path
+                    or parsed_origin.netloc.lower() != host_header.lower()
+                ):
+                    return False
+            if self.headers.get("Sec-Fetch-Site", "").lower() == "cross-site":
+                return False
+            return True
+
         def _send_json(self, status: HTTPStatus, body: dict[str, Any]) -> None:
             data = _json_bytes(body)
             self.send_response(status)
@@ -617,6 +748,71 @@ def make_handler(application: ApiApplication):
                     "interface": INTERFACE_ID,
                     "runtime": readiness,
                 })
+                return
+            mission_path = urlparse(self.path).path
+            if mission_path == "/v1/missions":
+                if not self._trusted_loopback_request() or not application.mission_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only to same-origin loopback requests."})
+                    return
+                query = parse_qs(urlparse(self.path).query)
+                try:
+                    limit = int(query.get("limit", ["50"])[0])
+                    status = query.get("status", [None])[0]
+                    missions = application.list_missions(limit=limit, status=status)
+                except (ValueError, TypeError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except Exception:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Mission listing failed."})
+                    return
+                self._send_json(HTTPStatus.OK, {"missions": missions, "count": len(missions)})
+                return
+            mission_events_prefix = "/v1/missions/"
+            if mission_path.startswith(mission_events_prefix) and mission_path.endswith("/events"):
+                if not self._trusted_loopback_request() or not application.mission_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only to same-origin loopback requests."})
+                    return
+                mission_id = unquote(mission_path[len(mission_events_prefix):-len("/events")]).strip("/")
+                query = parse_qs(urlparse(self.path).query)
+                try:
+                    after_sequence = int(query.get("after", ["0"])[0])
+                    events = application.get_mission_events(mission_id, after_sequence=after_sequence)
+                except (ValueError, TypeError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except KeyError:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "mission not found"})
+                    return
+                except Exception:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Mission event listing failed."})
+                    return
+                self._send_json(HTTPStatus.OK, {"mission_id": mission_id, "events": events})
+                return
+            if mission_path.startswith(mission_events_prefix):
+                if not self._trusted_loopback_request() or not application.mission_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only to same-origin loopback requests."})
+                    return
+                mission_id = unquote(mission_path[len(mission_events_prefix):]).strip("/")
+                try:
+                    mission = application.get_mission(mission_id)
+                except KeyError:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "mission not found"})
+                    return
+                except Exception:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Mission lookup failed."})
+                    return
+                self._send_json(HTTPStatus.OK, mission)
+                return
+            if self.path == "/v1/organization":
+                if not application.organization_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Organization management is available only on loopback."})
+                    return
+                try:
+                    organization = application.get_organization_manifest()
+                except Exception:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Organization manifest unavailable; validate the local configuration."})
+                    return
+                self._send_json(HTTPStatus.OK, organization)
                 return
             if self.path == "/v1/agents/manage":
                 if not application.custom_agents_allowed():
@@ -758,13 +954,32 @@ def make_handler(application: ApiApplication):
 
         def do_POST(self) -> None:  # noqa: N802
             route = urlparse(self.path).path
+            mission_cancel_match = re.fullmatch(r"/v1/missions/([^/]+)/cancel", route)
             if route not in {
                 "/v1/requests",
                 "/v1/memories",
+                "/v1/organization",
                 "/v1/voice/transcribe",
                 "/v1/voice/synthesize",
-            }:
+            } and mission_cancel_match is None:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                return
+            if mission_cancel_match is not None:
+                if not self._trusted_loopback_request() or not application.mission_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only to same-origin loopback requests."})
+                    return
+                try:
+                    mission = application.cancel_mission(unquote(mission_cancel_match.group(1)))
+                except KeyError:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "mission not found"})
+                    return
+                except Exception as exc:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": str(exc)})
+                    return
+                self._send_json(HTTPStatus.OK, mission)
+                return
+            if route == "/v1/organization" and not application.organization_management_allowed():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Organization management is available only on loopback."})
                 return
             if route in {"/v1/voice/transcribe", "/v1/voice/synthesize"} and not application.local_voice_allowed():
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "Local voice endpoints are available only on loopback."})
@@ -816,6 +1031,9 @@ def make_handler(application: ApiApplication):
                 length = int(self.headers.get("Content-Length", "0"))
                 if length <= 0:
                     raise ValueError("request body is empty")
+                if route == "/v1/organization" and length > MAX_ORGANIZATION_MANIFEST_BYTES:
+                    self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Organization manifest exceeds the size limit."})
+                    return
                 if route == "/v1/voice/synthesize" and length > 8192:
                     self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Synthesis request exceeds the size limit."})
                     return
@@ -827,6 +1045,35 @@ def make_handler(application: ApiApplication):
                     HTTPStatus.BAD_REQUEST,
                     {"error": f"invalid JSON request: {exc}"},
                 )
+                return
+
+            if route == "/v1/organization":
+                if set(payload) != {"poles"} or not isinstance(payload.get("poles"), list):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Request must contain only a 'poles' list."})
+                    return
+                origin = self.headers.get("Origin")
+                if origin:
+                    parsed_origin = urlparse(origin)
+                    request_host = self.headers.get("Host", "").strip().lower()
+                    if (
+                        parsed_origin.scheme not in {"http", "https"}
+                        or not parsed_origin.netloc
+                        or parsed_origin.netloc.lower() != request_host
+                    ):
+                        self._send_json(HTTPStatus.FORBIDDEN, {"error": "Cross-origin organization management is not allowed."})
+                        return
+                try:
+                    organization = application.save_organization(payload["poles"])
+                except (TypeError, ValueError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except Exception:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Organization manifest could not be saved."})
+                    return
+                self._send_json(HTTPStatus.OK, organization)
                 return
 
             if route == "/v1/memories":
@@ -1012,6 +1259,20 @@ def make_handler(application: ApiApplication):
     return ApiHandler
 
 
+class _JarvisHTTPServer(ThreadingHTTPServer):
+    """HTTP server that closes its process-scoped application services."""
+
+    def __init__(self, address, handler, application: ApiApplication) -> None:
+        self.application = application
+        super().__init__(address, handler)
+
+    def server_close(self) -> None:
+        try:
+            super().server_close()
+        finally:
+            self.application.close()
+
+
 def create_server(
     host: str | None = None,
     port: int | None = None,
@@ -1023,7 +1284,7 @@ def create_server(
     resolved_port = bind_port() if port is None else port
     app = application or ApiApplication(memory_api_host=resolved_host)
     app.configure_memory_api_host(resolved_host)
-    return ThreadingHTTPServer((resolved_host, resolved_port), make_handler(app))
+    return _JarvisHTTPServer((resolved_host, resolved_port), make_handler(app), app)
 
 
 def main(argv: list[str] | None = None) -> int:

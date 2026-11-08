@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, replace
+from uuid import uuid4
 from datetime import datetime, timezone
 
 from agent_framework import Executor, WorkflowBuilder, WorkflowContext, handler
@@ -49,6 +50,7 @@ from jarvis.intelligence import (
 )
 from jarvis.interfaces import AgentRuntime
 from jarvis.integrations import ToolEnvironment, make_tool_capability_handler
+from jarvis.missions import MissionConflictError, MissionManager, MissionStepSpec
 from jarvis.personality import PersonalityManager, PersonalityProfile
 from jarvis.interfaces.memory_context import MemoryContextInjector
 from jarvis.observability import (
@@ -209,6 +211,8 @@ class JarvisOrchestrator:
         tool_environment: ToolEnvironment | None = None,
         planner=None,
         verifier=None,
+        mission_manager: MissionManager | None = None,
+        runtime_instance_id: str | None = None,
     ) -> None:
         self.registry = registry or AgentRegistry()
         self.organization = OrganizationManager(
@@ -274,6 +278,8 @@ class JarvisOrchestrator:
         self.decision_engine = DecisionEngine()
         self.resource_resolver = ResourceResolver(self.coordinator)
         self.verifier = verifier or OrchestrationVerifier()
+        self.mission_manager = mission_manager
+        self.runtime_instance_id = runtime_instance_id or f"jarvis-runtime-{uuid4()}"
         self.workflow = WorkflowBuilder(start_executor=self.hermes_executor).build()
         if tool_environment is not None:
             self.register_tool_environment(tool_environment)
@@ -675,6 +681,8 @@ class JarvisOrchestrator:
             agent_id=request.agent_id,
             task_id=request.task_id,
         )
+        mission_id: str | None = None
+        heartbeat_task: asyncio.Task | None = None
         try:
             self._enforce_control(request)
             decision = self.decision_engine.decide(
@@ -710,6 +718,14 @@ class JarvisOrchestrator:
                     )
                     effective_request = replace(request, model_usage=effective_usage)
             if decision.mode is DecisionMode.PLAN:
+                # Registered custom agents are eligible for objective-based
+                # selection during planned work. Lifecycle activation is not
+                # a capability assignment and never grants tool permissions.
+                for candidate in self.registry.list_agents():
+                    if candidate.id.startswith("custom/"):
+                        state = self.lifecycle.get_state(candidate.id)
+                        if state.value in {"registered", "inactive"}:
+                            self.lifecycle.activate(candidate.id)
                 task = request.task or AgentTask(
                     task_id=request.task_id or f"task:{trace_context.trace_id}",
                     required_capabilities=tuple(request.selection.capabilities) if request.selection else (),
@@ -797,6 +813,52 @@ class JarvisOrchestrator:
                         plan, default_agent_id=request.agent_id
                     )
                 }
+
+                if self.mission_manager is not None:
+                    mission_steps = tuple(
+                        MissionStepSpec(
+                            id=step.id,
+                            objective=step.objective[:4_000],
+                            prompt=step.prompt[:16_000],
+                            depends_on=step.depends_on,
+                            replay_safe=False,
+                            metadata={
+                                "agent_id": resolved_steps[step.id].agent_id,
+                                "capability_id": resolved_steps[step.id].capability_id,
+                            },
+                        )
+                        for step in plan.execution_order()
+                    )
+                    mission = self.mission_manager.create_mission(
+                        request.message[:4_000],
+                        mission_steps,
+                        owner_id=(request.user_id or "local-user"),
+                        project_id=request.project_id,
+                        metadata={
+                            "task_id": request.task_id,
+                            "correlation_id": correlation_id,
+                            "trace_id": trace_context.trace_id,
+                        },
+                    )
+                    mission_id = mission.id
+                    self.mission_manager.claim_mission(
+                        mission_id, self.runtime_instance_id, lease_seconds=120
+                    )
+
+                    async def maintain_mission_lease() -> None:
+                        while True:
+                            await asyncio.sleep(30)
+                            try:
+                                await asyncio.to_thread(
+                                    self.mission_manager.heartbeat,
+                                    mission_id,
+                                    self.runtime_instance_id,
+                                    lease_seconds=120,
+                                )
+                            except MissionConflictError:
+                                return
+
+                    heartbeat_task = asyncio.create_task(maintain_mission_lease())
 
                 async def execute_plan_step(step, prior_results):
                     resolved_step = resolved_steps.get(step.id)
@@ -902,6 +964,11 @@ class JarvisOrchestrator:
                     if not ready:
                         raise RuntimeError("Aucune étape prête : le plan contient des dépendances non résolues.")
                     wave = ready[:max_parallel_steps] if parallel_enabled else ready[:1]
+                    if mission_id is not None:
+                        for step in wave:
+                            self.mission_manager.start_step(
+                                mission_id, step.id, self.runtime_instance_id
+                            )
                     prior_results = tuple(completed)
                     wave_results = await asyncio.gather(
                         *(execute_plan_step(step, prior_results) for step in wave),
@@ -909,6 +976,13 @@ class JarvisOrchestrator:
                     )
                     failures = [item for item in wave_results if isinstance(item, BaseException)]
                     if failures:
+                        if mission_id is not None:
+                            self.mission_manager.fail_mission(
+                                mission_id,
+                                actor_id=self.runtime_instance_id,
+                                reason=str(failures[0])[:2_000],
+                            )
+                            mission_id = None
                         raise failures[0]
 
                     verification_failures = []
@@ -917,8 +991,27 @@ class JarvisOrchestrator:
                         agent = step_agent
                         if report.passed:
                             completed.append((step_id, step_result))
+                            if mission_id is not None:
+                                self.mission_manager.complete_step(
+                                    mission_id,
+                                    step_id,
+                                    self.runtime_instance_id,
+                                    {
+                                        "result_excerpt": step_result[:4_000],
+                                        "truncated": len(step_result) > 4_000,
+                                        "agent_id": step_agent.id,
+                                        "verification": "passed",
+                                    },
+                                )
                         else:
                             verification_failures.append((step_id, report))
+                            if mission_id is not None:
+                                self.mission_manager.mark_step_needs_revision(
+                                    mission_id,
+                                    step_id,
+                                    self.runtime_instance_id,
+                                    "Plan-step verification did not pass.",
+                                )
 
                     if verification_failures:
                         if len(verification_failures) > 1:
@@ -949,6 +1042,24 @@ class JarvisOrchestrator:
                                 plan, default_agent_id=request.agent_id
                             )
                         }
+                        if mission_id is not None:
+                            revised_steps = tuple(
+                                MissionStepSpec(
+                                    id=step.id,
+                                    objective=step.objective[:4_000],
+                                    prompt=step.prompt[:16_000],
+                                    depends_on=step.depends_on,
+                                    replay_safe=False,
+                                    metadata={
+                                        "agent_id": resolved_steps[step.id].agent_id,
+                                        "capability_id": resolved_steps[step.id].capability_id,
+                                    },
+                                )
+                                for step in plan.execution_order()
+                            )
+                            self.mission_manager.replace_pending_steps(
+                                mission_id, self.runtime_instance_id, revised_steps
+                            )
                 if agent is None:
                     raise RuntimeError("Le plan ne contient aucune étape exécutable.")
                 result = "\n\n".join(f"[{step_id}]\n{output}" for step_id, output in completed)
@@ -987,6 +1098,19 @@ class JarvisOrchestrator:
             )
             return result
         except Exception as exc:
+            if mission_id is not None and self.mission_manager is not None:
+                try:
+                    current_mission = self.mission_manager.get_mission(mission_id)
+                    if current_mission.status.value == "running":
+                        self.mission_manager.fail_mission(
+                            mission_id,
+                            actor_id=self.runtime_instance_id,
+                            reason=str(exc)[:2_000],
+                        )
+                except Exception:
+                    # Preserve the original orchestration error. The mission
+                    # manager's lease recovery will quarantine uncertain steps.
+                    pass
             self.metric_registry.increment("jarvis.orchestrator.failures")
             self.audit_recorder.record(
                 AuditEvent.new(
@@ -1012,6 +1136,12 @@ class JarvisOrchestrator:
             )
             raise
         finally:
+            if heartbeat_task is not None:
+                heartbeat_task.cancel()
+                try:
+                    await heartbeat_task
+                except asyncio.CancelledError:
+                    pass
             ended = datetime.now(timezone.utc)
             duration = (ended - started).total_seconds()
             self.metric_registry.observe(

@@ -49,6 +49,10 @@ _HTML = r'''<!doctype html>
     .memory-item p { margin: 0 0 8px; white-space: pre-wrap; }
     .memory-item small { display: block; color: var(--muted); margin-bottom: 8px; }
     .memory-item button { width: auto; padding: 6px 10px; }
+    .mission-list { display: grid; gap: 8px; margin-top: 10px; }
+    .mission-item { border: 1px solid var(--border); border-radius: 10px; padding: 10px; overflow-wrap: anywhere; }
+    .mission-item p { margin-top: 6px; }
+    .mission-item ul { margin: 8px 0; padding-left: 20px; color: var(--muted); font-size: .82rem; }
     .memory-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .memory-actions button { width: auto; font-size: .78rem; padding: 7px 9px; }
     #memory-delete-all { border-color: var(--danger); }
@@ -143,6 +147,18 @@ _HTML = r'''<!doctype html>
         </div>
         <div id="agent-management-status" class="hint" role="status">La gestion est disponible uniquement sur une API liée à loopback.</div>
       </details>
+      <details id="organization-management" class="settings-subsection">
+        <summary>Organisation · Pôles et équipes</summary>
+        <p class="hint">Les équipes regroupent des agents existants. Leur appartenance ne leur accorde aucune permission d'outil.</p>
+        <label class="setting" for="organization-json">Configuration de l'organisation (JSON)
+          <textarea id="organization-json" rows="10" maxlength="1048576" spellcheck="false" placeholder='{"poles":[{"id":"finance","name":"Finance","teams":[{"id":"analysis","name":"Analysis","agent_ids":["custom/finance-analyst"]}]}]}'></textarea>
+        </label>
+        <div class="voice-controls">
+          <button id="organization-load" type="button">Charger</button>
+          <button id="organization-save" type="button">Enregistrer</button>
+        </div>
+        <p id="organization-status" class="hint" role="status">Gestion disponible uniquement sur une API liée à loopback.</p>
+      </details>
       <label class="setting" for="preference-user-id">Identifiant de profil mémoire
         <input id="preference-user-id" type="text" maxlength="128" value="local-user" autocomplete="off" />
       </label>
@@ -172,6 +188,13 @@ _HTML = r'''<!doctype html>
         </select>
       </label>
       <p class="hint">Ces préférences sont conservées dans ce navigateur et ne changent pas les permissions de JARVIS.</p>
+    </details>
+    <details class="settings mission-panel">
+      <summary>Suivi des missions</summary>
+      <p class="hint">Consultez les missions planifiées, leurs étapes et leur état. Seules les missions en attente peuvent être annulées.</p>
+      <button id="mission-refresh" type="button">Actualiser les missions</button>
+      <p id="mission-status" class="hint" role="status">Chargement des missions…</p>
+      <div id="mission-list" class="mission-list" aria-live="polite"></div>
     </details>
     <details class="settings memory-panel">
       <summary>Mémoire utilisateur</summary>
@@ -267,6 +290,13 @@ _HTML = r'''<!doctype html>
   const agentProfileNewButton = document.getElementById('agent-profile-new');
   const agentProfileSaveButton = document.getElementById('agent-profile-save');
   const agentProfileDeleteButton = document.getElementById('agent-profile-delete');
+  const organizationJson = document.getElementById('organization-json');
+  const organizationLoadButton = document.getElementById('organization-load');
+  const organizationSaveButton = document.getElementById('organization-save');
+  const organizationStatus = document.getElementById('organization-status');
+  const missionRefreshButton = document.getElementById('mission-refresh');
+  const missionStatus = document.getElementById('mission-status');
+  const missionList = document.getElementById('mission-list');
   const userIdInput = document.getElementById('preference-user-id');
   const projectIdInput = document.getElementById('preference-project-id');
   const memoryContentInput = document.getElementById('memory-content');
@@ -546,6 +576,126 @@ _HTML = r'''<!doctype html>
   memoryExportButton.addEventListener('click', exportUserMemories);
   memoryDeleteProjectButton.addEventListener('click', () => deleteAllUserMemories(true));
   memoryDeleteAllButton.addEventListener('click', () => deleteAllUserMemories(false));
+
+  async function refreshOrganization() {
+    organizationLoadButton.disabled = true;
+    try {
+      const response = await fetch('/v1/organization', {headers: {Accept: 'application/json'}});
+      const payload = await response.json();
+      if (!response.ok || !Array.isArray(payload.poles)) {
+        throw new Error(payload.error || 'Configuration de l’organisation indisponible.');
+      }
+      organizationJson.value = JSON.stringify(payload, null, 2);
+      organizationStatus.textContent = payload.poles.length + ' pôle(s) chargé(s).';
+    } catch (error) {
+      organizationStatus.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      organizationLoadButton.disabled = false;
+    }
+  }
+
+  async function saveOrganization() {
+    let document;
+    try {
+      document = JSON.parse(organizationJson.value);
+    } catch (_) {
+      organizationStatus.textContent = 'JSON invalide : vérifiez la syntaxe avant l’enregistrement.';
+      return;
+    }
+    if (!document || typeof document !== 'object' || Array.isArray(document) || !Array.isArray(document.poles)) {
+      organizationStatus.textContent = 'La configuration doit contenir une liste "poles".';
+      return;
+    }
+    organizationSaveButton.disabled = true;
+    try {
+      const response = await fetch('/v1/organization', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({poles: document.poles})
+      });
+      const payload = await response.json();
+      if (!response.ok || !Array.isArray(payload.poles)) {
+        throw new Error(payload.error || 'Impossible d’enregistrer l’organisation.');
+      }
+      organizationJson.value = JSON.stringify(payload, null, 2);
+      organizationStatus.textContent = 'Organisation enregistrée. Les changements seront chargés aux prochaines requêtes.';
+    } catch (error) {
+      organizationStatus.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      organizationSaveButton.disabled = false;
+    }
+  }
+
+  organizationLoadButton.addEventListener('click', refreshOrganization);
+  organizationSaveButton.addEventListener('click', saveOrganization);
+  refreshOrganization();
+
+  function renderMissionList(missions) {
+    missionList.replaceChildren();
+    if (!missions.length) {
+      missionList.textContent = 'Aucune mission enregistrée.';
+      return;
+    }
+    missions.forEach(mission => {
+      const item = document.createElement('section');
+      item.className = 'mission-item';
+      const heading = document.createElement('strong');
+      heading.textContent = mission.goal + ' · ' + mission.status;
+      item.appendChild(heading);
+      const meta = document.createElement('p');
+      meta.className = 'hint';
+      meta.textContent = 'ID : ' + mission.id + ' · Mise à jour : ' + mission.updated_at;
+      item.appendChild(meta);
+      const steps = document.createElement('ul');
+      mission.steps.forEach(step => {
+        const entry = document.createElement('li');
+        entry.textContent = step.objective + ' — ' + step.status;
+        steps.appendChild(entry);
+      });
+      item.appendChild(steps);
+      if (mission.status === 'pending') {
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.textContent = 'Annuler la mission';
+        cancel.addEventListener('click', async () => {
+          if (!window.confirm('Annuler cette mission en attente ?')) return;
+          cancel.disabled = true;
+          try {
+            const response = await fetch('/v1/missions/' + encodeURIComponent(mission.id) + '/cancel', {method: 'POST'});
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.error || 'Annulation impossible.');
+            await refreshMissions();
+          } catch (error) {
+            missionStatus.textContent = error instanceof Error ? error.message : String(error);
+            cancel.disabled = false;
+          }
+        });
+        item.appendChild(cancel);
+      }
+      missionList.appendChild(item);
+    });
+  }
+
+  async function refreshMissions() {
+    missionRefreshButton.disabled = true;
+    try {
+      const response = await fetch('/v1/missions?limit=50', {headers: {Accept: 'application/json'}});
+      const payload = await response.json();
+      if (!response.ok || !Array.isArray(payload.missions)) {
+        throw new Error(payload.error || 'Historique des missions indisponible.');
+      }
+      renderMissionList(payload.missions);
+      missionStatus.textContent = payload.count + ' mission(s) enregistrée(s).';
+    } catch (error) {
+      missionList.replaceChildren();
+      missionStatus.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      missionRefreshButton.disabled = false;
+    }
+  }
+
+  missionRefreshButton.addEventListener('click', refreshMissions);
+  refreshMissions();
 
   async function loadAvailableModels() {
     try {

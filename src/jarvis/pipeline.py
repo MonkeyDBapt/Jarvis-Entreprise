@@ -7,9 +7,13 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from jarvis.agents import create_first_operational_agent
-from jarvis.core import load_custom_agent_definitions
+from jarvis.core import (
+    build_organization,
+    load_custom_agent_definitions,
+    load_organization_manifest,
+)
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
-from jarvis.integrations import build_tool_environment
+from jarvis.integrations import ToolEnvironment, build_tool_environment
 from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextMemory
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
 from jarvis.runtime import data_dir
@@ -25,6 +29,7 @@ class ProcessingPipeline:
     orchestrator_factory: Callable[[], JarvisOrchestrator] = JarvisOrchestrator
     memory: OperationalMemory | None = None
     user_context: UserContextMemory | None = None
+    tool_environment: ToolEnvironment | None = None
     _owns_memory: bool = field(init=False, default=False, repr=False)
     _owns_user_context: bool = field(init=False, default=False, repr=False)
 
@@ -85,23 +90,25 @@ class ProcessingPipeline:
             request = self.build_request(value)
             orchestrator = self.orchestrator_factory()
             if isinstance(orchestrator, JarvisOrchestrator):
-                workspace = os.getenv("JARVIS_WORKSPACE", str(data_dir() / "workspace"))
-                allowed_hosts = {
-                    item.strip().lower()
-                    for item in os.getenv("JARVIS_TOOL_ALLOWED_HOSTS", "").split(",")
-                    if item.strip()
-                }
-                allowed_repositories = {
-                    item.strip()
-                    for item in os.getenv("JARVIS_TOOL_ALLOWED_GITHUB_REPOSITORIES", "").split(",")
-                    if item.strip()
-                }
-                tool_environment = build_tool_environment(
-                    filesystem_root=workspace,
-                    web_allowed_hosts=allowed_hosts,
-                    github_allowed_repositories=allowed_repositories,
-                    security_controller=orchestrator.security_controller,
-                )
+                tool_environment = self.tool_environment
+                if tool_environment is None:
+                    workspace = os.getenv("JARVIS_WORKSPACE", str(data_dir() / "workspace"))
+                    allowed_hosts = {
+                        item.strip().lower()
+                        for item in os.getenv("JARVIS_TOOL_ALLOWED_HOSTS", "").split(",")
+                        if item.strip()
+                    }
+                    allowed_repositories = {
+                        item.strip()
+                        for item in os.getenv("JARVIS_TOOL_ALLOWED_GITHUB_REPOSITORIES", "").split(",")
+                        if item.strip()
+                    }
+                    tool_environment = build_tool_environment(
+                        filesystem_root=workspace,
+                        web_allowed_hosts=allowed_hosts,
+                        github_allowed_repositories=allowed_repositories,
+                        security_controller=orchestrator.security_controller,
+                    )
                 orchestrator.register_tool_environment(tool_environment)
 
             assert self.memory is not None
@@ -121,6 +128,28 @@ class ProcessingPipeline:
             combined_context = "\n".join(part for part in (user_context, memory_context) if part)
 
             operational_agent = create_first_operational_agent(orchestrator, model=request.model)
+            if isinstance(orchestrator, JarvisOrchestrator):
+                # Prepare the built-in agent first so organization membership can
+                # safely reference it. Custom profiles are registered as agent
+                # definitions only; this does not grant capability permissions.
+                operational_agent.prepare()
+                for custom_agent in load_custom_agent_definitions():
+                    if not orchestrator.registry.contains(custom_agent.id):
+                        orchestrator.register_agent(custom_agent)
+                manifest = load_organization_manifest()
+                orchestrator.organization.organization = build_organization(manifest)
+                for pole_data in manifest["poles"]:
+                    for team_data in pole_data["teams"]:
+                        for agent_id in team_data["agent_ids"]:
+                            if not orchestrator.registry.contains(agent_id):
+                                raise ValueError(
+                                    f"L'agent '{agent_id}' référencé par l'organisation "
+                                    "est absent, désactivé ou invalide."
+                                )
+                            orchestrator.assignment.assign(
+                                agent_id, pole_data["id"], team_data["id"]
+                            )
+
             selected_custom_agent = None
             if request.agent_id and request.agent_id.startswith("custom/"):
                 selected_custom_agent = next(
@@ -144,8 +173,10 @@ class ProcessingPipeline:
             if isinstance(orchestrator, JarvisOrchestrator):
                 operational_agent.prepare()
                 if selected_custom_agent is not None:
-                    orchestrator.register_agent(selected_custom_agent)
-                    orchestrator.lifecycle.activate(selected_custom_agent.id)
+                    if not orchestrator.registry.contains(selected_custom_agent.id):
+                        orchestrator.register_agent(selected_custom_agent)
+                    if not orchestrator.lifecycle.is_active(selected_custom_agent.id):
+                        orchestrator.lifecycle.activate(selected_custom_agent.id)
                 response = await orchestrator.run(request)
                 response = operational_agent.execute_capability(response)
             else:
