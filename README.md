@@ -23,7 +23,7 @@ La mémoire utilisateur est séparée de la mémoire opérationnelle et structur
 
 ## Bloc 6 — Agents / Organisation
 
-L'infrastructure d'agents est maintenant organisée autour d'une résolution d'objectifs : AgentTask décrit les besoins, AgentCoordinator sélectionne un agent actif adapté à partir des capacités requises/préférées et du contexte organisationnel, puis JarvisOrchestrator exécute la demande. Aucun agent spécialisé n'est créé artificiellement. Voir docs/bloc-6-agents-organisation.md.
+L'infrastructure d'agents est maintenant organisée autour d'une résolution d'objectifs : AgentTask décrit les besoins, AgentCoordinator sélectionne un agent actif adapté à partir des capacités requises/préférées et du contexte organisationnel, puis JarvisOrchestrator exécute la demande. Aucun agent spécialisé n'est créé artificiellement. Voir docs/bloc-6-agents-organisation.md. Pour les missions planifiées, AgentTeamGenerator consolide les affectations par étape en une équipe temporaire, déduplique les membres et persiste les responsabilités via le Mission Manager, sans modifier les équipes permanentes ni accorder de permissions. Voir docs/dynamic-agent-teams.md.
 
 ## Bloc 5 — Outils / Intégrations
 

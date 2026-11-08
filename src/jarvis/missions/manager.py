@@ -409,6 +409,41 @@ class MissionManager:
         with self.store._lock:
             return self._load_mission(self.store._connection, mission_id)
 
+    def update_metadata(
+        self,
+        mission_id: str,
+        instance_id: str,
+        metadata: dict[str, object],
+    ) -> Mission:
+        """Replace mission metadata while holding the current execution lease."""
+        if not isinstance(metadata, dict):
+            raise TypeError("mission metadata must be a dictionary")
+        metadata_json = _json_object(
+            metadata,
+            maximum=MAX_METADATA_BYTES,
+            label="mission metadata",
+        )
+        with self.store.transaction() as connection:
+            mission = connection.execute(
+                "SELECT * FROM missions WHERE id = ?", (mission_id,)
+            ).fetchone()
+            if mission is None:
+                raise MissionNotFoundError(mission_id)
+            self._require_lease(mission, instance_id)
+            connection.execute(
+                """UPDATE missions
+                   SET metadata_json = ?, updated_at = ?, revision = revision + 1
+                   WHERE id = ?""",
+                (metadata_json, _timestamp(), mission_id),
+            )
+            self._event(
+                connection,
+                mission_id,
+                "mission.metadata_updated",
+                instance_id,
+            )
+        return self.get_mission(mission_id)
+
     def list_missions(
         self,
         *,

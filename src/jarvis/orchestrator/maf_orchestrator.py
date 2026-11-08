@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 from agent_framework import Executor, WorkflowBuilder, WorkflowContext, handler
 
-from jarvis.agents import AgentCoordinator, AgentTask
+from jarvis.agents import AgentCoordinator, AgentTask, AgentTeamGenerator
 from jarvis.communication import (
     ChannelKind,
     CommunicationMessage,
@@ -277,6 +277,7 @@ class JarvisOrchestrator:
         self.planner = planner or RuntimePlanner(self.hermes_executor.runtime)
         self.decision_engine = DecisionEngine()
         self.resource_resolver = ResourceResolver(self.coordinator)
+        self.team_generator = AgentTeamGenerator(self.registry, self.lifecycle)
         self.verifier = verifier or OrchestrationVerifier()
         self.mission_manager = mission_manager
         self.runtime_instance_id = runtime_instance_id or f"jarvis-runtime-{uuid4()}"
@@ -813,6 +814,10 @@ class JarvisOrchestrator:
                         plan, default_agent_id=request.agent_id
                     )
                 }
+                team_plan = self.team_generator.generate(plan, resolved_steps)
+                team_assignments = {
+                    item.step_id: item for item in team_plan.assignments
+                }
 
                 if self.mission_manager is not None:
                     mission_steps = tuple(
@@ -823,8 +828,11 @@ class JarvisOrchestrator:
                             depends_on=step.depends_on,
                             replay_safe=False,
                             metadata={
-                                "agent_id": resolved_steps[step.id].agent_id,
-                                "capability_id": resolved_steps[step.id].capability_id,
+                                "agent_id": team_assignments[step.id].agent_id,
+                                "role": team_assignments[step.id].role,
+                                "required_capabilities": list(team_assignments[step.id].required_capabilities),
+                                "preferred_capabilities": list(team_assignments[step.id].preferred_capabilities),
+                                "capability_id": team_assignments[step.id].capability_id,
                             },
                         )
                         for step in plan.execution_order()
@@ -838,6 +846,7 @@ class JarvisOrchestrator:
                             "task_id": request.task_id,
                             "correlation_id": correlation_id,
                             "trace_id": trace_context.trace_id,
+                            "agent_team": team_plan.to_metadata(),
                         },
                     )
                     mission_id = mission.id
@@ -1042,6 +1051,10 @@ class JarvisOrchestrator:
                                 plan, default_agent_id=request.agent_id
                             )
                         }
+                        team_plan = self.team_generator.generate(plan, resolved_steps)
+                        team_assignments = {
+                            item.step_id: item for item in team_plan.assignments
+                        }
                         if mission_id is not None:
                             revised_steps = tuple(
                                 MissionStepSpec(
@@ -1051,14 +1064,26 @@ class JarvisOrchestrator:
                                     depends_on=step.depends_on,
                                     replay_safe=False,
                                     metadata={
-                                        "agent_id": resolved_steps[step.id].agent_id,
-                                        "capability_id": resolved_steps[step.id].capability_id,
+                                        "agent_id": team_assignments[step.id].agent_id,
+                                        "role": team_assignments[step.id].role,
+                                        "required_capabilities": list(team_assignments[step.id].required_capabilities),
+                                        "preferred_capabilities": list(team_assignments[step.id].preferred_capabilities),
+                                        "capability_id": team_assignments[step.id].capability_id,
                                     },
                                 )
                                 for step in plan.execution_order()
                             )
                             self.mission_manager.replace_pending_steps(
                                 mission_id, self.runtime_instance_id, revised_steps
+                            )
+                            current_mission = self.mission_manager.get_mission(mission_id)
+                            self.mission_manager.update_metadata(
+                                mission_id,
+                                self.runtime_instance_id,
+                                {
+                                    **current_mission.metadata,
+                                    "agent_team": team_plan.to_metadata(),
+                                },
                             )
                 if agent is None:
                     raise RuntimeError("Le plan ne contient aucune étape exécutable.")
