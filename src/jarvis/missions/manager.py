@@ -595,21 +595,63 @@ class MissionManager:
                 raise MissionNotFoundError(f"{mission_id}/{step_id}")
             if step["status"] != StepStatus.RUNNING.value:
                 raise MissionConflictError("only running steps can fail")
+
+            running_others = connection.execute(
+                "SELECT id FROM mission_steps WHERE mission_id = ? AND status = ? AND id != ?",
+                (mission_id, StepStatus.RUNNING.value, step_id),
+            ).fetchall()
             connection.execute(
                 "UPDATE mission_steps SET status = ?, error = ? WHERE mission_id = ? AND id = ?",
                 (StepStatus.FAILED.value, error, mission_id, step_id),
             )
             connection.execute(
+                """UPDATE mission_steps SET status = ?, error = ?
+                   WHERE mission_id = ? AND status IN (?, ?)""",
+                (
+                    StepStatus.CANCELLED.value, "Cancelled because another mission step failed.",
+                    mission_id, StepStatus.PENDING.value, StepStatus.NEEDS_REVISION.value,
+                ),
+            )
+            if running_others:
+                connection.execute(
+                    """UPDATE mission_steps SET status = ?, error = ?
+                       WHERE mission_id = ? AND status = ?""",
+                    (
+                        StepStatus.NEEDS_RECONCILIATION.value,
+                        "Another mission step failed while this external action was running; outcome is unknown.",
+                        mission_id, StepStatus.RUNNING.value,
+                    ),
+                )
+                next_status = MissionStatus.WAITING_RECONCILIATION
+            else:
+                next_status = MissionStatus.FAILED
+            connection.execute(
                 """UPDATE missions SET status = ?, lease_owner = NULL, lease_expires_at = NULL,
                    updated_at = ?, revision = revision + 1 WHERE id = ?""",
-                (MissionStatus.FAILED.value, _timestamp(), mission_id),
+                (next_status.value, _timestamp(), mission_id),
             )
-            self._event(connection, mission_id, "step.failed", instance_id, step_id=step_id, from_status=StepStatus.RUNNING.value, to_status=StepStatus.FAILED.value, payload={"error": error})
-            self._event(connection, mission_id, "mission.failed", instance_id, from_status=MissionStatus.RUNNING.value, to_status=MissionStatus.FAILED.value)
+            self._event(
+                connection, mission_id, "step.failed", instance_id,
+                step_id=step_id, from_status=StepStatus.RUNNING.value,
+                to_status=StepStatus.FAILED.value, payload={"error": error},
+            )
+            for other in running_others:
+                self._event(
+                    connection, mission_id, "step.outcome_unknown", instance_id,
+                    step_id=other["id"], from_status=StepStatus.RUNNING.value,
+                    to_status=StepStatus.NEEDS_RECONCILIATION.value,
+                    payload={"reason": "Another mission step failed while this external action was running."},
+                )
+            event_type = "mission.failed_requires_reconciliation" if running_others else "mission.failed"
+            self._event(
+                connection, mission_id, event_type, instance_id,
+                from_status=MissionStatus.RUNNING.value, to_status=next_status.value,
+                payload={"error": error},
+            )
         return self.get_mission(mission_id)
 
     def mark_outcome_unknown(self, mission_id: str, step_id: str, instance_id: str, reason: str) -> Mission:
-        """Quarantine an interrupted external action; never replay it automatically."""
+        """Quarantine every in-flight step when a mission lease is relinquished."""
         if not isinstance(reason, str) or not reason.strip() or len(reason) > 2_000:
             raise ValueError("reason must contain 1-2000 characters")
         with self.store.transaction() as connection:
@@ -624,17 +666,38 @@ class MissionManager:
                 raise MissionNotFoundError(f"{mission_id}/{step_id}")
             if step["status"] != StepStatus.RUNNING.value:
                 raise MissionConflictError("only running steps can require reconciliation")
-            connection.execute(
-                "UPDATE mission_steps SET status = ?, error = ? WHERE mission_id = ? AND id = ?",
-                (StepStatus.NEEDS_RECONCILIATION.value, reason, mission_id, step_id),
-            )
+
+            running_steps = connection.execute(
+                "SELECT id FROM mission_steps WHERE mission_id = ? AND status = ?",
+                (mission_id, StepStatus.RUNNING.value),
+            ).fetchall()
+            for running_step in running_steps:
+                step_reason = (
+                    reason if running_step["id"] == step_id
+                    else "Mission lease was relinquished while this parallel step was running; external outcome is unknown."
+                )
+                connection.execute(
+                    "UPDATE mission_steps SET status = ?, error = ? WHERE mission_id = ? AND id = ?",
+                    (StepStatus.NEEDS_RECONCILIATION.value, step_reason, mission_id, running_step["id"]),
+                )
+                self._event(
+                    connection, mission_id, "step.outcome_unknown", instance_id,
+                    step_id=running_step["id"],
+                    from_status=StepStatus.RUNNING.value,
+                    to_status=StepStatus.NEEDS_RECONCILIATION.value,
+                    payload={"reason": step_reason},
+                )
             connection.execute(
                 """UPDATE missions SET status = ?, lease_owner = NULL, lease_expires_at = NULL,
                    updated_at = ?, revision = revision + 1 WHERE id = ?""",
                 (MissionStatus.WAITING_RECONCILIATION.value, _timestamp(), mission_id),
             )
-            self._event(connection, mission_id, "step.outcome_unknown", instance_id, step_id=step_id, from_status=StepStatus.RUNNING.value, to_status=StepStatus.NEEDS_RECONCILIATION.value, payload={"reason": reason})
-            self._event(connection, mission_id, "mission.waiting_reconciliation", instance_id, from_status=MissionStatus.RUNNING.value, to_status=MissionStatus.WAITING_RECONCILIATION.value)
+            self._event(
+                connection, mission_id, "mission.waiting_reconciliation", instance_id,
+                from_status=MissionStatus.RUNNING.value,
+                to_status=MissionStatus.WAITING_RECONCILIATION.value,
+                payload={"uncertain_steps": [item["id"] for item in running_steps]},
+            )
         return self.get_mission(mission_id)
 
     def reconcile_step(
