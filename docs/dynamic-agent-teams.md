@@ -69,7 +69,7 @@ Si un agent est absent, inactif ou insuffisamment compétent, la composition éc
 
 L'ordre et les dépendances restent ceux de ExecutionPlan. Le générateur ne les modifie pas.
 
-Le parallélisme demeure opt-in et borné par la politique existante (2 à 4 étapes simultanées). Une vague ne contient jamais deux étapes affectées au même agent. Les étapes supplémentaires de cet agent attendent une vague ultérieure. Cela évite les exécutions concurrentes contradictoires sur une même identité d'agent sans désactiver le parallélisme entre agents distincts.
+Le parallélisme demeure opt-in et borné par la politique existante (2 à 4 étapes simultanées). La composition déduplique les membres, mais ne change pas la politique d'exécution parallèle déjà validée : un même agent peut recevoir plusieurs étapes indépendantes dans une vague lorsque le plan et la limite l'autorisent. Les dépendances continuent de bloquer les étapes non prêtes.
 
 ## Mission Manager
 
@@ -87,7 +87,7 @@ Sans Mission Manager, la composition est quand même produite et appliquée pend
 - Le générateur ne crée, n'active et ne réaffecte aucun agent.
 - Il ne modifie pas les équipes permanentes ou le manifeste d'organisation.
 - L'exécution d'une capacité reste soumise à l'affectation et au contrôleur de sécurité existants.
-- Les étapes d'un même agent sont sérialisées dans une vague parallèle.
+- Le générateur ne modifie pas la politique de concurrence déjà validée ; le parallélisme reste opt-in, borné et soumis aux dépendances du plan.
 - Un rôle explicite ne peut avoir qu'un seul propriétaire par mission ; une collaboration multi-agent sur un même rôle devra être modélisée explicitement dans une évolution ultérieure.
 
 ## Tests
