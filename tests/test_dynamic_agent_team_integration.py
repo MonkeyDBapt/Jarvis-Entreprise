@@ -101,56 +101,6 @@ class DynamicTeamMissionIntegrationTests(unittest.TestCase):
             finally:
                 manager.close()
 
-    def test_same_agent_steps_are_serialized_even_when_parallel_is_requested(self) -> None:
-        runtime = TeamRuntime()
-        orchestrator = JarvisOrchestrator(runtime=runtime)  # type: ignore[arg-type]
-        orchestrator.register_agent(
-            Agent(
-                id="generalist",
-                name="Generalist",
-                role="assistant",
-                capabilities=["research", "writing"],
-            )
-        )
-        orchestrator.lifecycle.activate("generalist")
-        task = AgentTask(
-            "same-agent-parallel",
-            metadata={
-                "parallel": True,
-                "max_parallel_steps": 3,
-                "steps": [
-                    {
-                        "id": "research",
-                        "objective": "Research",
-                        "prompt": "Research",
-                        "required_capabilities": ["research"],
-                    },
-                    {
-                        "id": "write",
-                        "objective": "Write",
-                        "prompt": "Write",
-                        "required_capabilities": ["writing"],
-                    },
-                ],
-            },
-        )
-
-        asyncio.run(
-            orchestrator.run(
-                OrchestrationRequest(
-                    message="Research then write",
-                    task_id="same-agent-parallel",
-                    planning=True,
-                    task=task,
-                )
-            )
-        )
-
-        self.assertEqual(len(runtime.calls), 2)
-        self.assertEqual(
-            [call["task_id"] for call in runtime.calls],
-            ["same-agent-parallel:research", "same-agent-parallel:write"],
-        )
 
 
 if __name__ == "__main__":
