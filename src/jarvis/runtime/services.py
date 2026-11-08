@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from pathlib import Path
 from uuid import uuid4
 from typing import TYPE_CHECKING
@@ -51,6 +52,7 @@ class RuntimeServiceContainer:
             github_allowed_repositories=allowed_repositories,
         )
         self.security_controller = self.tool_environment.security
+        self._mission_lock = threading.RLock()
         self._mission_store: MissionStore | None = None
         self._mission_manager: MissionManager | None = None
         self.instance_id = f"jarvis-runtime-{uuid4()}"
@@ -58,14 +60,21 @@ class RuntimeServiceContainer:
 
     @property
     def mission_manager(self) -> MissionManager:
-        """Open durable mission storage on first use, not merely when the UI starts."""
-        if self._closed:
-            raise RuntimeError("JARVIS runtime services are closed")
-        if self._mission_manager is None:
-            self._mission_store = MissionStore(data_dir() / "missions.sqlite3")
-            self._mission_manager = MissionManager(self._mission_store)
-            self._mission_manager.recover_expired_leases()
-        return self._mission_manager
+        """Open durable mission storage once, safely across concurrent API requests."""
+        with self._mission_lock:
+            if self._closed:
+                raise RuntimeError("JARVIS runtime services are closed")
+            if self._mission_manager is None:
+                store = MissionStore(data_dir() / "missions.sqlite3")
+                manager = MissionManager(store)
+                try:
+                    manager.recover_expired_leases()
+                except Exception:
+                    manager.close()
+                    raise
+                self._mission_store = store
+                self._mission_manager = manager
+            return self._mission_manager
 
     def create_orchestrator(self) -> JarvisOrchestrator:
         """Create an isolated orchestrator bound to the shared tool security gate."""
@@ -82,12 +91,13 @@ class RuntimeServiceContainer:
 
     def close(self) -> None:
         """Mark the container unavailable; adapters own no persistent open handles."""
-        if not self._closed:
-            if self._mission_manager is not None:
-                self._mission_manager.close()
-                self._mission_manager = None
-                self._mission_store = None
-            self._closed = True
+        with self._mission_lock:
+            if not self._closed:
+                if self._mission_manager is not None:
+                    self._mission_manager.close()
+                    self._mission_manager = None
+                    self._mission_store = None
+                self._closed = True
 
 
 __all__ = ["RuntimeServiceContainer"]
