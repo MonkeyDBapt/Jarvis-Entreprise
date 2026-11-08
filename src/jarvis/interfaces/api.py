@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import ipaddress
 import re
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -680,6 +681,34 @@ def make_handler(application: ApiApplication):
     class ApiHandler(BaseHTTPRequestHandler):
         server_version = "JARVIS-Enterprise-API/1.0"
 
+        def _trusted_loopback_request(self) -> bool:
+            """Reject DNS-rebinding and cross-origin access to local mission controls."""
+            host_header = self.headers.get("Host", "").strip()
+            try:
+                parsed_host = urlparse("//" + host_header)
+                hostname = parsed_host.hostname
+                if hostname is None:
+                    return False
+                is_loopback = hostname.lower() == "localhost" or ipaddress.ip_address(hostname).is_loopback
+            except ValueError:
+                return False
+            if not is_loopback:
+                return False
+
+            origin = self.headers.get("Origin")
+            if origin:
+                parsed_origin = urlparse(origin)
+                if (
+                    parsed_origin.scheme not in {"http", "https"}
+                    or not parsed_origin.netloc
+                    or parsed_origin.path
+                    or parsed_origin.netloc.lower() != host_header.lower()
+                ):
+                    return False
+            if self.headers.get("Sec-Fetch-Site", "").lower() == "cross-site":
+                return False
+            return True
+
         def _send_json(self, status: HTTPStatus, body: dict[str, Any]) -> None:
             data = _json_bytes(body)
             self.send_response(status)
@@ -722,8 +751,8 @@ def make_handler(application: ApiApplication):
                 return
             mission_path = urlparse(self.path).path
             if mission_path == "/v1/missions":
-                if not application.mission_management_allowed():
-                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only on a local runtime API."})
+                if not self._trusted_loopback_request() or not application.mission_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only to same-origin loopback requests."})
                     return
                 query = parse_qs(urlparse(self.path).query)
                 try:
@@ -740,8 +769,8 @@ def make_handler(application: ApiApplication):
                 return
             mission_events_prefix = "/v1/missions/"
             if mission_path.startswith(mission_events_prefix) and mission_path.endswith("/events"):
-                if not application.mission_management_allowed():
-                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only on a local runtime API."})
+                if not self._trusted_loopback_request() or not application.mission_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only to same-origin loopback requests."})
                     return
                 mission_id = unquote(mission_path[len(mission_events_prefix):-len("/events")]).strip("/")
                 query = parse_qs(urlparse(self.path).query)
@@ -760,8 +789,8 @@ def make_handler(application: ApiApplication):
                 self._send_json(HTTPStatus.OK, {"mission_id": mission_id, "events": events})
                 return
             if mission_path.startswith(mission_events_prefix):
-                if not application.mission_management_allowed():
-                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only on a local runtime API."})
+                if not self._trusted_loopback_request() or not application.mission_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only to same-origin loopback requests."})
                     return
                 mission_id = unquote(mission_path[len(mission_events_prefix):]).strip("/")
                 try:
@@ -936,8 +965,8 @@ def make_handler(application: ApiApplication):
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
                 return
             if mission_cancel_match is not None:
-                if not application.mission_management_allowed():
-                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only on a local runtime API."})
+                if not self._trusted_loopback_request() or not application.mission_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only to same-origin loopback requests."})
                     return
                 try:
                     mission = application.cancel_mission(unquote(mission_cancel_match.group(1)))
