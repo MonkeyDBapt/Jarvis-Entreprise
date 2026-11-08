@@ -104,13 +104,7 @@ class AgentTeamPlan:
                     "capabilities": list(member.capabilities),
                     "step_ids": list(member.step_ids),
                     "responsibilities": [
-                        {
-                            "step_id": item.step_id,
-                            "objective": item.objective,
-                            "role": item.role,
-                            "required_capabilities": list(item.required_capabilities),
-                            "depends_on": list(item.depends_on),
-                        }
+                        {"step_id": item.step_id, "role": item.role}
                         for item in member.responsibilities
                     ],
                 }
@@ -121,7 +115,6 @@ class AgentTeamPlan:
                     "step_id": item.step_id,
                     "agent_id": item.agent_id,
                     "role": item.role,
-                    "objective": item.objective,
                     "required_capabilities": list(item.required_capabilities),
                     "preferred_capabilities": list(item.preferred_capabilities),
                     "depends_on": list(item.depends_on),
