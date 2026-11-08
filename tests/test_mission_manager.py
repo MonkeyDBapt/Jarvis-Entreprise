@@ -135,6 +135,71 @@ class MissionManagerTests(unittest.TestCase):
         self.manager.claim_mission(mission.id, "runtime-b")
         self.manager.start_step(mission.id, "report", "runtime-b")
 
+    def test_multiple_uncertain_steps_require_individual_reconciliation(self) -> None:
+        mission = self.create(steps=(
+            MissionStepSpec("first", "First action", "Perform first action"),
+            MissionStepSpec("second", "Second action", "Perform second action"),
+        ))
+        self.manager.claim_mission(mission.id, "runtime-a")
+        self.manager.start_step(mission.id, "first", "runtime-a")
+        self.manager.start_step(mission.id, "second", "runtime-a")
+        expired = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat()
+        with self.store.transaction() as connection:
+            connection.execute(
+                "UPDATE missions SET lease_expires_at = ? WHERE id = ?", (expired, mission.id)
+            )
+
+        self.assertEqual(self.manager.recover_expired_leases(), [mission.id])
+        recovered = self.manager.get_mission(mission.id)
+        self.assertEqual(
+            [step.status for step in recovered.steps],
+            [StepStatus.NEEDS_RECONCILIATION, StepStatus.NEEDS_RECONCILIATION],
+        )
+
+        partially_reconciled = self.manager.reconcile_step(
+            mission.id, "first", outcome="completed", actor_id="operator",
+            result={"confirmed": True},
+        )
+        self.assertEqual(partially_reconciled.status, MissionStatus.WAITING_RECONCILIATION)
+        self.assertEqual(partially_reconciled.steps[1].status, StepStatus.NEEDS_RECONCILIATION)
+
+        completed = self.manager.reconcile_step(
+            mission.id, "second", outcome="completed", actor_id="operator",
+            result={"confirmed": True},
+        )
+        self.assertEqual(completed.status, MissionStatus.COMPLETED)
+        self.assertTrue(all(step.status is StepStatus.COMPLETED for step in completed.steps))
+
+    def test_reconciled_failure_waits_for_other_uncertain_steps(self) -> None:
+        mission = self.create(steps=(
+            MissionStepSpec("first", "First action", "Perform first action"),
+            MissionStepSpec("second", "Second action", "Perform second action"),
+        ))
+        self.manager.claim_mission(mission.id, "runtime-a")
+        self.manager.start_step(mission.id, "first", "runtime-a")
+        self.manager.start_step(mission.id, "second", "runtime-a")
+        expired = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat()
+        with self.store.transaction() as connection:
+            connection.execute(
+                "UPDATE missions SET lease_expires_at = ? WHERE id = ?", (expired, mission.id)
+            )
+        self.manager.recover_expired_leases()
+
+        partial = self.manager.reconcile_step(
+            mission.id, "first", outcome="failed", actor_id="operator",
+            explanation="The first external action failed",
+        )
+        self.assertEqual(partial.status, MissionStatus.WAITING_RECONCILIATION)
+        self.assertEqual(partial.steps[1].status, StepStatus.NEEDS_RECONCILIATION)
+
+        final = self.manager.reconcile_step(
+            mission.id, "second", outcome="completed", actor_id="operator",
+            result={"confirmed": True},
+        )
+        self.assertEqual(final.status, MissionStatus.FAILED)
+        self.assertEqual(final.steps[0].status, StepStatus.FAILED)
+        self.assertEqual(final.steps[1].status, StepStatus.COMPLETED)
+
     def test_uncertain_outcome_cannot_be_replayed_by_reconciliation(self) -> None:
         mission = self.create(steps=(MissionStepSpec("unsafe", "External action", "Send payment"),))
         self.manager.claim_mission(mission.id, "runtime-a")
