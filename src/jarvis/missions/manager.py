@@ -169,12 +169,25 @@ class MissionStore:
         if str(self.path) != ":memory:":
             self._connection.execute("PRAGMA journal_mode = WAL")
         self._initialize()
-        if str(self.path) != ":memory:" and os.name == "posix":
+        try:
+            self._secure_file_permissions()
+        except OSError:
+            self._connection.close()
+            raise
+
+    def _secure_file_permissions(self) -> None:
+        """Restrict the database and SQLite WAL sidecar files on POSIX."""
+        if os.name != "posix" or str(self.path) == ":memory:":
+            return
+        for candidate in (
+            self.path,
+            Path(str(self.path) + "-wal"),
+            Path(str(self.path) + "-shm"),
+        ):
             try:
-                os.chmod(self.path, 0o600)
-            except OSError:
-                self._connection.close()
-                raise
+                os.chmod(candidate, 0o600)
+            except FileNotFoundError:
+                continue
 
     def _initialize(self) -> None:
         with self.transaction() as connection:
@@ -242,9 +255,14 @@ class MissionStore:
         with self._lock:
             self._connection.execute("BEGIN IMMEDIATE")
             try:
+                self._secure_file_permissions()
                 yield self._connection
+                # SQLite may create or recreate WAL sidecars during writes.
+                # Secure them before committing any newly written mission data.
+                self._secure_file_permissions()
             except Exception:
                 self._connection.rollback()
+                self._secure_file_permissions()
                 raise
             else:
                 self._connection.commit()
