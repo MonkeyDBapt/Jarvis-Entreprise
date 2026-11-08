@@ -830,7 +830,6 @@ class JarvisOrchestrator:
                             metadata={
                                 "agent_id": team_assignments[step.id].agent_id,
                                 "role": team_assignments[step.id].role,
-                                "responsibility": team_assignments[step.id].objective[:4_000],
                                 "required_capabilities": list(team_assignments[step.id].required_capabilities),
                                 "preferred_capabilities": list(team_assignments[step.id].preferred_capabilities),
                                 "capability_id": team_assignments[step.id].capability_id,
@@ -1070,8 +1069,7 @@ class JarvisOrchestrator:
                                     metadata={
                                         "agent_id": team_assignments[step.id].agent_id,
                                         "role": team_assignments[step.id].role,
-                                        "responsibility": team_assignments[step.id].objective[:4_000],
-                                        "required_capabilities": list(team_assignments[step.id].required_capabilities),
+                                                "required_capabilities": list(team_assignments[step.id].required_capabilities),
                                         "preferred_capabilities": list(team_assignments[step.id].preferred_capabilities),
                                         "capability_id": team_assignments[step.id].capability_id,
                                     },
