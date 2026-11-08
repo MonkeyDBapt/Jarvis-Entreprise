@@ -7,7 +7,7 @@ not launched or terminated by this registry.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from threading import RLock
 from typing import Any, Callable, Mapping
@@ -174,8 +174,8 @@ class ServiceRegistry:
             if record.status is ServiceStatus.INITIALIZING:
                 raise ServiceDependencyError(f"cyclic initialization detected: {record.service_id}")
 
-            self._validate_dependency_graph(record.service_id)
-            for dependency_id in record.dependencies:
+            dependency_order = self._dependency_order(record.service_id)
+            for dependency_id in dependency_order[:-1]:
                 dependency = self._require(dependency_id)
                 if dependency.status is not ServiceStatus.AVAILABLE or dependency.instance is None:
                     raise ServiceDependencyError(
@@ -272,9 +272,6 @@ class ServiceRegistry:
                 f"{len(errors)} service(s) failed to stop: {', '.join(type(error).__name__ for error in errors)}"
             ) from errors[0]
         return self.discover()
-
-    def _validate_dependency_graph(self, service_id: str) -> None:
-        self._dependency_order(service_id)
 
     def _dependency_order(self, root: str | None = None) -> tuple[str, ...]:
         visited: set[str] = set()

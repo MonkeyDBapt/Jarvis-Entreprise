@@ -49,6 +49,14 @@ class ServiceRegistryTests(unittest.TestCase):
         with self.assertRaises(ServiceRegistryError):
             registry.initialize("consumer")
 
+    def test_transitive_dependencies_must_also_be_available(self) -> None:
+        registry = ServiceRegistry()
+        registry.register("root", instance=object(), initial_status=ServiceStatus.UNAVAILABLE)
+        registry.register("middle", instance=object(), dependencies=("root",))
+        registry.register("top", factory=object, dependencies=("middle",))
+        with self.assertRaises(ServiceDependencyError):
+            registry.initialize("top")
+
     def test_dependency_cycles_are_rejected(self) -> None:
         registry = ServiceRegistry()
         registry.register("first", factory=object, dependencies=("second",))
