@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
+import threading
+import time
 import tempfile
 import unittest
 from pathlib import Path
@@ -126,6 +129,35 @@ class RuntimeServiceContainerTests(unittest.TestCase):
             finally:
                 pipeline.close()
                 manager.close()
+
+    def test_concurrent_first_access_shares_one_mission_manager(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict("os.environ", {"JARVIS_DATA_DIR": directory}):
+                services = RuntimeServiceContainer(workspace=Path(directory) / "workspace")
+                original_store = MissionStore
+                construction_count = 0
+                construction_lock = threading.Lock()
+                start = threading.Barrier(8)
+
+                def delayed_store(path):
+                    nonlocal construction_count
+                    with construction_lock:
+                        construction_count += 1
+                    time.sleep(0.05)
+                    return original_store(path)
+
+                def get_manager():
+                    start.wait(timeout=5)
+                    return services.mission_manager
+
+                try:
+                    with patch("jarvis.runtime.services.MissionStore", side_effect=delayed_store):
+                        with ThreadPoolExecutor(max_workers=8) as executor:
+                            managers = list(executor.map(lambda _: get_manager(), range(8)))
+                    self.assertEqual(construction_count, 1)
+                    self.assertTrue(all(manager is managers[0] for manager in managers))
+                finally:
+                    services.close()
 
     def test_closed_container_refuses_new_orchestrators(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
