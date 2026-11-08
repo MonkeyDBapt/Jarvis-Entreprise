@@ -49,6 +49,10 @@ _HTML = r'''<!doctype html>
     .memory-item p { margin: 0 0 8px; white-space: pre-wrap; }
     .memory-item small { display: block; color: var(--muted); margin-bottom: 8px; }
     .memory-item button { width: auto; padding: 6px 10px; }
+    .mission-list { display: grid; gap: 8px; margin-top: 10px; }
+    .mission-item { border: 1px solid var(--border); border-radius: 10px; padding: 10px; overflow-wrap: anywhere; }
+    .mission-item p { margin-top: 6px; }
+    .mission-item ul { margin: 8px 0; padding-left: 20px; color: var(--muted); font-size: .82rem; }
     .memory-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .memory-actions button { width: auto; font-size: .78rem; padding: 7px 9px; }
     #memory-delete-all { border-color: var(--danger); }
@@ -184,6 +188,13 @@ _HTML = r'''<!doctype html>
         </select>
       </label>
       <p class="hint">Ces préférences sont conservées dans ce navigateur et ne changent pas les permissions de JARVIS.</p>
+    </details>
+    <details class="settings mission-panel">
+      <summary>Suivi des missions</summary>
+      <p class="hint">Consultez les missions planifiées, leurs étapes et leur état. Seules les missions en attente peuvent être annulées.</p>
+      <button id="mission-refresh" type="button">Actualiser les missions</button>
+      <p id="mission-status" class="hint" role="status">Chargement des missions…</p>
+      <div id="mission-list" class="mission-list" aria-live="polite"></div>
     </details>
     <details class="settings memory-panel">
       <summary>Mémoire utilisateur</summary>
