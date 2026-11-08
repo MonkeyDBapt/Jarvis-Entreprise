@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import stat
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -237,6 +239,20 @@ class MissionManagerTests(unittest.TestCase):
         cancelled = self.manager.cancel_mission(mission.id, actor_id="operator")
         self.assertEqual(cancelled.status, MissionStatus.CANCELLED)
         self.assertTrue(all(step.status is StepStatus.CANCELLED for step in cancelled.steps))
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file permissions are not available")
+    def test_database_and_wal_sidecars_are_private(self) -> None:
+        mission = self.create(steps=(MissionStepSpec("only", "Only step", "Do it"),))
+        self.manager.claim_mission(mission.id, "runtime-a")
+        self.manager.start_step(mission.id, "only", "runtime-a")
+
+        for path in (
+            self.path,
+            Path(str(self.path) + "-wal"),
+            Path(str(self.path) + "-shm"),
+        ):
+            self.assertTrue(path.exists(), f"Expected SQLite file {path.name} to exist")
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600, path.name)
 
     def test_result_size_is_bounded(self) -> None:
         mission = self.create(steps=(MissionStepSpec("only", "Only step", "Do it"),))
