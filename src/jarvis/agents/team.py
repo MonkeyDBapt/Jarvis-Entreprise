@@ -7,10 +7,13 @@ permanent organization, assigns capabilities, or grants permissions.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Mapping, Sequence
+from typing import TYPE_CHECKING, Mapping, Sequence
 
-from jarvis.core import Agent, AgentLifecycleManager, AgentRegistry
-from jarvis.orchestrator.planning import ExecutionPlan, PlanStep
+from jarvis.core import AgentLifecycleManager, AgentRegistry
+
+if TYPE_CHECKING:
+    from jarvis.core import Agent
+    from jarvis.orchestrator.planning import ExecutionPlan, PlanStep
 
 
 class AgentTeamConflictError(ValueError):
