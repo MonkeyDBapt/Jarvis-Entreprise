@@ -65,6 +65,8 @@ Un membre doit :
 
 Si un agent est absent, inactif ou insuffisamment compétent, la composition échoue avant le démarrage de la mission. Aucun agent de remplacement n'est inventé et aucune capacité n'est ajoutée automatiquement.
 
+Le contrôle du générateur porte sur les compétences déclarées par les agents. Une capacité exécutable (capability_id) reste distincte : son affectation et son autorisation ne sont pas décidées par le générateur, mais vérifiées au moment de l'exécution par la frontière de sécurité existante. Une mission ne peut donc pas obtenir un droit par simple présence d'un agent dans son équipe.
+
 ## Dépendances et concurrence
 
 L'ordre et les dépendances restent ceux de ExecutionPlan. Le générateur ne les modifie pas.
