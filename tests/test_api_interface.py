@@ -116,7 +116,36 @@ class ApiInterfaceTests(unittest.TestCase):
                     self.assertEqual(response.status, 200)
                     self.assertEqual(json.loads(response.read())["events"][0]["event_type"], "mission.created")
 
-                    connection.request("POST", f"/v1/missions/{mission.id}/cancel")
+                    # A DNS-rebinding Host and a cross-origin form POST must not
+                    # expose or mutate local mission data.
+                    connection.request("GET", "/v1/missions", headers={"Host": "attacker.example"})
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 403)
+                    response.read()
+
+                    protected = application._runtime_services.mission_manager.create_mission(
+                        "Protected mission",
+                        (MissionStepSpec("step-1", "Check protection", "Check the guard"),),
+                        owner_id="local-user",
+                    )
+                    connection.request(
+                        "POST",
+                        f"/v1/missions/{protected.id}/cancel",
+                        headers={"Origin": "http://attacker.example"},
+                    )
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 403)
+                    response.read()
+                    self.assertEqual(
+                        application._runtime_services.mission_manager.get_mission(protected.id).status.value,
+                        "pending",
+                    )
+
+                    connection.request(
+                        "POST",
+                        f"/v1/missions/{mission.id}/cancel",
+                        headers={"Origin": f"http://127.0.0.1:{server.server_address[1]}"},
+                    )
                     response = connection.getresponse()
                     self.assertEqual(response.status, 200)
                     self.assertEqual(json.loads(response.read())["status"], "cancelled")
