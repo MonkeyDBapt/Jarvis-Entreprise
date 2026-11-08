@@ -1,11 +1,25 @@
 """JARVIS Enterprise operational agents."""
 
 from .coordinator import AgentAssignmentPlan, AgentCoordinator, AgentTask
+from .team import (
+    AgentResponsibility,
+    AgentTeamAssignment,
+    AgentTeamConflictError,
+    AgentTeamGenerator,
+    AgentTeamMember,
+    AgentTeamPlan,
+)
 
 __all__ = [
     "AgentAssignmentPlan",
     "AgentCoordinator",
     "AgentTask",
+    "AgentResponsibility",
+    "AgentTeamAssignment",
+    "AgentTeamConflictError",
+    "AgentTeamGenerator",
+    "AgentTeamMember",
+    "AgentTeamPlan",
     "OperationalAgent",
     "create_first_operational_agent",
 ]
