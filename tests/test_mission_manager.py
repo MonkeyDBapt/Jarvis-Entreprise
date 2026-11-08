@@ -137,6 +137,58 @@ class MissionManagerTests(unittest.TestCase):
         self.manager.claim_mission(mission.id, "runtime-b")
         self.manager.start_step(mission.id, "report", "runtime-b")
 
+    def test_fail_step_cancels_pending_work(self) -> None:
+        mission = self.create()
+        self.manager.claim_mission(mission.id, "runtime-a")
+        self.manager.start_step(mission.id, "research", "runtime-a")
+        failed = self.manager.fail_step(mission.id, "research", "runtime-a", "execution failed")
+        self.assertEqual(failed.status, MissionStatus.FAILED)
+        self.assertEqual(failed.steps[0].status, StepStatus.FAILED)
+        self.assertEqual(failed.steps[1].status, StepStatus.CANCELLED)
+
+    def test_fail_step_quarantines_other_running_steps(self) -> None:
+        mission = self.create(steps=(
+            MissionStepSpec("first", "First action", "Perform first action"),
+            MissionStepSpec("second", "Second action", "Perform second action"),
+        ))
+        self.manager.claim_mission(mission.id, "runtime-a")
+        self.manager.start_step(mission.id, "first", "runtime-a")
+        self.manager.start_step(mission.id, "second", "runtime-a")
+        partial = self.manager.fail_step(mission.id, "first", "runtime-a", "first failed")
+        self.assertEqual(partial.status, MissionStatus.WAITING_RECONCILIATION)
+        self.assertEqual(partial.steps[0].status, StepStatus.FAILED)
+        self.assertEqual(partial.steps[1].status, StepStatus.NEEDS_RECONCILIATION)
+        final = self.manager.reconcile_step(
+            mission.id, "second", outcome="completed", actor_id="operator",
+            result={"confirmed": True},
+        )
+        self.assertEqual(final.status, MissionStatus.FAILED)
+
+    def test_unknown_outcome_quarantines_every_running_step(self) -> None:
+        mission = self.create(steps=(
+            MissionStepSpec("first", "First action", "Perform first action"),
+            MissionStepSpec("second", "Second action", "Perform second action"),
+        ))
+        self.manager.claim_mission(mission.id, "runtime-a")
+        self.manager.start_step(mission.id, "first", "runtime-a")
+        self.manager.start_step(mission.id, "second", "runtime-a")
+        waiting = self.manager.mark_outcome_unknown(
+            mission.id, "first", "runtime-a", "first outcome unknown"
+        )
+        self.assertEqual(waiting.status, MissionStatus.WAITING_RECONCILIATION)
+        self.assertTrue(all(
+            step.status is StepStatus.NEEDS_RECONCILIATION for step in waiting.steps
+        ))
+        self.manager.reconcile_step(
+            mission.id, "first", outcome="completed", actor_id="operator",
+            result={"confirmed": True},
+        )
+        completed = self.manager.reconcile_step(
+            mission.id, "second", outcome="completed", actor_id="operator",
+            result={"confirmed": True},
+        )
+        self.assertEqual(completed.status, MissionStatus.COMPLETED)
+
     def test_multiple_uncertain_steps_require_individual_reconciliation(self) -> None:
         mission = self.create(steps=(
             MissionStepSpec("first", "First action", "Perform first action"),
