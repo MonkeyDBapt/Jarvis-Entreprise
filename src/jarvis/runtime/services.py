@@ -120,6 +120,7 @@ class RuntimeServiceContainer:
         from jarvis.orchestrator import JarvisOrchestrator
 
         return JarvisOrchestrator(
+            runtime=self.hermes_adapter,
             security_controller=self.security_controller,
             mission_manager=self.mission_manager,
             runtime_instance_id=self.instance_id,

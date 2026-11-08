@@ -21,6 +21,8 @@ class RuntimeServiceContainerRegistryTests(unittest.TestCase):
                     self.assertNotEqual(services["hermes_runtime"].status, ServiceStatus.INITIALIZING)
                     self.assertIs(container.service_registry.get("tool_environment"), container.tool_environment)
                     self.assertIsNone(container._mission_manager)
+                    orchestrator = container.create_orchestrator()
+                    self.assertIs(orchestrator.hermes_executor.runtime, container.hermes_adapter)
                 finally:
                     container.close()
 
