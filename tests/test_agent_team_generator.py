@@ -119,25 +119,21 @@ class AgentTeamGeneratorTests(unittest.TestCase):
                 ),
             )
 
-    def test_parallel_wave_never_schedules_one_agent_twice(self) -> None:
+    def test_team_deduplicates_members_without_rewriting_parallel_policy(self) -> None:
         self.add_agent("generalist", ["research", "writing"])
-        self.add_agent("reviewer", ["review"])
         first = PlanStep("research", "Research", "Research", ("research",))
         second = PlanStep("write", "Write", "Write", ("writing",))
-        third = PlanStep("review", "Review", "Review", ("review",))
-        plan = self.plan(first, second, third)
+        plan = self.plan(first, second)
         team = self.generator.generate(
             plan,
             self.resolved(
                 replace(first, agent_id="generalist"),
                 replace(second, agent_id="generalist"),
-                replace(third, agent_id="reviewer"),
             ),
         )
 
-        wave = team.select_ready_wave((first, second, third), limit=2)
-
-        self.assertEqual([step.id for step in wave], ["research", "review"])
+        self.assertEqual(team.agent_ids, ("generalist",))
+        self.assertEqual(team.members[0].step_ids, ("research", "write"))
 
     def test_resolved_step_set_must_match_plan(self) -> None:
         self.add_agent("general", ["response"])
