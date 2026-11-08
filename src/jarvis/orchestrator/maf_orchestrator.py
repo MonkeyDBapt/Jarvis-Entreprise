@@ -972,10 +972,7 @@ class JarvisOrchestrator:
                     ]
                     if not ready:
                         raise RuntimeError("Aucune étape prête : le plan contient des dépendances non résolues.")
-                    wave = team_plan.select_ready_wave(
-                        ready,
-                        limit=max_parallel_steps if parallel_enabled else 1,
-                    )
+                    wave = ready[:max_parallel_steps] if parallel_enabled else ready[:1]
                     if mission_id is not None:
                         for step in wave:
                             self.mission_manager.start_step(
@@ -1069,7 +1066,7 @@ class JarvisOrchestrator:
                                     metadata={
                                         "agent_id": team_assignments[step.id].agent_id,
                                         "role": team_assignments[step.id].role,
-                                                "required_capabilities": list(team_assignments[step.id].required_capabilities),
+                                        "required_capabilities": list(team_assignments[step.id].required_capabilities),
                                         "preferred_capabilities": list(team_assignments[step.id].preferred_capabilities),
                                         "capability_id": team_assignments[step.id].capability_id,
                                     },
