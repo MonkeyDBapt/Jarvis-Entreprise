@@ -633,10 +633,10 @@ class MissionManager:
         if outcome not in {"completed", "failed"}:
             raise ValueError("outcome must be 'completed' or 'failed'; uncertain steps cannot be replayed here")
         result_json = _json_object(result, maximum=MAX_RESULT_BYTES, label="step result") if outcome == "completed" else None
-        if not actor_id.strip() or len(actor_id) > 128:
+        if not isinstance(actor_id, str) or not actor_id.strip() or len(actor_id) > 128:
             raise ValueError("actor_id must contain 1-128 characters")
-        if len(explanation) > 2_000:
-            raise ValueError("explanation exceeds 2000 characters")
+        if not isinstance(explanation, str) or len(explanation) > 2_000:
+            raise ValueError("explanation must be a string of at most 2000 characters")
         with self.store.transaction() as connection:
             mission = connection.execute("SELECT * FROM missions WHERE id = ?", (mission_id,)).fetchone()
             if mission is None:
@@ -651,7 +651,6 @@ class MissionManager:
             if step["status"] != StepStatus.NEEDS_RECONCILIATION.value:
                 raise MissionConflictError("step does not require reconciliation")
             step_status = StepStatus.COMPLETED if outcome == "completed" else StepStatus.FAILED
-            mission_status = MissionStatus.PENDING if outcome == "completed" else MissionStatus.FAILED
             connection.execute(
                 """UPDATE mission_steps SET status = ?, result_json = ?, error = ?
                    WHERE mission_id = ? AND id = ?""",
@@ -662,27 +661,64 @@ class MissionManager:
                     """UPDATE mission_steps SET status = ? WHERE mission_id = ? AND status = ?""",
                     (StepStatus.CANCELLED.value, mission_id, StepStatus.PENDING.value),
                 )
-            connection.execute(
-                """UPDATE missions SET status = ?, updated_at = ?, revision = revision + 1
-                   WHERE id = ?""",
-                (mission_status.value, _timestamp(), mission_id),
-            )
-            self._event(connection, mission_id, "step.reconciled", actor_id, step_id=step_id, from_status=StepStatus.NEEDS_RECONCILIATION.value, to_status=step_status.value, payload={"outcome": outcome, "explanation": explanation})
-            if outcome == "failed":
-                self._event(connection, mission_id, "mission.failed", actor_id, from_status=MissionStatus.WAITING_RECONCILIATION.value, to_status=MissionStatus.FAILED.value)
+
+            uncertain_count = connection.execute(
+                "SELECT COUNT(*) AS count FROM mission_steps WHERE mission_id = ? AND status = ?",
+                (mission_id, StepStatus.NEEDS_RECONCILIATION.value),
+            ).fetchone()["count"]
+            failed_count = connection.execute(
+                "SELECT COUNT(*) AS count FROM mission_steps WHERE mission_id = ? AND status = ?",
+                (mission_id, StepStatus.FAILED.value),
+            ).fetchone()["count"]
+
+            if uncertain_count:
+                mission_status = MissionStatus.WAITING_RECONCILIATION
+            elif failed_count:
+                mission_status = MissionStatus.FAILED
             else:
                 remaining = connection.execute(
                     "SELECT COUNT(*) AS count FROM mission_steps WHERE mission_id = ? AND status NOT IN (?, ?)",
                     (mission_id, StepStatus.COMPLETED.value, StepStatus.CANCELLED.value),
                 ).fetchone()["count"]
-                if remaining == 0:
-                    connection.execute(
-                        "UPDATE missions SET status = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
-                        (MissionStatus.COMPLETED.value, _timestamp(), mission_id),
-                    )
-                    self._event(connection, mission_id, "mission.completed", actor_id, from_status=MissionStatus.WAITING_RECONCILIATION.value, to_status=MissionStatus.COMPLETED.value)
-                else:
-                    self._event(connection, mission_id, "mission.ready_to_resume", actor_id, from_status=MissionStatus.WAITING_RECONCILIATION.value, to_status=MissionStatus.PENDING.value)
+                mission_status = MissionStatus.PENDING if remaining else MissionStatus.COMPLETED
+
+            connection.execute(
+                """UPDATE missions SET status = ?, lease_owner = NULL, lease_expires_at = NULL,
+                   updated_at = ?, revision = revision + 1 WHERE id = ?""",
+                (mission_status.value, _timestamp(), mission_id),
+            )
+            self._event(
+                connection, mission_id, "step.reconciled", actor_id,
+                step_id=step_id,
+                from_status=StepStatus.NEEDS_RECONCILIATION.value,
+                to_status=step_status.value,
+                payload={"outcome": outcome, "explanation": explanation},
+            )
+            if uncertain_count:
+                self._event(
+                    connection, mission_id, "mission.reconciliation_pending", actor_id,
+                    from_status=MissionStatus.WAITING_RECONCILIATION.value,
+                    to_status=MissionStatus.WAITING_RECONCILIATION.value,
+                    payload={"remaining_uncertain_steps": uncertain_count},
+                )
+            elif mission_status is MissionStatus.FAILED:
+                self._event(
+                    connection, mission_id, "mission.failed", actor_id,
+                    from_status=MissionStatus.WAITING_RECONCILIATION.value,
+                    to_status=MissionStatus.FAILED.value,
+                )
+            elif mission_status is MissionStatus.COMPLETED:
+                self._event(
+                    connection, mission_id, "mission.completed", actor_id,
+                    from_status=MissionStatus.WAITING_RECONCILIATION.value,
+                    to_status=MissionStatus.COMPLETED.value,
+                )
+            else:
+                self._event(
+                    connection, mission_id, "mission.ready_to_resume", actor_id,
+                    from_status=MissionStatus.WAITING_RECONCILIATION.value,
+                    to_status=MissionStatus.PENDING.value,
+                )
         return self.get_mission(mission_id)
 
     def mark_step_needs_revision(
