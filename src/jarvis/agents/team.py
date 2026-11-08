@@ -64,32 +64,6 @@ class AgentTeamPlan:
     def agent_ids(self) -> tuple[str, ...]:
         return tuple(member.agent_id for member in self.members)
 
-    def select_ready_wave(
-        self,
-        ready_steps: Sequence[PlanStep],
-        *,
-        limit: int,
-    ) -> tuple[PlanStep, ...]:
-        """Select a bounded wave without running one agent twice concurrently."""
-        if limit < 1:
-            raise ValueError("wave limit must be positive")
-        assignments = {item.step_id: item for item in self.assignments}
-        selected: list[PlanStep] = []
-        selected_agents: set[str] = set()
-        for step in ready_steps:
-            assignment = assignments.get(step.id)
-            if assignment is None:
-                raise LookupError(f"No team assignment exists for step '{step.id}'.")
-            if assignment.agent_id in selected_agents:
-                continue
-            selected.append(step)
-            selected_agents.add(assignment.agent_id)
-            if len(selected) >= limit:
-                break
-        if ready_steps and not selected:
-            raise AgentTeamConflictError("No conflict-free execution wave could be composed.")
-        return tuple(selected)
-
     def to_metadata(self) -> dict[str, object]:
         """Return a bounded-JSON-compatible representation for mission storage."""
         return {
@@ -162,8 +136,6 @@ class AgentTeamGenerator:
 
             declared_capabilities = set(agent.capabilities)
             missing = set(step.required_capabilities) - declared_capabilities
-            if step.capability_id is not None and step.capability_id not in declared_capabilities:
-                missing.add(step.capability_id)
             if missing:
                 raise LookupError(
                     f"Agent '{agent.id}' lacks required capabilities for step "
