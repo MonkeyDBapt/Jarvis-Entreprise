@@ -30,6 +30,7 @@ from jarvis.core import (
     CompetenceEvidence,
     Capability,
     CapabilityAssignmentManager,
+    CapabilityBroker,
     CapabilityExecutor,
     CapabilityRegistry,
     ControlDecision,
@@ -241,6 +242,16 @@ class JarvisOrchestrator:
         self._tool_capability_ids: set[str] = set()
         self.security_executor = SecurityControlledExecutor(
             self.capability_executor, self.security_controller
+        )
+        self.capability_broker = CapabilityBroker(
+            self.registry,
+            self.lifecycle,
+            self.capability_registry,
+            self.capability_assignment,
+            self.capability_executor,
+            self.security_controller,
+            security_executor=self.security_executor,
+            resource_catalog=tool_environment.catalog if tool_environment is not None else None,
         )
 
         self.memory_context_injector = memory_context_injector
@@ -553,6 +564,7 @@ class JarvisOrchestrator:
                 "L'environnement d'outils et l'orchestrateur doivent partager le même contrôleur de sécurité."
             )
         tools = environment.registry.list_tools()
+        self.capability_broker.resource_catalog = environment.catalog
         duplicate_ids = [tool.id for tool in tools if self.capability_registry.contains(tool.id)]
         if duplicate_ids:
             raise ValueError(
@@ -604,7 +616,12 @@ class JarvisOrchestrator:
         if capability_id in self._tool_capability_ids:
             # The subject comes from this trusted orchestration call, never from model payload.
             payload = {"subject_id": subject_id, "tool_payload": payload}
-        return self.security_executor.execute(subject_id, agent_id, capability_id, payload)
+        return self.capability_broker.execute(
+            subject_id=subject_id,
+            agent_id=agent_id,
+            capability_id=capability_id,
+            payload=payload,
+        )
 
     def can_execute_capability(
         self,
@@ -616,7 +633,11 @@ class JarvisOrchestrator:
         agent = self.registry.get(agent_id)
         if not self.lifecycle.is_active(agent.id):
             return False
-        return self.security_executor.can_execute(subject_id, agent_id, capability_id)
+        return self.capability_broker.can_execute(
+            subject_id=subject_id,
+            agent_id=agent_id,
+            capability_id=capability_id,
+        )
 
     def build_memory_context(self, request: OrchestrationRequest) -> str:
         """Build prompt-ready memory context when a memory injector is configured."""
