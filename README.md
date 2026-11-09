@@ -31,7 +31,7 @@ La première couche d'intégrations environnementales est maintenant en place : 
 
 ## Bloc 4 — Capacités
 
-Le socle de capacités est maintenant enrichi de trois capacités concrètes à faible risque : response, calculator, time_now et unit_convert. Elles sont enregistrées, affectées à l'agent opérationnel et exécutées derrière le contrôle de sécurité et de permissions. Les capacités à fort impact restent volontairement derrière des garde-fous et intégrations spécialisées.
+Le socle de capacités est maintenant enrichi de trois capacités concrètes à faible risque : response, calculator, time_now et unit_convert. Elles sont enregistrées, affectées à l'agent opérationnel et exécutées derrière le contrôle de sécurité et de permissions. Les capacités à fort impact restent volontairement derrière des garde-fous et intégrations spécialisées. Le `CapabilityBroker` centralise leur découverte, la résolution des besoins de mission et la distribution explicite aux agents, sans accorder de permissions : [docs/capability-broker.md](docs/capability-broker.md).
 
 ## Phase 15 — Premier JARVIS opérationnel
 
