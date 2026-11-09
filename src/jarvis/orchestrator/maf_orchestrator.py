@@ -250,6 +250,7 @@ class JarvisOrchestrator:
             self.capability_assignment,
             self.capability_executor,
             self.security_controller,
+            organization=self.organization,
             security_executor=self.security_executor,
             resource_catalog=tool_environment.catalog if tool_environment is not None else None,
         )
@@ -635,6 +636,38 @@ class JarvisOrchestrator:
     def assign_capabilities(self, *, agent_ids, capability_ids) -> None:
         """Explicitly assign capabilities; this operation never grants permissions."""
         self.capability_broker.assign(agent_ids=agent_ids, capability_ids=capability_ids)
+
+    def resolve_team_capabilities(
+        self,
+        *,
+        team_id: str,
+        subject_id: str,
+        pole_id: str | None = None,
+        required_capabilities=(),
+        preferred_capabilities=(),
+    ):
+        """Resolve mission needs against the current members of an organization team."""
+        return self.capability_broker.resolve_for_team(
+            team_id=team_id,
+            pole_id=pole_id,
+            subject_id=subject_id,
+            required_capabilities=required_capabilities,
+            preferred_capabilities=preferred_capabilities,
+        )
+
+    def assign_team_capabilities(
+        self,
+        *,
+        team_id: str,
+        capability_ids,
+        pole_id: str | None = None,
+    ) -> None:
+        """Explicitly distribute capabilities to team members without granting rights."""
+        self.capability_broker.assign_to_team(
+            team_id=team_id,
+            pole_id=pole_id,
+            capability_ids=capability_ids,
+        )
 
     def execute_capability(
         self,
