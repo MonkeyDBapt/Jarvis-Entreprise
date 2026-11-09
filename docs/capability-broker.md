@@ -36,11 +36,11 @@ A capability declaration or a catalogue entry alone is never considered proof of
 
 `resolve` accepts required and preferred capability IDs plus the agent IDs of the mission/team. It chooses only agents that already have the capability assigned, are active, have a registered handler, pass readiness checks and are explicitly authorized for the supplied subject.
 
-The order of `agent_ids` is the deterministic tie-breaker when several team members can execute the same capability. Missing required capabilities are returned in `missing_required`; the caller must stop, revise the plan or request a governed assignment. The broker does not silently assign a capability to satisfy a plan.
+The order of `agent_ids` is the deterministic tie-breaker when several team members can execute the same capability. The broker also exposes `resolve_for_team(team_id, pole_id, ...)`, which reads the current `OrganizationManager` membership directly; an omitted `pole_id` is accepted only when the team ID is unique across the organization. Missing required capabilities are returned in `missing_required`; the caller must stop, revise the plan or request a governed assignment. The broker does not silently assign a capability to satisfy a plan.
 
 ## Explicit assignment
 
-`assign` can assign one or more capabilities to one or more registered agents. It validates all referenced agents and capabilities before mutation and rolls back newly created assignments if a later assignment fails.
+`assign` can assign one or more capabilities to one or more registered agents. `assign_to_team(team_id, pole_id, ...)` resolves the current membership of an existing organization team and distributes the explicit assignment to those members. Both operations validate their targets before mutation and roll back newly created assignments if a later assignment fails.
 
 Assignment is not authorization. The method never calls `SecurityController.allow`, changes permission registries, activates an agent, starts a service or changes a tool allowlist. Existing assignments are left intact.
 
