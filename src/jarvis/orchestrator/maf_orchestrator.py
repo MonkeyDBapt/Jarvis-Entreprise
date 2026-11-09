@@ -564,7 +564,6 @@ class JarvisOrchestrator:
                 "L'environnement d'outils et l'orchestrateur doivent partager le même contrôleur de sécurité."
             )
         tools = environment.registry.list_tools()
-        self.capability_broker.resource_catalog = environment.catalog
         duplicate_ids = [tool.id for tool in tools if self.capability_registry.contains(tool.id)]
         if duplicate_ids:
             raise ValueError(
@@ -601,6 +600,7 @@ class JarvisOrchestrator:
                 make_tool_capability_handler(environment.boundary, tool.id),
             )
             self._tool_capability_ids.add(tool.id)
+        self.capability_broker.resource_catalog = environment.catalog
 
     def discover_capabilities(
         self,
