@@ -602,6 +602,40 @@ class JarvisOrchestrator:
             )
             self._tool_capability_ids.add(tool.id)
 
+    def discover_capabilities(
+        self,
+        *,
+        agent_ids=(),
+        subject_id: str | None = None,
+        compatible_capabilities=None,
+    ):
+        """Discover capability candidates without assigning or authorizing them."""
+        return self.capability_broker.discover(
+            agent_ids=agent_ids,
+            subject_id=subject_id,
+            compatible_capabilities=compatible_capabilities,
+        )
+
+    def resolve_capabilities(
+        self,
+        *,
+        agent_ids,
+        subject_id: str,
+        required_capabilities=(),
+        preferred_capabilities=(),
+    ):
+        """Resolve mission needs against existing assignments and permissions."""
+        return self.capability_broker.resolve(
+            agent_ids=agent_ids,
+            subject_id=subject_id,
+            required_capabilities=required_capabilities,
+            preferred_capabilities=preferred_capabilities,
+        )
+
+    def assign_capabilities(self, *, agent_ids, capability_ids) -> None:
+        """Explicitly assign capabilities; this operation never grants permissions."""
+        self.capability_broker.assign(agent_ids=agent_ids, capability_ids=capability_ids)
+
     def execute_capability(
         self,
         subject_id: str,
