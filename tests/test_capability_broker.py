@@ -15,6 +15,10 @@ from jarvis.core import (
     ResourceCatalog,
     ResourceDescriptor,
     ResourceKind,
+    Organization,
+    OrganizationManager,
+    Pole,
+    Team,
     SecurityController,
 )
 
@@ -45,6 +49,13 @@ class CapabilityBrokerTests(unittest.TestCase):
         self.assignment = CapabilityAssignmentManager(self.agents, self.capabilities)
         self.executor = CapabilityExecutor(self.agents, self.capabilities, self.assignment)
         self.security = SecurityController()
+        self.organization = OrganizationManager(Organization("org", "Organization"))
+        team = Team("team-a", "Team A")
+        team.add_agent(self.agent)
+        team.add_agent(self.other_agent)
+        pole = Pole("engineering", "Engineering")
+        pole.add_team(team)
+        self.organization.add_pole(pole)
         self.broker = CapabilityBroker(
             self.agents,
             self.lifecycle,
@@ -52,6 +63,7 @@ class CapabilityBrokerTests(unittest.TestCase):
             self.assignment,
             self.executor,
             self.security,
+            organization=self.organization,
         )
 
     def test_discovery_distinguishes_declared_from_executable(self) -> None:
@@ -80,6 +92,37 @@ class CapabilityBrokerTests(unittest.TestCase):
         self.assertEqual(result.allocations[0].agent_id, "agent-b")
         self.assertEqual(self.assignment.list_agent_capabilities("agent-a"), [])
         self.assertEqual(self.assignment.list_agent_capabilities("agent-b"), ["text.summarize"])
+
+    def test_team_resolution_uses_real_organization_membership(self) -> None:
+        self.executor.register_handler("text.summarize", lambda value: value)
+        self.assignment.assign("agent-b", "text.summarize")
+        self.security.allow("agent-b", "execute", "capability:text.summarize")
+
+        result = self.broker.resolve_for_team(
+            team_id="team-a",
+            pole_id="engineering",
+            subject_id="agent-b",
+            required_capabilities=("text.summarize",),
+        )
+
+        self.assertTrue(result.satisfied)
+        self.assertEqual(result.allocations[0].agent_id, "agent-b")
+
+    def test_explicit_team_assignment_distributes_without_permission_escalation(self) -> None:
+        self.broker.assign_to_team(
+            team_id="team-a",
+            pole_id="engineering",
+            capability_ids=("text.summarize",),
+        )
+
+        self.assertTrue(self.assignment.has_capability("agent-a", "text.summarize"))
+        self.assertTrue(self.assignment.has_capability("agent-b", "text.summarize"))
+        self.assertFalse(
+            self.security.is_allowed("agent-a", "execute", "capability:text.summarize")
+        )
+        self.assertFalse(
+            self.security.is_allowed("agent-b", "execute", "capability:text.summarize")
+        )
 
     def test_missing_required_capability_is_not_assigned_automatically(self) -> None:
         result = self.broker.resolve(
