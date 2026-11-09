@@ -270,7 +270,7 @@ class CapabilityBroker:
             ]
             if descriptors and not any(item.enabled for item in descriptors):
                 return result(CapabilityStatus.DISABLED, "La capacité ou son outil associé est désactivé.")
-        if capability_id not in self.executor._handlers:
+        if not self.executor.has_handler(capability_id):
             return result(CapabilityStatus.MISSING_HANDLER, "Aucune implémentation n'est enregistrée.")
         probe = self._availability_probes.get(capability_id)
         if probe is not None:
