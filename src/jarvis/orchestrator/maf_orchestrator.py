@@ -30,6 +30,7 @@ from jarvis.core import (
     CompetenceEvidence,
     Capability,
     CapabilityAssignmentManager,
+    CapabilityBroker,
     CapabilityExecutor,
     CapabilityRegistry,
     ControlDecision,
@@ -241,6 +242,17 @@ class JarvisOrchestrator:
         self._tool_capability_ids: set[str] = set()
         self.security_executor = SecurityControlledExecutor(
             self.capability_executor, self.security_controller
+        )
+        self.capability_broker = CapabilityBroker(
+            self.registry,
+            self.lifecycle,
+            self.capability_registry,
+            self.capability_assignment,
+            self.capability_executor,
+            self.security_controller,
+            organization=self.organization,
+            security_executor=self.security_executor,
+            resource_catalog=tool_environment.catalog if tool_environment is not None else None,
         )
 
         self.memory_context_injector = memory_context_injector
@@ -589,6 +601,73 @@ class JarvisOrchestrator:
                 make_tool_capability_handler(environment.boundary, tool.id),
             )
             self._tool_capability_ids.add(tool.id)
+        self.capability_broker.resource_catalog = environment.catalog
+
+    def discover_capabilities(
+        self,
+        *,
+        agent_ids=(),
+        subject_id: str | None = None,
+        compatible_capabilities=None,
+    ):
+        """Discover capability candidates without assigning or authorizing them."""
+        return self.capability_broker.discover(
+            agent_ids=agent_ids,
+            subject_id=subject_id,
+            compatible_capabilities=compatible_capabilities,
+        )
+
+    def resolve_capabilities(
+        self,
+        *,
+        agent_ids,
+        subject_id: str,
+        required_capabilities=(),
+        preferred_capabilities=(),
+    ):
+        """Resolve mission needs against existing assignments and permissions."""
+        return self.capability_broker.resolve(
+            agent_ids=agent_ids,
+            subject_id=subject_id,
+            required_capabilities=required_capabilities,
+            preferred_capabilities=preferred_capabilities,
+        )
+
+    def assign_capabilities(self, *, agent_ids, capability_ids) -> None:
+        """Explicitly assign capabilities; this operation never grants permissions."""
+        self.capability_broker.assign(agent_ids=agent_ids, capability_ids=capability_ids)
+
+    def resolve_team_capabilities(
+        self,
+        *,
+        team_id: str,
+        subject_id: str,
+        pole_id: str | None = None,
+        required_capabilities=(),
+        preferred_capabilities=(),
+    ):
+        """Resolve mission needs against the current members of an organization team."""
+        return self.capability_broker.resolve_for_team(
+            team_id=team_id,
+            pole_id=pole_id,
+            subject_id=subject_id,
+            required_capabilities=required_capabilities,
+            preferred_capabilities=preferred_capabilities,
+        )
+
+    def assign_team_capabilities(
+        self,
+        *,
+        team_id: str,
+        capability_ids,
+        pole_id: str | None = None,
+    ) -> None:
+        """Explicitly distribute capabilities to team members without granting rights."""
+        self.capability_broker.assign_to_team(
+            team_id=team_id,
+            pole_id=pole_id,
+            capability_ids=capability_ids,
+        )
 
     def execute_capability(
         self,
@@ -604,7 +683,12 @@ class JarvisOrchestrator:
         if capability_id in self._tool_capability_ids:
             # The subject comes from this trusted orchestration call, never from model payload.
             payload = {"subject_id": subject_id, "tool_payload": payload}
-        return self.security_executor.execute(subject_id, agent_id, capability_id, payload)
+        return self.capability_broker.execute(
+            subject_id=subject_id,
+            agent_id=agent_id,
+            capability_id=capability_id,
+            payload=payload,
+        )
 
     def can_execute_capability(
         self,
@@ -616,7 +700,11 @@ class JarvisOrchestrator:
         agent = self.registry.get(agent_id)
         if not self.lifecycle.is_active(agent.id):
             return False
-        return self.security_executor.can_execute(subject_id, agent_id, capability_id)
+        return self.capability_broker.can_execute(
+            subject_id=subject_id,
+            agent_id=agent_id,
+            capability_id=capability_id,
+        )
 
     def build_memory_context(self, request: OrchestrationRequest) -> str:
         """Build prompt-ready memory context when a memory injector is configured."""

@@ -15,6 +15,10 @@ from .authorization import AuthorizationDecision, AuthorizationEvaluator, Author
 from .autonomy import AutonomyEvaluator, AutonomyLevel, AutonomyPolicy
 from .capability import Capability
 from .capability_assignment import CapabilityAssignmentManager
+from .capability_broker import (
+    CapabilityAllocation, CapabilityBroker, CapabilityCandidate,
+    CapabilityResolution, CapabilityStatus,
+)
 from .capability_execution import CapabilityExecutor, CapabilityHandler
 from .capability_registry import CapabilityRegistry
 from .control import ControlDecision, ControlEvaluator, ControlOutcome
@@ -56,7 +60,9 @@ __all__ = [
     "AgentRegistry", "AgentSelectionCriteria", "AuthorizationDecision",
     "AuthorizationEvaluator", "AuthorizationRequest", "AutonomyContext",
     "AutonomyEvaluator", "AutonomyLevel", "AutonomyPolicy", "AutonomyThresholds",
-    "Capability", "CapabilityAssignmentManager", "CapabilityExecutor",
+    "Capability", "CapabilityAllocation", "CapabilityAssignmentManager",
+    "CapabilityBroker", "CapabilityCandidate", "CapabilityResolution",
+    "CapabilityStatus", "CapabilityExecutor",
     "CapabilityHandler", "CapabilityRegistry", "CompetenceEvidence",
     "ControlDecision", "ControlEvaluator", "ControlOutcome",
     "ExecutionErrorKind", "ExecutionResult", "ExecutionStatus", "Memory",

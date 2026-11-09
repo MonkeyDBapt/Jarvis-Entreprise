@@ -39,6 +39,10 @@ class CapabilityExecutor:
         """Remove and return a capability implementation."""
         return self._handlers.pop(capability_id)
 
+    def has_handler(self, capability_id: str) -> bool:
+        """Return whether a concrete implementation is registered."""
+        return capability_id in self._handlers
+
     def execute(self, agent_id: str, capability_id: str, payload: Any = None) -> Any:
         """Execute an assigned capability through its registered implementation."""
         self.agent_registry.get(agent_id)
