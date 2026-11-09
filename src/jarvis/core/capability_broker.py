@@ -16,6 +16,7 @@ from .capability_assignment import CapabilityAssignmentManager
 from .capability_execution import CapabilityExecutor
 from .capability_registry import CapabilityRegistry
 from .resource import ResourceCatalog
+from .organization_manager import OrganizationManager
 from .security import SecurityController, SecurityControlledExecutor
 
 
@@ -94,6 +95,7 @@ class CapabilityBroker:
         security: SecurityController,
         *,
         resource_catalog: ResourceCatalog | None = None,
+        organization: OrganizationManager | None = None,
         security_executor: SecurityControlledExecutor | None = None,
     ) -> None:
         self.agent_registry = agent_registry
@@ -103,6 +105,7 @@ class CapabilityBroker:
         self.executor = executor
         self.security = security
         self.resource_catalog = resource_catalog
+        self.organization = organization
         self.security_executor = security_executor or SecurityControlledExecutor(executor, security)
         self._availability_probes: dict[str, AvailabilityProbe] = {}
 
@@ -181,6 +184,55 @@ class CapabilityBroker:
                 missing.append(capability_id)
 
         return CapabilityResolution(tuple(allocations), tuple(missing), tuple(rejected))
+
+    def resolve_for_team(
+        self,
+        *,
+        team_id: str,
+        subject_id: str,
+        pole_id: str | None = None,
+        required_capabilities: Iterable[str] = (),
+        preferred_capabilities: Iterable[str] = (),
+    ) -> CapabilityResolution:
+        """Resolve mission needs against the registered members of an existing team."""
+        team = self._get_team(team_id, pole_id)
+        return self.resolve(
+            agent_ids=(agent.id for agent in team.agents),
+            subject_id=subject_id,
+            required_capabilities=required_capabilities,
+            preferred_capabilities=preferred_capabilities,
+        )
+
+    def assign_to_team(
+        self,
+        *,
+        team_id: str,
+        capability_ids: Iterable[str],
+        pole_id: str | None = None,
+    ) -> None:
+        """Explicitly assign capabilities to each registered member of a team."""
+        team = self._get_team(team_id, pole_id)
+        self.assign(
+            agent_ids=(agent.id for agent in team.agents),
+            capability_ids=capability_ids,
+        )
+
+    def _get_team(self, team_id: str, pole_id: str | None):
+        if self.organization is None:
+            raise RuntimeError("L'organisation n'est pas configurée pour résoudre une équipe.")
+        if pole_id is not None:
+            return self.organization.get_team(pole_id, team_id)
+        matches = [
+            team
+            for pole in self.organization.organization.poles
+            for team in pole.teams
+            if team.id == team_id
+        ]
+        if not matches:
+            raise KeyError(team_id)
+        if len(matches) > 1:
+            raise ValueError(f"L'identifiant d'équipe '{team_id}' est ambigu sans pole_id.")
+        return matches[0]
 
     def assign(self, *, agent_ids: Iterable[str], capability_ids: Iterable[str]) -> None:
         """Explicitly assign capabilities to agents; never modifies permissions."""
