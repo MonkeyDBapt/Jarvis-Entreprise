@@ -116,6 +116,7 @@ jobs:
           jarvis-session --help
           jarvis-api --help
           jarvis-doctor --help
+          jarvis-permissions --help
 
       - name: Run tests
         run: python -m unittest discover -s ./tests -p "test_*.py" -v
