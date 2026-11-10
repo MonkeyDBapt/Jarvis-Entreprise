@@ -492,6 +492,8 @@ async function initLocalDictation() {
   });
 }
 
+initBrowserDictation();
+initLocalDictation();
 refreshRuntime();
 refreshSessions();
 loadModelsAndAgents();
