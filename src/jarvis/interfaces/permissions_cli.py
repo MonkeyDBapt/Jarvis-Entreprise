@@ -148,6 +148,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.subject_id, args.action, args.resource,
                 subject_type=args.subject_type, scope=args.scope,
                 expires_in_seconds=args.expires_in,
+                owner_token=owner_token,
             )
             print("Permission créée.")
             return 0
@@ -163,6 +164,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             security.revoke(
                 args.subject_id, args.action, args.resource,
                 subject_type=args.subject_type, scope=args.scope,
+                owner_token=owner_token,
             )
             print("Révocation appliquée.")
             return 0
