@@ -125,6 +125,6 @@ Le runtime dispose d'un registre central pour découvrir les services existants,
 
 Le runtime opérationnel partage un contrôleur de sécurité persistant (SQLite), avec refus par défaut, droits exacts par type de sujet et périmètre, droits temporaires ou permanents, révocation, approbations ponctuelles et audit durable.
 
-La gestion propriétaire locale est disponible avec `jarvis-permissions pending`, `jarvis-permissions grants`, `jarvis-permissions approve`, `jarvis-permissions deny`, `jarvis-permissions grant` et `jarvis-permissions revoke`.
+La gestion propriétaire locale est disponible avec `jarvis-permissions pending`, `jarvis-permissions grants`, `jarvis-permissions audit`, `jarvis-permissions approve`, `jarvis-permissions deny`, `jarvis-permissions grant` et `jarvis-permissions revoke`.
 
 Documentation : [permissions persistantes et approbations](docs/permissions-approvals.md).
