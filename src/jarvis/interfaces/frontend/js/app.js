@@ -289,6 +289,209 @@ byId("sidebar-toggle").addEventListener("click", () => {
   document.querySelector(".app-shell").classList.toggle("sidebar-collapsed");
 });
 
+let browserRecognition = null;
+let browserListening = false;
+let localRecording = null;
+let localDictationAvailable = false;
+
+function appendTranscript(transcript) {
+  const input = byId("message-input");
+  const prefix = input.value.trim();
+  input.value = prefix ? prefix + " " + transcript : transcript;
+  input.focus();
+  setChatStatus("Dictée ajoutée. Vérifiez le texte avant de l’envoyer.");
+}
+
+function initBrowserDictation() {
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const button = byId("dictation-toggle");
+  if (!Recognition) {
+    button.disabled = true;
+    button.title = "La dictée du navigateur n’est pas prise en charge.";
+    return;
+  }
+  try { browserRecognition = new Recognition(); } catch { browserRecognition = null; }
+  if (!browserRecognition) {
+    button.disabled = true;
+    return;
+  }
+  browserRecognition.continuous = false;
+  browserRecognition.interimResults = false;
+  browserRecognition.maxAlternatives = 1;
+  browserRecognition.onstart = () => {
+    browserListening = true;
+    button.textContent = "Arrêter";
+    button.setAttribute("aria-pressed", "true");
+    setChatStatus("Dictée navigateur active. Le navigateur peut utiliser un service vocal externe.");
+  };
+  browserRecognition.onresult = (event) => {
+    const transcript = event.results?.[0]?.[0]?.transcript;
+    if (typeof transcript === "string" && transcript.trim()) appendTranscript(transcript.trim());
+  };
+  browserRecognition.onerror = (event) => {
+    setChatStatus("Dictée indisponible (" + (event.error || "erreur") + ").");
+  };
+  browserRecognition.onend = () => {
+    browserListening = false;
+    button.textContent = "Dicter";
+    button.setAttribute("aria-pressed", "false");
+  };
+  button.addEventListener("click", () => {
+    if (browserListening) {
+      browserRecognition.stop();
+      return;
+    }
+    browserRecognition.lang = settingsView.getPreferences().language === "en" ? "en-US" : "fr-FR";
+    try { browserRecognition.start(); } catch { setChatStatus("Impossible de démarrer la dictée navigateur."); }
+  });
+}
+
+function resampleAudio(samples, sourceRate, targetRate) {
+  if (sourceRate === targetRate) return samples;
+  const outputLength = Math.max(1, Math.round(samples.length * targetRate / sourceRate));
+  const output = new Float32Array(outputLength);
+  const ratio = sourceRate / targetRate;
+  for (let index = 0; index < outputLength; index += 1) {
+    const position = index * ratio;
+    const left = Math.min(Math.floor(position), samples.length - 1);
+    const right = Math.min(left + 1, samples.length - 1);
+    const fraction = position - left;
+    output[index] = samples[left] * (1 - fraction) + samples[right] * fraction;
+  }
+  return output;
+}
+
+function encodeWav(samples, sampleRate) {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const writeText = (offset, value) => {
+    for (let index = 0; index < value.length; index += 1) view.setUint8(offset + index, value.charCodeAt(index));
+  };
+  writeText(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeText(8, "WAVE");
+  writeText(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeText(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  for (let index = 0; index < samples.length; index += 1) {
+    const value = Math.max(-1, Math.min(1, samples[index]));
+    view.setInt16(44 + index * 2, value < 0 ? value * 0x8000 : value * 0x7fff, true);
+  }
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+async function startLocalDictation() {
+  if (!localDictationAvailable) {
+    setChatStatus("Dictée locale non configurée. Installez et configurez Whisper.cpp et son modèle.");
+    return;
+  }
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!navigator.mediaDevices?.getUserMedia || !AudioContextClass) {
+    setChatStatus("Ce navigateur ne permet pas la capture audio locale.");
+    return;
+  }
+  let stream = null;
+  let context = null;
+  try {
+    if (browserListening && browserRecognition) browserRecognition.stop();
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
+    });
+    context = new AudioContextClass();
+    const source = context.createMediaStreamSource(stream);
+    const processor = context.createScriptProcessor(4096, 1, 1);
+    const silentGain = context.createGain();
+    silentGain.gain.value = 0;
+    const chunks = [];
+    processor.onaudioprocess = (event) => chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+    source.connect(processor);
+    processor.connect(silentGain);
+    silentGain.connect(context.destination);
+    localRecording = { stream, context, source, processor, silentGain, chunks, sampleRate: context.sampleRate, timer: null };
+    localRecording.timer = window.setTimeout(() => {
+      if (localRecording) {
+        setChatStatus("Limite de 60 secondes atteinte. Transcription locale en cours…");
+        stopLocalDictation();
+      }
+    }, 60000);
+    byId("local-dictation-toggle").textContent = "Arrêter dictée locale";
+    byId("local-dictation-toggle").setAttribute("aria-pressed", "true");
+    setChatStatus("Microphone actif. L’audio sera transmis uniquement à l’API locale.");
+  } catch (error) {
+    if (stream) stream.getTracks().forEach((track) => track.stop());
+    if (context && context.state !== "closed") {
+      try { await context.close(); } catch {}
+    }
+    setChatStatus("Accès microphone refusé ou indisponible : " + error.message);
+  }
+}
+
+async function stopLocalDictation() {
+  if (!localRecording) return;
+  const recording = localRecording;
+  localRecording = null;
+  window.clearTimeout(recording.timer);
+  recording.processor.onaudioprocess = null;
+  try { recording.source.disconnect(); } catch {}
+  try { recording.processor.disconnect(); } catch {}
+  try { recording.silentGain.disconnect(); } catch {}
+  recording.stream.getTracks().forEach((track) => track.stop());
+  try { await recording.context.close(); } catch {}
+  byId("local-dictation-toggle").textContent = "Dictée locale";
+  byId("local-dictation-toggle").setAttribute("aria-pressed", "false");
+
+  const totalLength = recording.chunks.reduce((total, chunk) => total + chunk.length, 0);
+  if (!totalLength) {
+    setChatStatus("Aucun son capturé.");
+    return;
+  }
+  const combined = new Float32Array(totalLength);
+  let offset = 0;
+  for (const chunk of recording.chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.length;
+  }
+  const wav = encodeWav(resampleAudio(combined, recording.sampleRate, 16000), 16000);
+  if (wav.size > 12 * 1024 * 1024) {
+    setChatStatus("Audio trop volumineux. Réduisez la durée de la dictée.");
+    return;
+  }
+  setChatStatus("Transcription locale en cours…");
+  try {
+    const result = await api.transcribe(wav);
+    const transcript = String(result.text || "").trim();
+    if (!transcript) throw new Error("Aucun texte reconnu.");
+    appendTranscript(transcript);
+  } catch (error) {
+    setChatStatus("Dictée locale impossible : " + error.message);
+  }
+}
+
+async function initLocalDictation() {
+  const button = byId("local-dictation-toggle");
+  try {
+    const status = await api.voiceStatus();
+    localDictationAvailable = status.transcription_available === true;
+  } catch {
+    localDictationAvailable = false;
+  }
+  button.disabled = !localDictationAvailable;
+  button.title = localDictationAvailable
+    ? "Capture locale, transcription Whisper.cpp locale."
+    : "Nécessite Whisper.cpp et son modèle local déjà installés et configurés.";
+  button.addEventListener("click", () => {
+    if (localRecording) stopLocalDictation();
+    else startLocalDictation();
+  });
+}
+
 refreshRuntime();
 refreshSessions();
 loadModelsAndAgents();
