@@ -7,7 +7,6 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import threading
-import traceback
 from typing import Any
 
 from .security_store import SecurityStore
@@ -257,11 +256,7 @@ class SecurityController:
 
     def _verify_owner_token(self, token: str) -> None:
         if self._approval_token_hash is None or not isinstance(token, str):
-            caller = traceback.extract_stack(limit=3)[-2]
-            raise PermissionError(
-                "Validation refusée : autorité propriétaire non configurée "
-                f"({caller.name} at {caller.filename}:{caller.lineno})."
-            )
+            raise PermissionError("Validation refusée : autorité propriétaire non configurée.")
         supplied = hashlib.sha256(token.encode("utf-8")).digest()
         if not hmac.compare_digest(supplied, self._approval_token_hash):
             raise PermissionError("Validation refusée : preuve de l'autorité propriétaire invalide.")
