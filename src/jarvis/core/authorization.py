@@ -17,9 +17,10 @@ class AuthorizationRequest:
     action: str
     resource: str
     scope: str
+    subject_type: str = "principal"
 
     def __post_init__(self) -> None:
-        for field_name in ("subject_id", "action", "resource", "scope"):
+        for field_name in ("subject_id", "action", "resource", "scope", "subject_type"):
             value = getattr(self, field_name)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{field_name} must be a non-empty string")
@@ -63,6 +64,7 @@ class AuthorizationEvaluator:
                 request.action,
                 request.resource,
                 scope=request.scope,
+                subject_type=request.subject_type,
             )
             matched = (
                 Permission(request.subject_id, request.action, request.resource)
