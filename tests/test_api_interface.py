@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from jarvis.interfaces.api import ApiApplication, ApiValidationError, build_input, build_request, create_server
 from jarvis.missions import MissionStepSpec
-from jarvis.interfaces.ui import INTERFACE_ID as UI_INTERFACE_ID, legacy_content_bytes, render
+from jarvis.interfaces.ui import INTERFACE_ID as UI_INTERFACE_ID, render
 
 
 class FakeOrchestrator:
