@@ -206,6 +206,9 @@ class ApiApplication:
                 orchestrator_factory=self._runtime_services.create_orchestrator,
                 tool_environment=self._runtime_services.tool_environment,
             )
+            # Recover expired durable mission leases during actual API startup,
+            # not later on the first user request that happens to access missions.
+            self._runtime_services.mission_manager
 
     def close(self) -> None:
         """Release process-scoped runtime services during application shutdown."""
