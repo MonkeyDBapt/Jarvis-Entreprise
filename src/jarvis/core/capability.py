@@ -16,6 +16,7 @@ class Capability:
     risk_level: str = "low"
     permission_action: str = "execute"
     permission_resource: str | None = None
+    requires_permission: bool = True
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id.strip():
@@ -26,6 +27,8 @@ class Capability:
             raise ValueError("risk_level must be low, medium, high or critical")
         if not isinstance(self.permission_action, str) or not self.permission_action.strip():
             raise ValueError("permission_action must be a non-empty string")
+        if not isinstance(self.requires_permission, bool):
+            raise TypeError("requires_permission must be a boolean")
         if self.permission_resource is not None and (
             not isinstance(self.permission_resource, str) or not self.permission_resource.strip()
         ):
