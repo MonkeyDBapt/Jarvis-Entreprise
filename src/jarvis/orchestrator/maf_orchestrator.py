@@ -573,6 +573,14 @@ class JarvisOrchestrator:
                 subject_type=authorization.subject_type,
                 scope=authorization.scope,
             ):
+                if self.security_controller.persistent:
+                    self.security_controller.authorize(
+                        authorization.subject_id,
+                        authorization.action,
+                        authorization.resource,
+                        subject_type=authorization.subject_type,
+                        scope=authorization.scope,
+                    )
                 return decision
             if self.security_controller.persistent:
                 pending = self.security_controller.request_approval(
@@ -588,6 +596,15 @@ class JarvisOrchestrator:
                 raise ApprovalRequiredError(pending["request_id"])
             raise PermissionError(
                 "L'exécution orchestrée nécessite une validation ou une supervision humaine."
+            )
+        if self.security_controller.persistent:
+            authorization = decision.authorization.request
+            self.security_controller.authorize(
+                authorization.subject_id,
+                authorization.action,
+                authorization.resource,
+                subject_type=authorization.subject_type,
+                scope=authorization.scope,
             )
         return decision
 
