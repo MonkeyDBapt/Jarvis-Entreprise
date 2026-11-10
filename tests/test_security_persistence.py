@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from jarvis.core import (
@@ -19,6 +21,7 @@ from jarvis.core import (
 )
 from jarvis.observability import AuditEvent, AuditEventType, SQLiteAuditRecorder
 from jarvis.tools.integration import ToolIntegration
+from jarvis.runtime import RuntimeServiceContainer
 
 
 class _Adapter:
@@ -349,6 +352,48 @@ class PersistentSecurityTests(unittest.TestCase):
         self.assertEqual(stored["nested"]["password"], "[REDACTED]")
         self.assertEqual(stored["nested"]["safe"], "visible")
         self.assertNotIn("must-not-persist", str(stored))
+
+
+    def test_runtime_containers_reuse_persistent_security_and_audit(self):
+        with tempfile.TemporaryDirectory() as runtime_dir:
+            environment = {
+                "JARVIS_DATA_DIR": str(Path(runtime_dir) / "data"),
+                "JARVIS_WORKSPACE": str(Path(runtime_dir) / "workspace"),
+            }
+            with patch.dict(os.environ, environment):
+                first = RuntimeServiceContainer()
+                first.security_controller.allow(
+                    "agent-runtime",
+                    "execute",
+                    "capability:runtime-test",
+                    subject_type="agent",
+                )
+                owner_token = first.owner_approval_token
+                first.close()
+
+                second = RuntimeServiceContainer()
+                try:
+                    self.assertEqual(second.owner_approval_token, owner_token)
+                    self.assertTrue(
+                        second.security_controller.is_allowed(
+                            "agent-runtime",
+                            "execute",
+                            "capability:runtime-test",
+                            subject_type="agent",
+                        )
+                    )
+                    first_orchestrator = second.create_orchestrator()
+                    second_orchestrator = second.create_orchestrator()
+                    self.assertIs(
+                        first_orchestrator.security_controller,
+                        second_orchestrator.security_controller,
+                    )
+                    self.assertIs(
+                        first_orchestrator.audit_recorder,
+                        second_orchestrator.audit_recorder,
+                    )
+                finally:
+                    second.close()
 
 
 if __name__ == "__main__":
