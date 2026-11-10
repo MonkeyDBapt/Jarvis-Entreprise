@@ -383,6 +383,35 @@ class PersistentSecurityTests(unittest.TestCase):
         )
         self.assertEqual(first["request_id"], second["request_id"])
 
+
+    def test_only_internal_response_capability_is_permission_exempt(self):
+        response = next(item for item in BUILTIN_CAPABILITIES if item.id == "response")
+        self.assertFalse(response.requires_permission)
+        self.assertTrue(
+            all(item.requires_permission for item in BUILTIN_CAPABILITIES if item.id != "response")
+        )
+        agents = AgentRegistry()
+        agents.register(Agent("jarvis-assistant", "JARVIS"))
+        capabilities = CapabilityRegistry()
+        capabilities.register(response)
+        assignment = CapabilityAssignmentManager(agents, capabilities)
+        assignment.assign("jarvis-assistant", "response")
+        from jarvis.core.capability_execution import CapabilityExecutor
+
+        executor = CapabilityExecutor(agents, capabilities, assignment)
+        executor.register_handler("response", lambda payload: payload)
+        controlled = SecurityControlledExecutor(executor, self.security)
+        self.assertTrue(controlled.can_execute("jarvis-assistant", "jarvis-assistant", "response"))
+        self.assertEqual(
+            controlled.execute("jarvis-assistant", "jarvis-assistant", "response", "ready"),
+            "ready",
+        )
+        self.assertFalse(
+            self.security.is_allowed(
+                "jarvis-assistant", "execute", "capability:response"
+            )
+        )
+
     def test_denied_execution_creates_request_and_never_runs_before_approval(self):
         agents = AgentRegistry()
         agents.register(Agent("agent-1", "Agent 1"))
