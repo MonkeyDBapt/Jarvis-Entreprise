@@ -897,8 +897,11 @@ class JarvisOrchestrator:
             self._enforce_control(request)
             prepared.append((step, agent, request))
 
+        # A process-wide runtime id is not sufficient here: two concurrent
+        # resume requests in one process must not share a lease owner.
+        lease_owner = f"mission-resume-{uuid4()}"
         self.mission_manager.claim_mission(
-            mission_id, self.runtime_instance_id, lease_seconds=120
+            mission_id, lease_owner, lease_seconds=120
         )
 
         async def maintain_lease() -> None:
@@ -908,7 +911,7 @@ class JarvisOrchestrator:
                     await asyncio.to_thread(
                         self.mission_manager.heartbeat,
                         mission_id,
-                        self.runtime_instance_id,
+                        lease_owner,
                         lease_seconds=120,
                     )
                 except MissionConflictError:
@@ -923,7 +926,7 @@ class JarvisOrchestrator:
                     completed_results.append((step.id, str(excerpt)))
             for step, agent, step_request in prepared:
                 self.mission_manager.start_step(
-                    mission_id, step.id, self.runtime_instance_id
+                    mission_id, step.id, lease_owner
                 )
                 previous = "\n\n".join(
                     f"[{step_id}]\n{output}" for step_id, output in completed_results
@@ -954,7 +957,7 @@ class JarvisOrchestrator:
                     self.mission_manager.fail_step(
                         mission_id,
                         step.id,
-                        self.runtime_instance_id,
+                        lease_owner,
                         "La vérification de l'étape reprise a échoué.",
                     )
                     raise RuntimeError(
@@ -963,7 +966,7 @@ class JarvisOrchestrator:
                 self.mission_manager.complete_step(
                     mission_id,
                     step.id,
-                    self.runtime_instance_id,
+                    lease_owner,
                     {
                         "result_excerpt": result[:4_000],
                         "truncated": len(result) > 4_000,
