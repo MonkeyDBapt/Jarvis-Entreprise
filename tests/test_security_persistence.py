@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 import unittest
 from unittest.mock import patch
 from pathlib import Path
@@ -147,6 +148,36 @@ class PersistentSecurityTests(unittest.TestCase):
             self.security.authorize(
                 "agent-1", "execute", "capability:once", subject_type="agent"
             )
+
+
+    def test_one_time_grant_is_consumed_atomically_across_controllers(self):
+        self.security.allow(
+            "agent-race",
+            "execute",
+            "capability:race",
+            subject_type="agent",
+            remaining_uses=1,
+        )
+        controllers = [
+            SecurityController(store=SecurityStore(self.database))
+            for _ in range(8)
+        ]
+
+        def attempt(controller):
+            try:
+                controller.authorize(
+                    "agent-race",
+                    "execute",
+                    "capability:race",
+                    subject_type="agent",
+                )
+                return True
+            except PermissionError:
+                return False
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            outcomes = list(pool.map(attempt, controllers))
+        self.assertEqual(sum(outcomes), 1)
 
     def test_permission_approval_is_pending_until_owner_approves(self):
         request = self.security.request_approval(
