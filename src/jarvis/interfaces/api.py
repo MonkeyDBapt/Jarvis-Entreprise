@@ -13,7 +13,7 @@ from typing import Any, Callable
 from uuid import uuid4
 
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
-from jarvis.interfaces.ui import content_bytes
+from jarvis.interfaces.ui import content_bytes, legacy_content_bytes, static_asset
 from jarvis.intelligence import ModelCapability, load_model_registry, model_usage_for_selection
 from jarvis.capabilities import BUILTIN_CAPABILITIES
 from jarvis.core import (
@@ -827,6 +827,32 @@ def make_handler(application: ApiApplication):
             self.wfile.write(audio)
 
         def do_GET(self) -> None:  # noqa: N802
+            request_path = urlparse(self.path).path
+            if request_path == "/legacy":
+                data = legacy_content_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            if request_path.startswith("/static/"):
+                asset_path = request_path[len("/static/"):]
+                try:
+                    content_type, data = static_asset(asset_path)
+                except (FileNotFoundError, OSError):
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "static asset not found"})
+                    return
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
             if self.path == "/":
                 data = content_bytes()
                 self.send_response(HTTPStatus.OK)
