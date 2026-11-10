@@ -20,6 +20,7 @@ BUILTIN_CAPABILITIES: tuple[Capability, ...] = (
         description="Return an already-produced JARVIS response.",
         risk_level="low",
         permission_resource="capability:response",
+        requires_permission=False,
     ),
     Capability(
         id="calculator",
@@ -64,5 +65,6 @@ def builtin_capability(capability_id: str) -> Capability:
                 risk_level=capability.risk_level,
                 permission_action=capability.permission_action,
                 permission_resource=capability.permission_resource,
+                requires_permission=capability.requires_permission,
             )
     raise KeyError(capability_id)
