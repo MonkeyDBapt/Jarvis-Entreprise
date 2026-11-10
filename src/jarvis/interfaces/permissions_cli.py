@@ -60,7 +60,7 @@ def _services():
     audit = SQLiteAuditRecorder(directory / "audit.sqlite3")
     token = _load_or_create_owner_approval_token(directory / "owner-approval.token")
     controller = SecurityController(store=store, audit_recorder=audit, approval_token=token)
-    return controller, token
+    return controller, token, audit
 
 
 def _show_request(item: dict[str, object]) -> None:
