@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -72,6 +73,32 @@ class MissionResumeTests(unittest.TestCase):
         self.assertEqual(restored.status, MissionStatus.COMPLETED)
         self.assertEqual(restored.steps[0].status.value, "completed")
         self.assertTrue(restored.steps[0].result["resumed"])
+
+    def test_concurrent_resume_requests_cannot_share_a_lease(self) -> None:
+        class SlowRuntime:
+            def chat(self, message: str, **kwargs) -> str:
+                time.sleep(0.2)
+                return "verified resumed output"
+
+        mission = self.create_mission()
+        first_orchestrator = JarvisOrchestrator(
+            runtime=SlowRuntime(),
+            registry=self.registry,
+            lifecycle=self.lifecycle,
+            mission_manager=self.manager,
+            runtime_instance_id="same-process-runtime",
+        )
+
+        async def run_concurrent():
+            first = asyncio.create_task(first_orchestrator.resume_mission(mission.id))
+            await asyncio.sleep(0.05)
+            with self.assertRaises(MissionConflictError):
+                await self.orchestrator.resume_mission(mission.id)
+            return await first
+
+        result = asyncio.run(run_concurrent())
+        self.assertIn("verified resumed output", result)
+        self.assertEqual(self.manager.get_mission(mission.id).status, MissionStatus.COMPLETED)
 
     def test_resume_rejects_steps_not_explicitly_replay_safe(self) -> None:
         mission = self.create_mission(replay_safe=False)
