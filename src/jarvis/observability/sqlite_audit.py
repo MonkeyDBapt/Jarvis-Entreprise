@@ -17,12 +17,12 @@ from .audit import AuditEvent, AuditEventType
 
 _SENSITIVE_KEYS = ("secret", "token", "password", "credential", "authorization", "api_key", "access_key")
 _SECRET_ASSIGNMENT = re.compile(
-    r"(?i)(\\b(?:access[_-]?token|refresh[_-]?token|api[_-]?key|secret|password|authorization)\\b\\s*[:=]\\s*)(?:Bearer\\s+)?([^\\s,;&]+)"
+    r"(?i)(\b(?:access[_-]?token|refresh[_-]?token|api[_-]?key|secret|password|authorization)\b\s*[:=]\s*)(?:Bearer\s+)?([^\s,;&]+)"
 )
 
 
 def _redact_text(value: str) -> str:
-    return _SECRET_ASSIGNMENT.sub(r"\\1[REDACTED]", value)
+    return _SECRET_ASSIGNMENT.sub(r"\1[REDACTED]", value)
 
 
 def _redact(value: Any) -> Any:
