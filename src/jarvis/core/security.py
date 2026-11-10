@@ -172,9 +172,10 @@ class SecurityController:
     def authorize(
         self, subject_id: str, action: str, resource: str, *,
         subject_type: str = "principal", scope: str = "global",
+        consume: bool = True,
     ) -> None:
-        """Authorize now; one-time grants are consumed atomically at this boundary."""
-        if self.store is None:
+        """Authorize now; optionally consume a one-time grant at the final boundary."""
+        if self.store is None or not consume:
             allowed = self.is_allowed(
                 subject_id, action, resource, subject_type=subject_type, scope=scope
             )
@@ -287,6 +288,7 @@ class SecurityControlledExecutor:
     def execute(
         self, subject_id: str, agent_id: str, capability_id: str, payload=None, *,
         subject_type: str = "principal", scope: str = "global",
+        consume_authorization: bool = True,
     ):
         """Authorize the subject, queue human approval on denial, then delegate."""
         capability = self.executor.capability_registry.get(capability_id)
@@ -295,6 +297,7 @@ class SecurityControlledExecutor:
             self.controller.authorize(
                 subject_id, capability.permission_action, resource,
                 subject_type=subject_type, scope=scope,
+                consume=consume_authorization,
             )
         except PermissionError as exc:
             if self.controller.persistent:
