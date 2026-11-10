@@ -38,6 +38,7 @@ jobs:
           jarvis-session --help
           jarvis-api --help
           jarvis-doctor --help
+          jarvis-permissions --help
 
       - name: Run tests
         run: |
