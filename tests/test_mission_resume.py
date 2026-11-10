@@ -128,6 +128,30 @@ class MissionResumeTests(unittest.TestCase):
         self.assertEqual(restored.status, MissionStatus.PENDING)
         self.assertIsNone(restored.lease_owner)
 
+    def test_runtime_error_releases_safe_step_for_explicit_retry(self) -> None:
+        class FailingRuntime:
+            def chat(self, message: str, **kwargs) -> str:
+                raise RuntimeError("simulated model transport interruption")
+
+        mission = self.create_mission()
+        failing = JarvisOrchestrator(
+            runtime=FailingRuntime(),
+            registry=self.registry,
+            lifecycle=self.lifecycle,
+            mission_manager=self.manager,
+            runtime_instance_id="same-runtime",
+        )
+        with self.assertRaises(RuntimeError):
+            asyncio.run(failing.resume_mission(mission.id))
+        restored = self.manager.get_mission(mission.id)
+        self.assertEqual(restored.status, MissionStatus.PENDING)
+        self.assertIsNone(restored.lease_owner)
+        self.assertEqual(restored.steps[0].status.value, "pending")
+        self.assertIn(
+            "mission.resume_attempt_released",
+            [event.event_type for event in self.manager.list_events(mission.id)],
+        )
+
     def test_failed_verification_never_marks_resumed_step_completed(self) -> None:
         mission = self.create_mission(verification_contains=("must-not-exist",))
         with self.assertRaises(RuntimeError):
