@@ -52,14 +52,14 @@ _SCOPE_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _AGENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$")
 
 _SECURITY_SECRET_PATTERN = re.compile(
-    r"(?i)\\b(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization|credential)\\b\\s*[:=]\\s*(?:Bearer\\s+)?[^\\s,;&]+"
+    r"(?i)\b(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization|credential)\b\s*[:=]\s*(?:Bearer\s+)?[^\s,;&]+"
 )
 
 
 def _safe_security_text(value: object) -> object:
     if not isinstance(value, str):
         return value
-    return _SECURITY_SECRET_PATTERN.sub(r"\\1=[REDACTED]", value)
+    return _SECURITY_SECRET_PATTERN.sub(r"\1=[REDACTED]", value)
 
 
 def _safe_security_record(record: dict[str, Any], fields: tuple[str, ...]) -> dict[str, object]:
