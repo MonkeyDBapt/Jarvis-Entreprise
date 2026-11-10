@@ -176,7 +176,7 @@ export function initSettingsView() {
       parts.push(status.transcription_available ? "Dictée locale disponible" : "Dictée locale non configurée");
       parts.push(status.synthesis_available ? "Synthèse locale disponible" : "Synthèse locale non configurée");
       byId("voice-status").textContent = parts.join(" · ");
-      byId("voice-local-status").textContent = status.synthesis_available ? "Piper local disponible" : "Piper local indisponible";
+      byId("voice-local-status").textContent = status.synthesis_available ? "Tester Piper local" : "Piper local indisponible";
       byId("voice-local-status").disabled = !status.synthesis_available;
     } catch {
       byId("voice-status").textContent = "État vocal local indisponible.";
@@ -201,8 +201,24 @@ export function initSettingsView() {
     if (!speakResponses && "speechSynthesis" in window) window.speechSynthesis.cancel();
     updateVoiceButton();
   });
-  byId("voice-local-status").addEventListener("click", () => {
-    byId("voice-status").textContent = "Piper est disponible localement ; la synthèse locale est exposée par l’API. Le contrôle complet sera activé dans le panneau vocal.";
+  byId("voice-local-status").addEventListener("click", async () => {
+    byId("voice-local-status").disabled = true;
+    byId("voice-status").textContent = "Synthèse locale en cours…";
+    let url = null;
+    try {
+      const audioBlob = await api.synthesize("La synthèse vocale locale de JARVIS Enterprise fonctionne.");
+      url = URL.createObjectURL(audioBlob);
+      const player = new Audio(url);
+      player.onended = () => URL.revokeObjectURL(url);
+      player.onerror = () => URL.revokeObjectURL(url);
+      await player.play();
+      byId("voice-status").textContent = "Piper local a produit un fichier audio.";
+    } catch (error) {
+      if (url) URL.revokeObjectURL(url);
+      byId("voice-status").textContent = "Synthèse locale impossible : " + error.message;
+    } finally {
+      byId("voice-local-status").disabled = false;
+    }
   });
 
   loadPreferences();
