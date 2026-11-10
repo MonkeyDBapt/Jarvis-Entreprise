@@ -1052,11 +1052,12 @@ class MissionManager:
         return self.get_mission(mission_id)
 
     def recover_expired_leases(self) -> list[str]:
-        """Reconcile expired owners without replaying any in-flight external step.
+        """Recover expired mission leases using each step's explicit replay policy.
 
-        Missions with no running step are returned to pending. A running step is
-        quarantined for explicit reconciliation because its external effect may
-        already have happened before the previous process stopped.
+        Only steps explicitly marked replay_safe are returned to pending. Any
+        in-flight step without that explicit guarantee is quarantined for
+        reconciliation because its external effect may already have happened.
+        This method changes durable state only; it never executes or replays work.
         """
         now = _now()
         recovered: list[str] = []
@@ -1068,20 +1069,56 @@ class MissionManager:
             ).fetchall()
             for mission in rows:
                 running_steps = connection.execute(
-                    "SELECT id FROM mission_steps WHERE mission_id = ? AND status = ?",
+                    """SELECT id, replay_safe FROM mission_steps
+                       WHERE mission_id = ? AND status = ?""",
                     (mission["id"], StepStatus.RUNNING.value),
                 ).fetchall()
-                if running_steps:
+                safe_ids = [step["id"] for step in running_steps if bool(step["replay_safe"])]
+                uncertain_ids = [step["id"] for step in running_steps if not bool(step["replay_safe"])]
+                for step_id in safe_ids:
                     connection.execute(
                         """UPDATE mission_steps SET status = ?, error = ?
-                           WHERE mission_id = ? AND status = ?""",
+                           WHERE mission_id = ? AND id = ? AND status = ?""",
+                        (
+                            StepStatus.PENDING.value,
+                            "Lease expired; explicitly replay-safe step returned to pending.",
+                            mission["id"],
+                            step_id,
+                            StepStatus.RUNNING.value,
+                        ),
+                    )
+                    self._event(
+                        connection,
+                        mission["id"],
+                        "step.recovered_replay_safe",
+                        "mission-recovery",
+                        step_id=step_id,
+                        from_status=StepStatus.RUNNING.value,
+                        to_status=StepStatus.PENDING.value,
+                    )
+                for step_id in uncertain_ids:
+                    connection.execute(
+                        """UPDATE mission_steps SET status = ?, error = ?
+                           WHERE mission_id = ? AND id = ? AND status = ?""",
                         (
                             StepStatus.NEEDS_RECONCILIATION.value,
                             "Runtime lease expired while this step was running; external outcome is unknown.",
                             mission["id"],
+                            step_id,
                             StepStatus.RUNNING.value,
                         ),
                     )
+                    self._event(
+                        connection,
+                        mission["id"],
+                        "step.outcome_unknown",
+                        "mission-recovery",
+                        step_id=step_id,
+                        from_status=StepStatus.RUNNING.value,
+                        to_status=StepStatus.NEEDS_RECONCILIATION.value,
+                        payload={"reason": "Expired lease and replay_safe is false."},
+                    )
+                if uncertain_ids:
                     next_status = MissionStatus.WAITING_RECONCILIATION
                     event_type = "mission.recovery_requires_reconciliation"
                 else:
@@ -1099,6 +1136,7 @@ class MissionManager:
                     "mission-recovery",
                     from_status=MissionStatus.RUNNING.value,
                     to_status=next_status.value,
+                    payload={"replay_safe_steps": safe_ids, "uncertain_steps": uncertain_ids},
                 )
                 recovered.append(mission["id"])
         return recovered
