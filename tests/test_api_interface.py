@@ -117,7 +117,9 @@ class ApiInterfaceTests(unittest.TestCase):
                     connection.request("GET", "/v1/missions")
                     response = connection.getresponse()
                     self.assertEqual(response.status, 200)
-                    self.assertEqual(json.loads(response.read())["missions"][0]["id"], mission.id)
+                    listed_ids = [item["id"] for item in json.loads(response.read())["missions"]]
+                    self.assertIn(mission.id, listed_ids)
+                    self.assertIn(resumable.id, listed_ids)
 
                     connection.request("GET", f"/v1/missions/{mission.id}")
                     response = connection.getresponse()
