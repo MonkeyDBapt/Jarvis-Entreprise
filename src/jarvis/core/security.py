@@ -300,11 +300,12 @@ class SecurityControlledExecutor:
         capability = self.executor.capability_registry.get(capability_id)
         resource = capability.permission_resource or f"capability:{capability_id}"
         try:
-            self.controller.authorize(
-                subject_id, capability.permission_action, resource,
-                subject_type=subject_type, scope=scope,
-                consume=consume_authorization,
-            )
+            if capability.requires_permission:
+                self.controller.authorize(
+                    subject_id, capability.permission_action, resource,
+                    subject_type=subject_type, scope=scope,
+                    consume=consume_authorization,
+                )
         except PermissionError as exc:
             if self.controller.persistent:
                 request = self.controller.request_approval(
@@ -324,10 +325,14 @@ class SecurityControlledExecutor:
         """Return whether security and capability assignment both permit execution."""
         capability = self.executor.capability_registry.get(capability_id)
         resource = capability.permission_resource or f"capability:{capability_id}"
-        return self.controller.is_allowed(
-            subject_id, capability.permission_action, resource,
-            subject_type=subject_type, scope=scope,
-        ) and self.executor.can_execute(agent_id, capability_id)
+        authorized = (
+            not capability.requires_permission
+            or self.controller.is_allowed(
+                subject_id, capability.permission_action, resource,
+                subject_type=subject_type, scope=scope,
+            )
+        )
+        return authorized and self.executor.can_execute(agent_id, capability_id)
 
 
 __all__ = [
