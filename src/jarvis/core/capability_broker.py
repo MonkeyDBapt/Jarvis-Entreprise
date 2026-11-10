@@ -293,13 +293,16 @@ class CapabilityBroker:
         candidate = self._inspect(capability_id, agent_id, subject_id, None, subject_type, scope)
         if candidate.status is CapabilityStatus.NOT_FOUND:
             raise KeyError(capability_id)
+        capability = self.capability_registry.get(capability_id)
+        resource = capability.permission_resource or f"capability:{capability_id}"
+        consume_at_dispatch = consume_authorization and not resource.startswith("tool:")
         if candidate.status is CapabilityStatus.UNAUTHORIZED:
             # Let the authoritative executor create a durable pending request.
             # It still denies this attempt; approval never resumes execution.
             return self.security_executor.execute(
                 subject_id, agent_id, capability_id, payload,
                 subject_type=subject_type, scope=scope,
-                consume_authorization=consume_authorization,
+                consume_authorization=consume_at_dispatch,
             )
         if candidate.status in {
             CapabilityStatus.AUTHORIZATION_REQUIRED,
