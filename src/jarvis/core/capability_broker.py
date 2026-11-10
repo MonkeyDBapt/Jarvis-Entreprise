@@ -287,6 +287,7 @@ class CapabilityBroker:
         payload: Any = None,
         subject_type: str = "principal",
         scope: str = "global",
+        consume_authorization: bool = True,
     ) -> Any:
         """Execute after a fresh broker check and the authoritative security check."""
         candidate = self._inspect(capability_id, agent_id, subject_id, None, subject_type, scope)
@@ -298,6 +299,7 @@ class CapabilityBroker:
             return self.security_executor.execute(
                 subject_id, agent_id, capability_id, payload,
                 subject_type=subject_type, scope=scope,
+                consume_authorization=consume_authorization,
             )
         if candidate.status in {
             CapabilityStatus.AUTHORIZATION_REQUIRED,
