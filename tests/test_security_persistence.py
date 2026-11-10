@@ -52,7 +52,7 @@ class PersistentSecurityTests(unittest.TestCase):
 
     def grant(self, *args, **kwargs):
         kwargs["owner_token"] = self.token
-        return self.grant(*args, **kwargs)
+        return self.security.allow(*args, **kwargs)
 
 
     def test_persistent_permission_mutations_require_owner_proof(self):
