@@ -734,7 +734,12 @@ class JarvisOrchestrator:
             raise ValueError(f"L'agent '{agent.id}' n'est pas actif.")
         if capability_id in self._tool_capability_ids:
             # The subject comes from this trusted orchestration call, never from model payload.
-            payload = {"subject_id": subject_id, "tool_payload": payload}
+            payload = {
+                "subject_id": subject_id,
+                "subject_type": subject_type,
+                "scope": scope,
+                "tool_payload": payload,
+            }
         return self.capability_broker.execute(
             subject_id=subject_id,
             agent_id=agent_id,
@@ -742,6 +747,7 @@ class JarvisOrchestrator:
             payload=payload,
             subject_type=subject_type,
             scope=scope,
+            consume_authorization=capability_id not in self._tool_capability_ids,
         )
 
     def can_execute_capability(
