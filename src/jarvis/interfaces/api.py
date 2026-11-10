@@ -1132,69 +1132,6 @@ def make_handler(application: ApiApplication):
                     return
                 self._send_json(HTTPStatus.OK, resumed)
                 return
-            if approval_decision_match is not None:
-                try:
-                    if set(payload) - {"approve", "grant_mode", "duration_seconds", "reason"}:
-                        raise ValueError("Unknown approval decision fields.")
-                    approve = payload.get("approve")
-                    if not isinstance(approve, bool):
-                        raise ValueError("approve must be a boolean.")
-                    mode = payload.get("grant_mode", "once")
-                    if mode not in {"once", "temporary", "permanent"}:
-                        raise ValueError("grant_mode must be once, temporary or permanent.")
-                    duration = payload.get("duration_seconds", 3600)
-                    if isinstance(duration, bool) or not isinstance(duration, int):
-                        raise ValueError("duration_seconds must be an integer.")
-                    reason = payload.get("reason")
-                    if reason is not None and (not isinstance(reason, str) or len(reason) > 1000):
-                        raise ValueError("reason must be a string of at most 1000 characters.")
-                    result = application.decide_security_approval(
-                        unquote(approval_decision_match.group(1)),
-                        approve=approve, grant_mode=mode, duration_seconds=duration, reason=reason,
-                    )
-                except (TypeError, ValueError) as exc:
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-                    return
-                except PermissionError as exc:
-                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
-                    return
-                except KeyError:
-                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "approval request not found"})
-                    return
-                except Exception:
-                    self._send_json(HTTPStatus.CONFLICT, {"error": "Approval decision could not be applied."})
-                    return
-                self._send_json(HTTPStatus.OK, {"approval": result})
-                return
-            if route == "/v1/security/grants":
-                try:
-                    if set(payload) - {"subject_type", "subject_id", "action", "resource", "scope", "expires_in_seconds"}:
-                        raise ValueError("Unknown permission grant fields.")
-                    subject_type = payload.get("subject_type", "principal")
-                    subject_id = payload.get("subject_id")
-                    action = payload.get("action")
-                    resource = payload.get("resource")
-                    scope = payload.get("scope", "global")
-                    expiry = payload.get("expires_in_seconds")
-                    if not all(isinstance(item, str) and item.strip() for item in (subject_type, subject_id, action, resource, scope)):
-                        raise ValueError("subject_type, subject_id, action, resource and scope are required strings.")
-                    if expiry is not None and (isinstance(expiry, bool) or not isinstance(expiry, int)):
-                        raise ValueError("expires_in_seconds must be an integer or null.")
-                    application.create_security_grant(
-                        subject_id, action, resource, subject_type=subject_type,
-                        scope=scope, expires_in_seconds=expiry,
-                    )
-                except (TypeError, ValueError) as exc:
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-                    return
-                except PermissionError as exc:
-                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
-                    return
-                except Exception:
-                    self._send_json(HTTPStatus.CONFLICT, {"error": "Permission grant could not be created."})
-                    return
-                self._send_json(HTTPStatus.CREATED, {"created": True})
-                return
             if route == "/v1/organization" and not application.organization_management_allowed():
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "Organization management is available only on loopback."})
                 return
@@ -1264,6 +1201,69 @@ def make_handler(application: ApiApplication):
                 )
                 return
 
+            if approval_decision_match is not None:
+                try:
+                    if set(payload) - {"approve", "grant_mode", "duration_seconds", "reason"}:
+                        raise ValueError("Unknown approval decision fields.")
+                    approve = payload.get("approve")
+                    if not isinstance(approve, bool):
+                        raise ValueError("approve must be a boolean.")
+                    mode = payload.get("grant_mode", "once")
+                    if mode not in {"once", "temporary", "permanent"}:
+                        raise ValueError("grant_mode must be once, temporary or permanent.")
+                    duration = payload.get("duration_seconds", 3600)
+                    if isinstance(duration, bool) or not isinstance(duration, int):
+                        raise ValueError("duration_seconds must be an integer.")
+                    reason = payload.get("reason")
+                    if reason is not None and (not isinstance(reason, str) or len(reason) > 1000):
+                        raise ValueError("reason must be a string of at most 1000 characters.")
+                    result = application.decide_security_approval(
+                        unquote(approval_decision_match.group(1)),
+                        approve=approve, grant_mode=mode, duration_seconds=duration, reason=reason,
+                    )
+                except (TypeError, ValueError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except KeyError:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "approval request not found"})
+                    return
+                except Exception:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": "Approval decision could not be applied."})
+                    return
+                self._send_json(HTTPStatus.OK, {"approval": result})
+                return
+            if route == "/v1/security/grants":
+                try:
+                    if set(payload) - {"subject_type", "subject_id", "action", "resource", "scope", "expires_in_seconds"}:
+                        raise ValueError("Unknown permission grant fields.")
+                    subject_type = payload.get("subject_type", "principal")
+                    subject_id = payload.get("subject_id")
+                    action = payload.get("action")
+                    resource = payload.get("resource")
+                    scope = payload.get("scope", "global")
+                    expiry = payload.get("expires_in_seconds")
+                    if not all(isinstance(item, str) and item.strip() for item in (subject_type, subject_id, action, resource, scope)):
+                        raise ValueError("subject_type, subject_id, action, resource and scope are required strings.")
+                    if expiry is not None and (isinstance(expiry, bool) or not isinstance(expiry, int)):
+                        raise ValueError("expires_in_seconds must be an integer or null.")
+                    application.create_security_grant(
+                        subject_id, action, resource, subject_type=subject_type,
+                        scope=scope, expires_in_seconds=expiry,
+                    )
+                except (TypeError, ValueError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except Exception:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": "Permission grant could not be created."})
+                    return
+                self._send_json(HTTPStatus.CREATED, {"created": True})
+                return
             if route == "/v1/organization":
                 if set(payload) != {"poles"} or not isinstance(payload.get("poles"), list):
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Request must contain only a 'poles' list."})
