@@ -236,6 +236,7 @@ export function initOrganizationView() {
       const result = await api.saveAgentProfiles(next);
       profiles = Array.isArray(result.agents) ? result.agents : next;
       renderProfiles();
+      renderOrganization();
       clearForm();
       byId("agent-status").textContent = "Profil enregistré. Les capacités déclarées ne sont pas des permissions.";
     } catch (error) {
@@ -255,6 +256,7 @@ export function initOrganizationView() {
       const result = await api.saveAgentProfiles(next);
       profiles = Array.isArray(result.agents) ? result.agents : next;
       renderProfiles();
+      renderOrganization();
       clearForm();
       byId("agent-status").textContent = "Profil supprimé.";
     } catch (error) {
