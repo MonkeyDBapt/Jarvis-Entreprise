@@ -66,7 +66,7 @@ def _show_request(item: dict[str, object]) -> None:
         f"{item['request_id']} | {item['status']} | "
         f"{item['subject_type']}:{item['subject_id']} | "
         f"{item['action']} {item['resource']} | scope={item['scope']} | "
-        f"requested_by={item['requested_by']}"
+        f"kind={item.get('kind', 'permission')} | requested_by={item['requested_by']}"
     )
     if item.get("reason"):
         print(f"  Motif : {item['reason']}")
@@ -109,7 +109,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 2
             _show_request(item)
             if args.command == "approve":
+                if item.get("kind") == "action" and args.mode != "once":
+                    print("Une approbation d'action supervisée est obligatoirement ponctuelle.")
+                    return 2
                 print(f"Portée de l'accord : {args.mode}")
+                if item.get("kind") == "action":
+                    print("Cette validation autorisera une seule reprise de l'action supervisée.")
                 if args.mode == "once":
                     print("Le droit sera consommable une seule fois et expirera après 15 minutes.")
                 elif args.mode == "temporary":
