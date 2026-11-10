@@ -249,6 +249,20 @@ class ApiApplication:
             "created_at": mission.created_at,
             "updated_at": mission.updated_at,
             "revision": mission.revision,
+            "can_resume": (
+                mission.status is MissionStatus.PENDING
+                and any(step.status.value != "completed" for step in mission.steps)
+                and all(
+                    step.status.value == "completed"
+                    or (
+                        step.status.value == "pending"
+                        and step.replay_safe
+                        and step.metadata.get("capability_id") is None
+                        and isinstance(step.metadata.get("agent_id"), str)
+                    )
+                    for step in mission.steps
+                )
+            ),
             "steps": [
                 {
                     "id": step.id,
@@ -257,6 +271,7 @@ class ApiApplication:
                     "attempts": step.attempts,
                     "depends_on": list(step.depends_on),
                     "agent_id": step.metadata.get("agent_id"),
+                    "replay_safe": step.replay_safe,
                     "error": step.error,
                 }
                 for step in mission.steps
