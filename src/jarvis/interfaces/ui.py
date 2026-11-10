@@ -654,6 +654,28 @@ _HTML = r'''<!doctype html>
       });
       item.appendChild(steps);
       if (mission.status === 'pending') {
+        const actions = document.createElement('div');
+        actions.className = 'memory-actions';
+        if (mission.can_resume === true) {
+          const resume = document.createElement('button');
+          resume.type = 'button';
+          resume.textContent = 'Reprendre la mission';
+          resume.addEventListener('click', async () => {
+            if (!window.confirm('Reprendre les étapes sûres de cette mission ? Les appels au modèle peuvent entraîner une nouvelle consommation ou facturation.')) return;
+            resume.disabled = true;
+            try {
+              const response = await fetch('/v1/missions/' + encodeURIComponent(mission.id) + '/resume', {method: 'POST'});
+              const payload = await response.json();
+              if (!response.ok) throw new Error(payload.error || 'Reprise impossible.');
+              missionStatus.textContent = 'Mission reprise : ' + (payload.mission?.status || 'état mis à jour') + '.';
+              await refreshMissions();
+            } catch (error) {
+              missionStatus.textContent = error instanceof Error ? error.message : String(error);
+              resume.disabled = false;
+            }
+          });
+          actions.appendChild(resume);
+        }
         const cancel = document.createElement('button');
         cancel.type = 'button';
         cancel.textContent = 'Annuler la mission';
@@ -670,7 +692,8 @@ _HTML = r'''<!doctype html>
             cancel.disabled = false;
           }
         });
-        item.appendChild(cancel);
+        actions.appendChild(cancel);
+        item.appendChild(actions);
       }
       missionList.appendChild(item);
     });
