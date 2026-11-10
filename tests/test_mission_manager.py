@@ -93,6 +93,27 @@ class MissionManagerTests(unittest.TestCase):
         self.assertEqual(completed.steps[0].result, {"ok": True})
         self.assertEqual(self.manager.list_events(mission.id)[-1].event_type, "mission.completed")
 
+    def test_heartbeat_renews_current_lease_and_records_event(self) -> None:
+        mission = self.create(steps=(MissionStepSpec("only", "Only step", "Do it"),))
+        claimed = self.manager.claim_mission(mission.id, "runtime-a", lease_seconds=5)
+        renewed = self.manager.heartbeat(mission.id, "runtime-a", lease_seconds=60)
+        self.assertGreater(
+            datetime.fromisoformat(renewed.lease_expires_at),
+            datetime.fromisoformat(claimed.lease_expires_at),
+        )
+        self.assertEqual(self.manager.list_events(mission.id)[-1].event_type, "mission.heartbeat")
+
+    def test_expired_lease_owner_cannot_heartbeat(self) -> None:
+        mission = self.create(steps=(MissionStepSpec("only", "Only step", "Do it"),))
+        self.manager.claim_mission(mission.id, "runtime-a")
+        expired = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat()
+        with self.store.transaction() as connection:
+            connection.execute(
+                "UPDATE missions SET lease_expires_at = ? WHERE id = ?", (expired, mission.id)
+            )
+        with self.assertRaises(MissionConflictError):
+            self.manager.heartbeat(mission.id, "runtime-a")
+
     def test_expired_lease_without_running_step_returns_to_pending(self) -> None:
         mission = self.create()
         self.manager.claim_mission(mission.id, "runtime-a")
