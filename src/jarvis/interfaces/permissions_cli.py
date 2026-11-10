@@ -58,8 +58,7 @@ def _services():
     audit = SQLiteAuditRecorder(directory / "audit.sqlite3")
     token = _load_or_create_owner_approval_token(directory / "owner-approval.token")
     controller = SecurityController(store=store, audit_recorder=audit, approval_token=token)
-    controller._owner_token_for_cli = token
-    return controller
+    return controller, token
 
 
 def _show_request(item: dict[str, object]) -> None:
@@ -76,7 +75,7 @@ def _show_request(item: dict[str, object]) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        security = _services()
+        security, owner_token = _services()
         if args.command == "pending":
             requests = security.list_approval_requests(status="pending")
             if not requests:
@@ -122,7 +121,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 1
             result = security.decide_approval(
                 args.request_id,
-                approval_token=security._owner_token_for_cli,
+                approval_token=owner_token,
                 approve=args.command == "approve",
                 grant_mode=getattr(args, "mode", "once"),
                 duration_seconds=getattr(args, "duration_seconds", 3600),
