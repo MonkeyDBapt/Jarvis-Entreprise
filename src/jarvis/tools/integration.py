@@ -54,21 +54,31 @@ class ToolIntegration:
         self.registry.get(tool_id)
         return tool_id in self._adapters
 
-    def can_execute(self, subject_id: str, tool_id: str) -> bool:
+    def can_execute(
+        self, subject_id: str, tool_id: str, *,
+        subject_type: str = "principal", scope: str = "global",
+    ) -> bool:
         tool = self.registry.get(tool_id)
         resource = str(tool.configuration.get("permission_resource", f"tool:{tool_id}"))
         action = str(tool.configuration.get("permission_action", "execute"))
         return bool(
             tool.enabled
             and tool_id in self._adapters
-            and self.security.is_allowed(subject_id, action, resource)
+            and self.security.is_allowed(
+                subject_id, action, resource, subject_type=subject_type, scope=scope
+            )
         )
 
-    def execute(self, subject_id: str, tool_id: str, payload: Any = None) -> Any:
+    def execute(
+        self, subject_id: str, tool_id: str, payload: Any = None, *,
+        subject_type: str = "principal", scope: str = "global",
+    ) -> Any:
         tool = self.registry.get(tool_id)
         resource = str(tool.configuration.get("permission_resource", f"tool:{tool_id}"))
         action = str(tool.configuration.get("permission_action", "execute"))
-        self.security.authorize(subject_id, action, resource)
+        self.security.authorize(
+            subject_id, action, resource, subject_type=subject_type, scope=scope
+        )
         if not tool.enabled:
             raise ToolIntegrationError(f"L'outil '{tool_id}' est désactivé.")
 
@@ -117,6 +127,10 @@ def bind_tool_handler(
         if not isinstance(subject_id, str) or not subject_id.strip():
             raise PermissionError("subject_id est requis pour l'exécution d'un outil.")
         tool_payload = payload.get("tool_payload") if isinstance(payload, dict) else payload
-        return integration.execute(subject_id, tool_id, tool_payload)
+        return integration.execute(
+            subject_id, tool_id, tool_payload,
+            subject_type=payload.get("subject_type", "principal"),
+            scope=payload.get("scope", "global"),
+        )
 
     return handler
