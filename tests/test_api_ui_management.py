@@ -161,7 +161,7 @@ class LocalManagementApiTests(unittest.TestCase):
         status, _, body = self.request("/v1/resources")
         self.assertEqual(status, 200)
         resources = json.loads(body)["resources"]
-        self.assertTrue(any(item["id"] == "custom/system-summary" for item in resources))
+        self.assertTrue(any(item["id"] == "tool/custom/system-summary" for item in resources))
 
     def test_custom_tool_manifest_rejects_arbitrary_adapters(self) -> None:
         status, _, body = self.request(
