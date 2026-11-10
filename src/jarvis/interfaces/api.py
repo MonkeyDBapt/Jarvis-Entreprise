@@ -51,6 +51,25 @@ class ApiValidationError(ValueError):
 _SCOPE_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _AGENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$")
 
+_SECURITY_SECRET_PATTERN = re.compile(
+    r"(?i)\\b(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization|credential)\\b\\s*[:=]\\s*(?:Bearer\\s+)?[^\\s,;&]+"
+)
+
+
+def _safe_security_text(value: object) -> object:
+    if not isinstance(value, str):
+        return value
+    return _SECURITY_SECRET_PATTERN.sub(r"\\1=[REDACTED]", value)
+
+
+def _safe_security_record(record: dict[str, Any], fields: tuple[str, ...]) -> dict[str, object]:
+    return {
+        field: _safe_security_text(record[field])
+        for field in fields
+        if field in record
+    }
+
+
 
 def _optional_agent_id(payload: dict[str, Any]) -> str | None:
     value = payload.get("agent_id")
@@ -339,15 +358,27 @@ class ApiApplication:
             raise PermissionError("Security management is available only on a local runtime API.")
         if status not in {"pending", "approved", "denied", "expired"}:
             raise ValueError("status must be pending, approved, denied or expired")
+        fields = (
+            "request_id", "subject_type", "subject_id", "action", "resource",
+            "scope", "requested_by", "reason", "kind", "status", "created_at", "expires_at",
+        )
         return [
-            dict(item)
+            _safe_security_record(dict(item), fields)
             for item in self._runtime_services.security_controller.list_approval_requests(status=status)
         ]
 
     def get_security_grants(self) -> list[dict[str, object]]:
         if not self.security_management_allowed():
             raise PermissionError("Security management is available only on a local runtime API.")
-        return [dict(item) for item in self._runtime_services.security_controller.list_grants()]
+        fields = (
+            "grant_id", "subject_type", "subject_id", "action", "resource",
+            "scope", "created_at", "created_by", "expires_at", "remaining_uses",
+            "approval_request_id",
+        )
+        return [
+            _safe_security_record(dict(item), fields)
+            for item in self._runtime_services.security_controller.list_grants()
+        ]
 
     def get_security_audit(self, *, limit: int = 50) -> list[dict[str, object]]:
         if not self.security_management_allowed():
