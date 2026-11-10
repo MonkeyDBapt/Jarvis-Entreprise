@@ -51,7 +51,7 @@ Pour les outils, le contrôle externe et le contrôle final de l'intégration pa
 
 ## Approbations humaines
 
-Une tentative refusée sur une frontière persistante crée une demande en attente. Cette demande ne constitue pas un droit et n'autorise aucune exécution.
+Une tentative refusée sur une frontière persistante crée une demande en attente (24 heures par défaut, jusqu'à 7 jours). Cette demande ne constitue pas un droit et n'autorise aucune exécution.
 
 Deux types sont distingués :
 
@@ -67,6 +67,7 @@ Après installation du paquet :
 ```bash
 jarvis-permissions pending
 jarvis-permissions grants
+jarvis-permissions audit --limit 50
 jarvis-permissions approve <request_id> --mode once
 jarvis-permissions approve <request_id> --mode temporary --duration-seconds 3600
 jarvis-permissions approve <request_id> --mode permanent
@@ -79,7 +80,7 @@ Chaque décision de création, d'approbation ou de révocation exige une confirm
 
 ## Audit
 
-Les événements de sécurité, de décision, de révocation et d'approbation sont conservés dans SQLite. Les métadonnées sont récursivement expurgées pour les clés qui évoquent notamment des secrets, jetons, mots de passe, identifiants d'API ou autorisations. Les payloads d'outils ne sont pas ajoutés à l'audit de sécurité.
+Les événements de sécurité, de décision, de révocation et d'approbation sont conservés dans SQLite. Les métadonnées sont récursivement expurgées pour les clés qui évoquent notamment des secrets, jetons, mots de passe, identifiants d'API ou autorisations. Les payloads d'outils ne sont pas ajoutés à l'audit de sécurité. La commande `jarvis-permissions audit` permet de consulter les derniers événements sans afficher les métadonnées sensibles.
 
 L'audit est consultable par les composants qui utilisent le contrat `AuditRecorder`, y compris après redémarrage.
 
