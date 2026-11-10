@@ -119,3 +119,12 @@ Le script choisit une version Python installée comprise entre 3.10 et 3.14, en 
 ## Registre centralisé des services
 
 Le runtime dispose d'un registre central pour découvrir les services existants, suivre leur disponibilité et contrôler explicitement leur cycle de vie. L'enregistrement ne démarre rien ; les dépendances doivent déjà être disponibles et les services externes comme Hermes restent gérés par leur propre runtime. Voir [docs/service-registry.md](docs/service-registry.md).
+
+
+## Permissions persistantes et approbations humaines
+
+Le runtime opérationnel partage un contrôleur de sécurité persistant (SQLite), avec refus par défaut, droits exacts par type de sujet et périmètre, droits temporaires ou permanents, révocation, approbations ponctuelles et audit durable.
+
+La gestion propriétaire locale est disponible avec `jarvis-permissions pending`, `jarvis-permissions grants`, `jarvis-permissions approve`, `jarvis-permissions deny`, `jarvis-permissions grant` et `jarvis-permissions revoke`.
+
+Documentation : [permissions persistantes et approbations](docs/permissions-approvals.md).
