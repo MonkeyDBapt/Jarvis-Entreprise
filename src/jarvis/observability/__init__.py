@@ -1,6 +1,7 @@
 """Observability contracts for JARVIS Enterprise."""
 
 from .audit import AuditEvent, AuditEventType, AuditRecorder
+from .sqlite_audit import SQLiteAuditRecorder
 from .health import HealthCheck, HealthCheckResult, HealthRegistry, HealthStatus, SystemHealth
 from .logging import (
     LogEntry,
@@ -20,6 +21,7 @@ __all__ = [
     "AuditEvent",
     "AuditEventType",
     "AuditRecorder",
+    "SQLiteAuditRecorder",
     "HealthCheck",
     "HealthCheckResult",
     "HealthRegistry",
