@@ -3,14 +3,43 @@
 from __future__ import annotations
 
 import os
+import secrets
 import threading
 from pathlib import Path
 from uuid import uuid4
 from typing import TYPE_CHECKING
 
 from jarvis.integrations import ToolEnvironment, build_tool_environment
+from jarvis.core import SecurityController, SecurityStore
+from jarvis.observability import SQLiteAuditRecorder
 from jarvis.missions import MissionManager, MissionStore
 from .config import data_dir
+
+
+def _load_or_create_owner_approval_token(path: Path) -> str:
+    """Keep the local owner proof outside the repository with owner-only file mode."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        token = path.read_text(encoding="utf-8").strip()
+        if token:
+            return token
+    except FileNotFoundError:
+        pass
+    token = secrets.token_urlsafe(32)
+    try:
+        descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError:
+        token = path.read_text(encoding="utf-8").strip()
+        if not token:
+            raise RuntimeError("Owner approval token file is empty.")
+        return token
+    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+        stream.write(token + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    if os.name == "posix":
+        os.chmod(path, 0o600)
+    return token
 from .hermes_adapter import HermesAdapter
 from .registry import ServiceRegistry, ServiceStatus
 
@@ -49,12 +78,23 @@ class RuntimeServiceContainer:
                 for item in os.getenv("JARVIS_TOOL_ALLOWED_GITHUB_REPOSITORIES", "").split(",")
                 if item.strip()
             }
+        runtime_data = data_dir()
+        self.audit_recorder = SQLiteAuditRecorder(runtime_data / "audit.sqlite3")
+        self.security_store = SecurityStore(runtime_data / "permissions.sqlite3")
+        self.owner_approval_token = _load_or_create_owner_approval_token(
+            runtime_data / "owner-approval.token"
+        )
+        self.security_controller = SecurityController(
+            store=self.security_store,
+            audit_recorder=self.audit_recorder,
+            approval_token=self.owner_approval_token,
+        )
         self.tool_environment: ToolEnvironment = build_tool_environment(
             filesystem_root=resolved_workspace,
             web_allowed_hosts=allowed_hosts,
             github_allowed_repositories=allowed_repositories,
+            security_controller=self.security_controller,
         )
-        self.security_controller = self.tool_environment.security
         self._mission_lock = threading.RLock()
         self._mission_store: MissionStore | None = None
         self._mission_manager: MissionManager | None = None
@@ -62,6 +102,16 @@ class RuntimeServiceContainer:
         self._closed = False
 
         self.service_registry = ServiceRegistry()
+        self.service_registry.register(
+            "security_store",
+            instance=self.security_store,
+            health_check=lambda store: store is self.security_store,
+        )
+        self.service_registry.register(
+            "audit_recorder",
+            instance=self.audit_recorder,
+            health_check=lambda recorder: recorder is self.audit_recorder,
+        )
         self.service_registry.register(
             "tool_environment",
             instance=self.tool_environment,
@@ -122,6 +172,7 @@ class RuntimeServiceContainer:
         return JarvisOrchestrator(
             runtime=self.hermes_adapter,
             security_controller=self.security_controller,
+            audit_recorder=self.audit_recorder,
             mission_manager=self.mission_manager,
             runtime_instance_id=self.instance_id,
         )
