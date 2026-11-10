@@ -55,8 +55,7 @@ export function initMissionsView() {
       detail.append(make("p", "detail-meta", "ID : " + mission.id + " · Statut : " + (statusLabels[mission.status] || mission.status) + " · Mise à jour : " + (mission.updated_at || "inconnue")));
       if (mission.error) detail.append(make("p", "message error", mission.error));
 
-      const stepsTitle = make("h4", "", "Étapes");
-      stepsTitle.style.margin = "18px 0 8px";
+      const stepsTitle = make("h4", "detail-subheading", "Étapes");
       detail.append(stepsTitle);
       const steps = make("div", "step-list");
       for (const step of (mission.steps || [])) {
@@ -71,8 +70,7 @@ export function initMissionsView() {
       if (!steps.childElementCount) steps.append(make("p", "muted small", "Aucune étape détaillée."));
       detail.append(steps);
 
-      const eventsTitle = make("h4", "", "Chronologie des événements");
-      eventsTitle.style.margin = "18px 0 8px";
+      const eventsTitle = make("h4", "detail-subheading", "Chronologie des événements");
       detail.append(eventsTitle);
       const events = make("div", "event-list");
       for (const event of (eventData.events || [])) {
