@@ -206,6 +206,10 @@ class ApiApplication:
                 orchestrator_factory=self._runtime_services.create_orchestrator,
                 tool_environment=self._runtime_services.tool_environment,
             )
+    def start(self) -> None:
+        """Initialize durable mission recovery before the HTTP server accepts requests."""
+        if self._runtime_services is not None:
+            self._runtime_services.mission_manager
 
     def close(self) -> None:
         """Release process-scoped runtime services during application shutdown."""
@@ -245,6 +249,20 @@ class ApiApplication:
             "created_at": mission.created_at,
             "updated_at": mission.updated_at,
             "revision": mission.revision,
+            "can_resume": (
+                mission.status is MissionStatus.PENDING
+                and any(step.status.value != "completed" for step in mission.steps)
+                and all(
+                    step.status.value == "completed"
+                    or (
+                        step.status.value == "pending"
+                        and step.replay_safe
+                        and step.metadata.get("capability_id") is None
+                        and isinstance(step.metadata.get("agent_id"), str)
+                    )
+                    for step in mission.steps
+                )
+            ),
             "steps": [
                 {
                     "id": step.id,
@@ -253,6 +271,7 @@ class ApiApplication:
                     "attempts": step.attempts,
                     "depends_on": list(step.depends_on),
                     "agent_id": step.metadata.get("agent_id"),
+                    "replay_safe": step.replay_safe,
                     "error": step.error,
                 }
                 for step in mission.steps
@@ -299,6 +318,15 @@ class ApiApplication:
             mission_id, actor_id="local-user"
         )
         return self._mission_payload(mission)
+
+    async def resume_mission(self, mission_id: str) -> dict[str, object]:
+        """Resume only explicitly replay-safe work after a local operator request."""
+        if not self.mission_management_allowed():
+            raise PermissionError("Mission management is available only on a local runtime API.")
+        orchestrator = self._runtime_services.create_orchestrator()
+        result = await orchestrator.resume_mission(mission_id)
+        mission = self._runtime_services.mission_manager.get_mission(mission_id)
+        return {"mission": self._mission_payload(mission), "result": result}
 
     def organization_management_allowed(self) -> bool:
         """Only expose organizational configuration over a loopback-bound API."""
@@ -955,13 +983,14 @@ def make_handler(application: ApiApplication):
         def do_POST(self) -> None:  # noqa: N802
             route = urlparse(self.path).path
             mission_cancel_match = re.fullmatch(r"/v1/missions/([^/]+)/cancel", route)
+            mission_resume_match = re.fullmatch(r"/v1/missions/([^/]+)/resume", route)
             if route not in {
                 "/v1/requests",
                 "/v1/memories",
                 "/v1/organization",
                 "/v1/voice/transcribe",
                 "/v1/voice/synthesize",
-            } and mission_cancel_match is None:
+            } and mission_cancel_match is None and mission_resume_match is None:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
                 return
             if mission_cancel_match is not None:
@@ -977,6 +1006,25 @@ def make_handler(application: ApiApplication):
                     self._send_json(HTTPStatus.CONFLICT, {"error": str(exc)})
                     return
                 self._send_json(HTTPStatus.OK, mission)
+                return
+            if mission_resume_match is not None:
+                if not self._trusted_loopback_request() or not application.mission_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission resume is available only to same-origin loopback requests."})
+                    return
+                try:
+                    resumed = asyncio.run(
+                        application.resume_mission(unquote(mission_resume_match.group(1)))
+                    )
+                except KeyError:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "mission not found"})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except Exception as exc:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": str(exc)})
+                    return
+                self._send_json(HTTPStatus.OK, resumed)
                 return
             if route == "/v1/organization" and not application.organization_management_allowed():
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "Organization management is available only on loopback."})
@@ -1284,6 +1332,7 @@ def create_server(
     resolved_port = bind_port() if port is None else port
     app = application or ApiApplication(memory_api_host=resolved_host)
     app.configure_memory_api_host(resolved_host)
+    app.start()
     return _JarvisHTTPServer((resolved_host, resolved_port), make_handler(app), app)
 
 

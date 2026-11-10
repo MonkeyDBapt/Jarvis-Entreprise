@@ -8,11 +8,11 @@ Le Mission Manager devient un service détenu par le runtime du processus. Il su
 
 Au démarrage de l'API locale :
 
-1. le conteneur de services crée le store SQLite dédié ;
-2. il crée le Mission Manager ;
-3. à la première utilisation, il ouvre le store et récupère les baux expirés des anciennes instances ;
+1. le conteneur de services est créé ;
+2. l'API initialise explicitement le Mission Manager, qui ouvre le store SQLite dédié ;
+3. avant de servir les requêtes, le Mission Manager récupère les baux expirés des anciennes instances ;
 4. il crée les orchestrateurs de requête en leur injectant le même Mission Manager ;
-5. à l'arrêt du serveur, le conteneur ferme le store s'il a été ouvert.
+5. à l'arrêt du serveur, le conteneur ferme le store.
 
 Chaque requête conserve son propre orchestrateur et son propre workflow MAF. Seul le service de missions est partagé.
 
@@ -32,7 +32,7 @@ Un heartbeat renouvelle le bail pendant les opérations longues. En cas d'erreur
 
 ## Consultation locale
 
-L'API loopback expose `GET /v1/missions`, `GET /v1/missions/{id}`, `GET /v1/missions/{id}/events` et `POST /v1/missions/{id}/cancel`. L'interface Web affiche l'historique des missions et permet de demander leur annulation. L'annulation est autorisée uniquement pour une mission en attente. Une mission active est refusée tant qu'un mécanisme d'arrêt coopératif ne permet pas de confirmer l'interruption réelle de ses actions.
+L'API loopback expose `GET /v1/missions`, `GET /v1/missions/{id}`, `GET /v1/missions/{id}/events`, `POST /v1/missions/{id}/cancel` et `POST /v1/missions/{id}/resume`. La reprise est une action explicite locale, jamais déclenchée automatiquement au démarrage. L'annulation est autorisée uniquement pour une mission en attente. Une mission active est refusée tant qu'un mécanisme d'arrêt coopératif ne permet pas de confirmer l'interruption réelle de ses actions.
 
 ## Données conservées
 
@@ -42,12 +42,20 @@ Le store conserve l'objectif, les prompts des étapes, les dépendances, les sta
 
 Les objectifs et prompts sont tronqués aux limites du store ; les extraits de résultats sont limités à 4 000 caractères. Les secrets ne doivent pas être placés dans les prompts ou les métadonnées de mission.
 
+## Récupération et reprise explicite
+
+Au démarrage de l'API, les baux expirés sont récupérés sans exécuter de travail. Une étape interrompue revient à `pending` uniquement si `replay_safe=true`. Toute étape non déclarée sûre passe à `needs_reconciliation`; la mission reste bloquée jusqu'à une décision explicite de réconciliation.
+
+La reprise s'effectue par `POST /v1/missions/{id}/resume`, réservé aux requêtes loopback de même origine. Avant de prendre le bail, JARVIS vérifie que la mission est en attente, que chaque étape restante est explicitement rejouable, que son agent est toujours enregistré et actif, que l'étape ne porte aucune capacité externe et que le contexte d'autorisation peut être réévalué. Les étapes sont ensuite exécutées séquentiellement dans l'ordre persisté, en conservant les résultats des étapes terminées et en vérifiant chaque nouvelle sortie avant de l'enregistrer. Si une tentative s'interrompt pendant une étape modèle sûre, son bail est libéré et l'étape revient à `pending` pour une nouvelle reprise explicite ; une transition terminale ou une perte du bail n'est jamais écrasée.
+
+Les étapes avec capacité, les étapes dont l'agent n'est plus disponible, les étapes non explicitement sûres et les contextes d'autonomie ou de sélection de modèle non persistés ne sont pas rejoués. Elles nécessitent une réconciliation ou une nouvelle planification. Le contexte de session conversationnelle n'est pas restauré afin d'éviter d'ajouter silencieusement des messages en double à une session existante. La sélection automatique du modèle peut être recalculée à partir de la configuration courante. Une reprise explicite peut relancer un appel au fournisseur de modèle et donc entraîner une nouvelle consommation ou facturation ; l'action de reprise reste volontairement déclenchée par l'utilisateur.
+
 ## Limites restantes
 
-- Les missions sont suivies et persistées, mais leur reprise après redémarrage n'est pas encore un worker autonome : les missions en attente nécessitent encore une orchestration de reprise.
-- Les étapes incertaines sont bloquées jusqu'à une réconciliation explicite.
-- Les permissions et grants de capacités ne sont pas persistés par cette intégration.
+- Les étapes incertaines restent bloquées jusqu'à une réconciliation explicite.
+- Les permissions et grants de capacités ne sont pas persistés ; les contrôles d'autorisation sont réévalués à la reprise et les étapes de capacité ne sont jamais rejouées.
 - Les missions ne déclenchent pas encore des agents isolés dans des processus séparés.
+- La reprise est explicite et locale ; aucun worker autonome ne reprend des missions sans intervention de l'utilisateur.
 
 ## Validation attendue
 

@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import asyncio
-from concurrent.futures import ThreadPoolExecutor
+import tempfile
 import threading
 import time
-import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -75,6 +76,38 @@ class RuntimeServiceContainerTests(unittest.TestCase):
                     )
                 finally:
                     services.close()
+
+    def test_api_application_recovers_missions_during_startup(self) -> None:
+        from jarvis.interfaces.api import ApiApplication
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict("os.environ", {"JARVIS_DATA_DIR": directory}):
+                store = MissionStore(Path(directory) / "missions.sqlite3")
+                manager = MissionManager(store)
+                mission = manager.create_mission(
+                    "Recover at API startup",
+                    (MissionStepSpec("safe", "Read-only step", "Analyze", replay_safe=True),),
+                    owner_id="local-user",
+                )
+                manager.claim_mission(mission.id, "previous-runtime")
+                manager.start_step(mission.id, "safe", "previous-runtime")
+                expired = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat()
+                with store.transaction() as connection:
+                    connection.execute(
+                        "UPDATE missions SET lease_expires_at = ? WHERE id = ?",
+                        (expired, mission.id),
+                    )
+                manager.close()
+
+                application = ApiApplication()
+                try:
+                    application.start()
+                    self.assertIsNotNone(application._runtime_services._mission_manager)
+                    recovered = application._runtime_services.mission_manager.get_mission(mission.id)
+                    self.assertEqual(recovered.status, MissionStatus.PENDING)
+                    self.assertEqual(recovered.steps[0].status.value, "pending")
+                finally:
+                    application.close()
 
     def test_interrupted_step_is_quarantined_for_reconciliation(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
