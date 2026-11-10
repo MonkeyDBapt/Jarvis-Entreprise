@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -14,6 +16,13 @@ from .audit import AuditEvent, AuditEventType
 
 
 _SENSITIVE_KEYS = ("secret", "token", "password", "credential", "authorization", "api_key", "access_key")
+_SECRET_ASSIGNMENT = re.compile(
+    r"(?i)(\\b(?:access[_-]?token|refresh[_-]?token|api[_-]?key|secret|password|authorization)\\b\\s*[:=]\\s*)(?:Bearer\\s+)?([^\\s,;&]+)"
+)
+
+
+def _redact_text(value: str) -> str:
+    return _SECRET_ASSIGNMENT.sub(r"\\1[REDACTED]", value)
 
 
 def _redact(value: Any) -> Any:
@@ -24,7 +33,9 @@ def _redact(value: Any) -> Any:
         }
     if isinstance(value, (list, tuple)):
         return [_redact(item) for item in value]
-    if isinstance(value, (str, int, float, bool)) or value is None:
+    if isinstance(value, str):
+        return _redact_text(value)
+    if isinstance(value, (int, float, bool)) or value is None:
         return value
     return f"<{type(value).__name__}>"
 
@@ -65,6 +76,8 @@ class SQLiteAuditRecorder:
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_audit_events_correlation ON audit_events(correlation_id, trace_id)"
             )
+        if os.name == "posix":
+            os.chmod(self.path, 0o600)
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=30, isolation_level=None)
@@ -104,7 +117,7 @@ class SQLiteAuditRecorder:
                     event.correlation_id,
                     event.trace_id,
                     event.outcome,
-                    event.reason,
+                    _redact_text(event.reason) if event.reason is not None else None,
                     metadata,
                 ),
             )
