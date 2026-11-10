@@ -1,0 +1,355 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from jarvis.core import (
+    Agent,
+    AgentRegistry,
+    ApprovalRequiredError,
+    Capability,
+    CapabilityAssignmentManager,
+    CapabilityRegistry,
+    SecurityController,
+    SecurityControlledExecutor,
+    SecurityStore,
+    Tool,
+    ToolRegistry,
+)
+from jarvis.observability import AuditEvent, AuditEventType, SQLiteAuditRecorder
+from jarvis.tools.integration import ToolIntegration
+
+
+class _Adapter:
+    tool_id = "tool.read"
+
+    def execute(self, payload=None):
+        return {"received": payload}
+
+
+class PersistentSecurityTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.database = Path(self.directory.name) / "permissions.sqlite3"
+        self.audit_database = Path(self.directory.name) / "audit.sqlite3"
+        self.token = "test-owner-approval-token"
+        self.audit = SQLiteAuditRecorder(self.audit_database)
+        self.store = SecurityStore(self.database)
+        self.security = SecurityController(
+            store=self.store,
+            audit_recorder=self.audit,
+            approval_token=self.token,
+        )
+
+    def test_grants_survive_controller_and_store_recreation(self):
+        self.security.allow(
+            "finance-team",
+            "execute",
+            "tool:github_read",
+            subject_type="team",
+            scope="project:finance",
+        )
+
+        reopened = SecurityController(store=SecurityStore(self.database))
+        self.assertTrue(
+            reopened.is_allowed(
+                "finance-team",
+                "execute",
+                "tool:github_read",
+                subject_type="team",
+                scope="project:finance",
+            )
+        )
+        self.assertFalse(
+            reopened.is_allowed(
+                "finance-team",
+                "execute",
+                "tool:github_read",
+                subject_type="principal",
+                scope="project:finance",
+            )
+        )
+        self.assertFalse(
+            reopened.is_allowed(
+                "finance-team",
+                "execute",
+                "tool:github_read",
+                subject_type="team",
+                scope="global",
+            )
+        )
+
+    def test_expired_and_revoked_grants_are_denied(self):
+        self.security.allow(
+            "agent-1",
+            "execute",
+            "capability:search",
+            subject_type="agent",
+            expires_at="2000-01-01T00:00:00+00:00",
+        )
+        self.assertFalse(
+            self.security.is_allowed(
+                "agent-1", "execute", "capability:search", subject_type="agent"
+            )
+        )
+
+        self.security.allow(
+            "agent-1", "execute", "capability:search", subject_type="agent"
+        )
+        self.assertTrue(
+            self.security.is_allowed(
+                "agent-1", "execute", "capability:search", subject_type="agent"
+            )
+        )
+        self.security.revoke(
+            "agent-1", "execute", "capability:search", subject_type="agent"
+        )
+        self.assertFalse(
+            self.security.is_allowed(
+                "agent-1", "execute", "capability:search", subject_type="agent"
+            )
+        )
+        self.assertTrue(
+            any(item["revoked_at"] for item in self.store.list_grants(include_revoked=True))
+        )
+
+    def test_one_time_grant_is_consumed_only_at_final_boundary(self):
+        self.security.allow(
+            "agent-1",
+            "execute",
+            "capability:once",
+            subject_type="agent",
+            remaining_uses=1,
+        )
+        self.security.authorize(
+            "agent-1", "execute", "capability:once",
+            subject_type="agent", consume=False,
+        )
+        self.assertTrue(
+            self.security.is_allowed(
+                "agent-1", "execute", "capability:once", subject_type="agent"
+            )
+        )
+        self.security.authorize(
+            "agent-1", "execute", "capability:once", subject_type="agent"
+        )
+        self.assertFalse(
+            self.security.is_allowed(
+                "agent-1", "execute", "capability:once", subject_type="agent"
+            )
+        )
+        with self.assertRaises(PermissionError):
+            self.security.authorize(
+                "agent-1", "execute", "capability:once", subject_type="agent"
+            )
+
+    def test_permission_approval_is_pending_until_owner_approves(self):
+        request = self.security.request_approval(
+            "agent-1",
+            "execute",
+            "capability:search",
+            subject_type="agent",
+            requested_by="agent-1",
+            reason="Test request",
+        )
+        self.assertFalse(
+            self.security.is_allowed(
+                "agent-1", "execute", "capability:search", subject_type="agent"
+            )
+        )
+        with self.assertRaises(PermissionError):
+            self.security.decide_approval(
+                request["request_id"],
+                approval_token="wrong-token",
+                approve=True,
+            )
+
+        approved = self.security.decide_approval(
+            request["request_id"],
+            approval_token=self.token,
+            approve=True,
+            grant_mode="once",
+        )
+        self.assertEqual(approved["status"], "approved")
+        self.assertTrue(
+            self.security.is_allowed(
+                "agent-1", "execute", "capability:search", subject_type="agent"
+            )
+        )
+        self.security.authorize(
+            "agent-1", "execute", "capability:search", subject_type="agent"
+        )
+        self.assertFalse(
+            self.security.is_allowed(
+                "agent-1", "execute", "capability:search", subject_type="agent"
+            )
+        )
+
+    def test_supervised_action_approval_does_not_create_permission(self):
+        request = self.security.request_approval(
+            "agent-1",
+            "publish",
+            "project:release",
+            subject_type="agent",
+            scope="project:release",
+            kind="action",
+            reason="Supervised operation",
+        )
+        with self.assertRaises(ValueError):
+            self.security.decide_approval(
+                request["request_id"],
+                approval_token=self.token,
+                approve=True,
+                grant_mode="permanent",
+            )
+        # The rejected decision must leave the request pending.
+        self.assertEqual(
+            self.security.list_approval_requests(status="pending")[0]["request_id"],
+            request["request_id"],
+        )
+        self.security.decide_approval(
+            request["request_id"],
+            approval_token=self.token,
+            approve=True,
+            grant_mode="once",
+        )
+        self.assertFalse(
+            self.security.is_allowed(
+                "agent-1",
+                "publish",
+                "project:release",
+                subject_type="agent",
+                scope="project:release",
+            )
+        )
+        self.assertTrue(
+            self.security.consume_action_approval(
+                "agent-1",
+                "publish",
+                "project:release",
+                subject_type="agent",
+                scope="project:release",
+            )
+        )
+        self.assertFalse(
+            self.security.consume_action_approval(
+                "agent-1",
+                "publish",
+                "project:release",
+                subject_type="agent",
+                scope="project:release",
+            )
+        )
+
+    def test_pending_requests_are_deduplicated(self):
+        first = self.security.request_approval(
+            "agent-1", "execute", "capability:search", subject_type="agent"
+        )
+        second = self.security.request_approval(
+            "agent-1", "execute", "capability:search", subject_type="agent"
+        )
+        self.assertEqual(first["request_id"], second["request_id"])
+
+    def test_denied_execution_creates_request_and_never_runs_before_approval(self):
+        agents = AgentRegistry()
+        agents.register(Agent("agent-1", "Agent 1"))
+        capabilities = CapabilityRegistry()
+        capabilities.register(
+            Capability(
+                "search",
+                "Search",
+                permission_action="execute",
+                permission_resource="capability:search",
+            )
+        )
+        assignment = CapabilityAssignmentManager(agents, capabilities)
+        assignment.assign("agent-1", "search")
+        from jarvis.core.capability_execution import CapabilityExecutor
+
+        executor = CapabilityExecutor(agents, capabilities, assignment)
+        calls = []
+        executor.register_handler("search", lambda value: calls.append(value) or "done")
+        controlled = SecurityControlledExecutor(executor, self.security)
+
+        with self.assertRaises(ApprovalRequiredError) as raised:
+            controlled.execute("agent-1", "agent-1", "search", {"query": "test"})
+        self.assertEqual(calls, [])
+        pending = self.security.list_approval_requests(status="pending")
+        self.assertEqual(pending[0]["request_id"], raised.exception.request_id)
+
+        self.security.decide_approval(
+            raised.exception.request_id,
+            approval_token=self.token,
+            approve=True,
+            grant_mode="once",
+        )
+        self.assertEqual(
+            controlled.execute("agent-1", "agent-1", "search", {"query": "test"}),
+            "done",
+        )
+        self.assertEqual(calls, [{"query": "test"}])
+        with self.assertRaises(ApprovalRequiredError):
+            controlled.execute("agent-1", "agent-1", "search", {"query": "again"})
+        self.assertEqual(calls, [{"query": "test"}])
+
+    def test_tool_boundary_consumes_the_single_use_grant_once(self):
+        registry = ToolRegistry()
+        registry.register(
+            Tool(
+                id="tool.read",
+                name="Read tool",
+                configuration={
+                    "permission_action": "read",
+                    "permission_resource": "tool:read",
+                },
+            )
+        )
+        integration = ToolIntegration(registry, self.security)
+        integration.register_adapter(_Adapter())
+        self.security.allow(
+            "agent-1",
+            "read",
+            "tool:read",
+            subject_type="agent",
+            remaining_uses=1,
+        )
+        # The outer capability boundary checks without consuming; the tool
+        # integration is the final boundary and consumes the one-time grant.
+        self.security.authorize(
+            "agent-1", "read", "tool:read",
+            subject_type="agent", consume=False,
+        )
+        self.assertEqual(
+            integration.execute(
+                "agent-1", "tool.read", {"path": "safe.txt"}, subject_type="agent"
+            ),
+            {"received": {"path": "safe.txt"}},
+        )
+        with self.assertRaises(PermissionError):
+            integration.execute(
+                "agent-1", "tool.read", {"path": "safe.txt"}, subject_type="agent"
+            )
+
+    def test_audit_is_persistent_and_redacts_secret_metadata(self):
+        event = AuditEvent.new(
+            AuditEventType.CONFIGURED,
+            "test.audit",
+            "security",
+            metadata={
+                "api_token": "must-not-persist",
+                "nested": {"password": "also-secret", "safe": "visible"},
+            },
+        )
+        self.audit.record(event)
+        reopened = SQLiteAuditRecorder(self.audit_database)
+        stored = reopened.events()[0].metadata
+        self.assertEqual(stored["api_token"], "[REDACTED]")
+        self.assertEqual(stored["nested"]["password"], "[REDACTED]")
+        self.assertEqual(stored["nested"]["safe"], "visible")
+        self.assertNotIn("must-not-persist", str(stored))
+
+
+if __name__ == "__main__":
+    unittest.main()
