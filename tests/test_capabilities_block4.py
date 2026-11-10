@@ -40,26 +40,47 @@ class CapabilityBlockTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             executor.execute(agent.id, capability.id, "2+2")
 
-    def test_operational_agent_prepares_all_builtin_capabilities_with_security(self) -> None:
+    def test_operational_agent_prepares_capabilities_without_implicit_permissions(self) -> None:
         orchestrator = JarvisOrchestrator()
         operational = create_first_operational_agent(orchestrator)
         operational.prepare()
 
-        for capability_id, payload, expected in (
-            ("response", "hello", "hello"),
-            ("calculator", "6 * 7", 42),
-        ):
-            self.assertTrue(
-                orchestrator.can_execute_capability(
-                    operational.definition.id,
-                    operational.definition.id,
-                    capability_id,
-                )
+        self.assertTrue(
+            orchestrator.can_execute_capability(
+                operational.definition.id,
+                operational.definition.id,
+                "response",
             )
-            self.assertEqual(
-                operational.execute_capability(payload, capability_id=capability_id),
-                expected,
+        )
+        self.assertEqual(
+            operational.execute_capability("hello", capability_id="response"),
+            "hello",
+        )
+
+        self.assertFalse(
+            orchestrator.can_execute_capability(
+                operational.definition.id,
+                operational.definition.id,
+                "calculator",
             )
+        )
+        with self.assertRaises(PermissionError):
+            operational.execute_capability("6 * 7", capability_id="calculator")
+
+        orchestrator.security_controller.allow(
+            operational.definition.id, "execute", "capability:calculator"
+        )
+        self.assertTrue(
+            orchestrator.can_execute_capability(
+                operational.definition.id,
+                operational.definition.id,
+                "calculator",
+            )
+        )
+        self.assertEqual(
+            operational.execute_capability("6 * 7", capability_id="calculator"),
+            42,
+        )
 
 
 if __name__ == "__main__":
