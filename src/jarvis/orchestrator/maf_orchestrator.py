@@ -881,6 +881,9 @@ class JarvisOrchestrator:
                 user_id=mission.owner_id,
                 project_id=mission.project_id,
                 planning=False,
+                max_iterations=int(resume_context.get("max_iterations", 20)),
+                max_resource_attempts=int(resume_context.get("max_resource_attempts", 2)),
+                timeout=resume_context.get("timeout"),
                 correlation_id=str(mission.metadata.get("correlation_id") or ""),
                 trace_id=str(mission.metadata.get("trace_id") or ""),
                 subject_id=resume_context.get("subject_id"),
@@ -1150,6 +1153,8 @@ class JarvisOrchestrator:
                         request.autonomy_policy is None
                         and request.autonomy_evidence is None
                         and request.autonomy_context is None
+                        and request.model_usage is None
+                        and request.model_controls is None
                     )
                     mission_steps = tuple(
                         MissionStepSpec(
@@ -1189,6 +1194,9 @@ class JarvisOrchestrator:
                                 "action": request.action,
                                 "resource": request.resource,
                                 "authorization_scope": request.authorization_scope,
+                                "max_iterations": request.max_iterations,
+                                "max_resource_attempts": request.max_resource_attempts,
+                                "timeout": request.timeout,
                             },
                         },
                     )
