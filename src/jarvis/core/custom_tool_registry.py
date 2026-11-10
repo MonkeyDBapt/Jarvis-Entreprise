@@ -65,7 +65,7 @@ def save_custom_tool_manifest(
     if not isinstance(document, dict):
         raise ValueError("Le registre d'outils doit être un objet JSON.")
     try:
-        serialized = json.dumps(document, ensure_ascii=False, indent=2) + "\\n"
+        serialized = json.dumps(document, ensure_ascii=False, indent=2) + "\n"
     except (TypeError, ValueError, RecursionError, UnicodeError) as exc:
         raise ValueError("Le registre d'outils ne peut pas être sérialisé en JSON.") from exc
     if len(serialized.encode("utf-8")) > MAX_FILE_BYTES:
@@ -76,7 +76,7 @@ def save_custom_tool_manifest(
     temporary_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", newline="\\n",
+            mode="w", encoding="utf-8", newline="\n",
             prefix=config_path.name + ".", suffix=".tmp",
             dir=config_path.parent, delete=False,
         ) as handle:
