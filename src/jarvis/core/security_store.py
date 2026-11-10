@@ -25,6 +25,20 @@ def _validate_text(value: str, field: str) -> str:
     return value.strip()
 
 
+def _normalize_expiry(value: str | None) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise TypeError("expires_at must be an ISO-8601 string or None")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("expires_at must be a valid ISO-8601 timestamp") from exc
+    if parsed.tzinfo is None:
+        raise ValueError("expires_at must include a timezone")
+    return parsed.astimezone(timezone.utc).isoformat(timespec="microseconds")
+
+
 class SecurityStore:
     """SQLite-backed, exact-match permission and approval repository.
 
@@ -148,10 +162,9 @@ class SecurityStore:
         resource = _validate_text(resource, "resource")
         scope = _validate_text(scope, "scope")
         created_by = _validate_text(created_by, "created_by")
-        if expires_at is not None and not isinstance(expires_at, str):
-            raise TypeError("expires_at must be an ISO-8601 string or None")
+        expires_at = _normalize_expiry(expires_at)
         if remaining_uses is not None and (
-            not isinstance(remaining_uses, int) or remaining_uses < 1
+            isinstance(remaining_uses, bool) or not isinstance(remaining_uses, int) or remaining_uses < 1
         ):
             raise ValueError("remaining_uses must be a positive integer or None")
         grant_id = uuid4().hex
@@ -179,6 +192,9 @@ class SecurityStore:
         values: list[Any] = []
         if not include_revoked:
             clauses.append("revoked_at IS NULL")
+            clauses.append("(expires_at IS NULL OR expires_at > ?)")
+            clauses.append("(remaining_uses IS NULL OR remaining_uses > 0)")
+            values.append(_now())
         if subject_id is not None:
             clauses.append("subject_id = ?")
             values.append(_validate_text(subject_id, "subject_id"))
