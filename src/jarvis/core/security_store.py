@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import RLock
@@ -44,8 +45,16 @@ class SecurityStore:
         connection.execute("PRAGMA busy_timeout = 30000")
         return connection
 
+    @contextmanager
+    def _connection(self):
+        connection = self._connect()
+        try:
+            yield connection
+        finally:
+            connection.close()
+
     def _initialize(self) -> None:
-        with self._lock, self._connect() as connection:
+        with self._lock, self._connection() as connection:
             connection.execute("PRAGMA journal_mode = WAL")
             connection.executescript(
                 """
@@ -123,7 +132,7 @@ class SecurityStore:
         ):
             raise ValueError("remaining_uses must be a positive integer or None")
         grant_id = uuid4().hex
-        with self._lock, self._connect() as connection:
+        with self._lock, self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(
                 """INSERT INTO security_grants
@@ -153,7 +162,7 @@ class SecurityStore:
         if clauses:
             query += " WHERE " + " AND ".join(clauses)
         query += " ORDER BY created_at, grant_id"
-        with self._connect() as connection:
+        with self._connection() as connection:
             return tuple(self._grant(row) for row in connection.execute(query, values).fetchall())
 
     def is_allowed(
@@ -162,7 +171,7 @@ class SecurityStore:
     ) -> bool:
         subject_type, subject_id = self._validate_subject(subject_type, subject_id)
         now = _now()
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute(
                 """SELECT 1 FROM security_grants
                 WHERE subject_type = ? AND subject_id = ? AND action = ?
@@ -181,7 +190,7 @@ class SecurityStore:
     ) -> dict[str, Any] | None:
         subject_type, subject_id = self._validate_subject(subject_type, subject_id)
         now = _now()
-        with self._lock, self._connect() as connection:
+        with self._lock, self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 """SELECT * FROM security_grants
@@ -212,7 +221,7 @@ class SecurityStore:
         resource: str, scope: str = "global",
     ) -> int:
         subject_type, subject_id = self._validate_subject(subject_type, subject_id)
-        with self._lock, self._connect() as connection:
+        with self._lock, self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             cursor = connection.execute(
                 """UPDATE security_grants SET revoked_at = ?
@@ -238,7 +247,7 @@ class SecurityStore:
             raise ValueError("expires_in_seconds must be between 1 and 604800")
         now = datetime.now(timezone.utc)
         expires = (now + timedelta(seconds=expires_in_seconds)).isoformat(timespec="microseconds")
-        with self._lock, self._connect() as connection:
+        with self._lock, self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(
                 """UPDATE approval_requests SET status = 'expired', decided_at = ?
@@ -273,7 +282,7 @@ class SecurityStore:
     def list_approval_requests(
         self, *, status: str | None = None
     ) -> tuple[dict[str, Any], ...]:
-        with self._lock, self._connect() as connection:
+        with self._lock, self._connection() as connection:
             connection.execute(
                 """UPDATE approval_requests SET status = 'expired', decided_at = ?
                 WHERE status = 'pending' AND expires_at <= ?""",
@@ -306,7 +315,7 @@ class SecurityStore:
         ):
             raise ValueError("temporary duration_seconds must be between 1 and 31536000")
         now_dt = datetime.now(timezone.utc)
-        with self._lock, self._connect() as connection:
+        with self._lock, self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT * FROM approval_requests WHERE request_id = ?", (request_id,)
