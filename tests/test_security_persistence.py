@@ -27,6 +27,7 @@ from jarvis.tools.integration import ToolIntegration
 from jarvis.capabilities import BUILTIN_CAPABILITIES
 from jarvis.agents import create_first_operational_agent
 from jarvis.runtime import RuntimeServiceContainer
+from jarvis.interfaces.permissions_cli import main as permissions_cli_main
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
 
 
@@ -569,6 +570,16 @@ class PersistentSecurityTests(unittest.TestCase):
                 ),
                 f"prepare() must not grant {capability.id}",
             )
+
+
+    def test_permissions_cli_can_read_audit_without_mutating_rights(self):
+        with tempfile.TemporaryDirectory() as runtime_dir:
+            with patch.dict(
+                os.environ,
+                {"JARVIS_DATA_DIR": str(Path(runtime_dir) / "data")},
+            ):
+                self.assertEqual(permissions_cli_main(["audit", "--limit", "10"]), 0)
+                self.assertEqual(permissions_cli_main(["audit", "--limit", "0"]), 2)
 
     def test_runtime_containers_reuse_persistent_security_and_audit(self):
         with tempfile.TemporaryDirectory() as runtime_dir:
