@@ -47,8 +47,12 @@ class PersistentSecurityTests(unittest.TestCase):
             approval_token=self.token,
         )
 
+    def grant(self, *args, **kwargs):
+        kwargs["owner_token"] = self.token
+        return self.security.allow(*args, **kwargs)
+
     def test_grants_survive_controller_and_store_recreation(self):
-        self.security.allow(
+        self.grant(
             "finance-team",
             "execute",
             "tool:github_read",
@@ -108,10 +112,10 @@ class PersistentSecurityTests(unittest.TestCase):
             )
         )
         self.security.revoke(
-            "agent-1", "execute", "capability:search", subject_type="agent"
+            "agent-1", "execute", "capability:search", subject_type="agent",
+            owner_token=self.token,
         )
         self.assertFalse(
-            self.security.is_allowed(
                 "agent-1", "execute", "capability:search", subject_type="agent"
             )
         )
@@ -400,6 +404,7 @@ class PersistentSecurityTests(unittest.TestCase):
                     "execute",
                     "capability:runtime-test",
                     subject_type="agent",
+                    owner_token=first.owner_approval_token,
                 )
                 owner_token = first.owner_approval_token
                 first.close()
