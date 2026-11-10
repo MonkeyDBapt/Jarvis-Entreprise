@@ -81,14 +81,15 @@ class RuntimeServiceContainer:
         runtime_data = data_dir()
         self.audit_recorder = SQLiteAuditRecorder(runtime_data / "audit.sqlite3")
         self.security_store = SecurityStore(runtime_data / "permissions.sqlite3")
-        self.owner_approval_token = _load_or_create_owner_approval_token(
+        owner_approval_token = _load_or_create_owner_approval_token(
             runtime_data / "owner-approval.token"
         )
         self.security_controller = SecurityController(
             store=self.security_store,
             audit_recorder=self.audit_recorder,
-            approval_token=self.owner_approval_token,
+            approval_token=owner_approval_token,
         )
+        del owner_approval_token
         self.tool_environment: ToolEnvironment = build_tool_environment(
             filesystem_root=resolved_workspace,
             web_allowed_hosts=allowed_hosts,
