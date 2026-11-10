@@ -123,6 +123,56 @@ class MissionManagerTests(unittest.TestCase):
         with self.assertRaises(MissionConflictError):
             self.manager.claim_mission(mission.id, "runtime-b")
 
+    def test_expired_lease_requeues_only_explicitly_replay_safe_steps(self) -> None:
+        mission = self.create(steps=(
+            MissionStepSpec("safe", "Read-only analysis", "Analyze persisted input", replay_safe=True),
+            MissionStepSpec("unsafe", "External action", "Send a message", replay_safe=False),
+        ))
+        self.manager.claim_mission(mission.id, "runtime-a")
+        self.manager.start_step(mission.id, "safe", "runtime-a")
+        self.manager.start_step(mission.id, "unsafe", "runtime-a")
+        expired = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat()
+        with self.store.transaction() as connection:
+            connection.execute(
+                "UPDATE missions SET lease_expires_at = ? WHERE id = ?", (expired, mission.id)
+            )
+
+        self.assertEqual(self.manager.recover_expired_leases(), [mission.id])
+        recovered = self.manager.get_mission(mission.id)
+        self.assertEqual(recovered.status, MissionStatus.WAITING_RECONCILIATION)
+        self.assertEqual(recovered.steps[0].status, StepStatus.PENDING)
+        self.assertEqual(recovered.steps[0].attempts, 1)
+        self.assertEqual(recovered.steps[1].status, StepStatus.NEEDS_RECONCILIATION)
+        event_types = [event.event_type for event in self.manager.list_events(mission.id)]
+        self.assertIn("step.recovered_replay_safe", event_types)
+        self.assertIn("step.outcome_unknown", event_types)
+
+    def test_process_restart_recovers_safe_step_without_replaying_completed_work(self) -> None:
+        mission = self.create(steps=(
+            MissionStepSpec("completed", "Completed work", "Already completed"),
+            MissionStepSpec("safe", "Read-only analysis", "Analyze again", ("completed",), replay_safe=True),
+        ))
+        self.manager.claim_mission(mission.id, "runtime-a")
+        self.manager.start_step(mission.id, "completed", "runtime-a")
+        self.manager.complete_step(mission.id, "completed", "runtime-a", {"verified": True})
+        self.manager.start_step(mission.id, "safe", "runtime-a")
+        expired = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat()
+        with self.store.transaction() as connection:
+            connection.execute(
+                "UPDATE missions SET lease_expires_at = ? WHERE id = ?", (expired, mission.id)
+            )
+
+        self.manager.close()
+        self.store = MissionStore(self.path)
+        self.manager = MissionManager(self.store)
+        self.assertEqual(self.manager.recover_expired_leases(), [mission.id])
+        restored = self.manager.get_mission(mission.id)
+        self.assertEqual(restored.steps[0].status, StepStatus.COMPLETED)
+        self.assertEqual(restored.steps[0].result, {"verified": True})
+        self.assertEqual(restored.steps[1].status, StepStatus.PENDING)
+        self.assertEqual(restored.steps[1].attempts, 1)
+        self.assertEqual(restored.status, MissionStatus.PENDING)
+
     def test_reconciliation_completed_resumes_remaining_steps_without_replay(self) -> None:
         mission = self.create()
         self.manager.claim_mission(mission.id, "runtime-a")
