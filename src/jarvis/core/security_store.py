@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -135,6 +136,8 @@ class SecurityStore:
             if version > 2:
                 raise RuntimeError(f"Unsupported security database schema version: {version}")
             connection.execute("PRAGMA user_version = 2")
+        if os.name == "posix":
+            os.chmod(self.path, 0o600)
 
     @staticmethod
     def _validate_subject(subject_type: str, subject_id: str) -> tuple[str, str]:
