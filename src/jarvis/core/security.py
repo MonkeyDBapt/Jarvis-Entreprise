@@ -51,7 +51,7 @@ class SecurityController:
     ) -> None:
         self._rules = set(rules or ())
         self._lock = threading.RLock()
-        self.store = store
+        self._store = store
         self.audit_recorder = audit_recorder
         self._approval_token_hash = (
             hashlib.sha256(approval_token.encode("utf-8")).digest()
@@ -61,12 +61,12 @@ class SecurityController:
 
     @property
     def persistent(self) -> bool:
-        return self.store is not None
+        return self._store is not None
 
     @property
     def rules(self) -> set[SecurityRule]:
         """Return an immutable-by-convention snapshot of active exact grants."""
-        if self.store is None:
+        if self._store is None:
             with self._lock:
                 return set(self._rules)
         return {
@@ -74,7 +74,7 @@ class SecurityController:
                 item["subject_id"], item["action"], item["resource"],
                 item["subject_type"], item["scope"],
             )
-            for item in self.store.list_grants()
+            for item in self._store.list_grants()
         }
 
     def _audit(self, event_type: str, action: str, *, subject_id: str,
@@ -108,7 +108,8 @@ class SecurityController:
         self, subject_id: str, action: str, resource: str, *,
         subject_type: str = "principal", scope: str = "global",
         expires_at: str | None = None, expires_in_seconds: int | None = None,
-        created_by: str = "owner", remaining_uses: int | None = None,
+        created_by: str = "local-owner", remaining_uses: int | None = None,
+        owner_token: str | None = None,
     ) -> None:
         """Create one explicit permanent or time-bounded grant."""
         if expires_at is not None and expires_in_seconds is not None:
@@ -138,8 +139,11 @@ class SecurityController:
     def revoke(
         self, subject_id: str, action: str, resource: str, *,
         subject_type: str = "principal", scope: str = "global",
+        owner_token: str | None = None,
     ) -> None:
         """Revoke every matching active grant; subsequent checks fail immediately."""
+        if self._store is not None:
+            self._verify_owner_token(owner_token)
         rule = SecurityRule(subject_id, action, resource, subject_type, scope)
         with self._lock:
             if self.store is None:
