@@ -113,7 +113,6 @@ export function initResourcesView() {
       toolProfiles = [];
       renderToolProfiles();
       byId("tool-status").textContent = "Gestion des outils indisponible : " + error.message;
-      ["tool-id", "tool-name", "tool-adapter", "tool-capabilities", "tool-description", "tool-enabled", "tool-new", "tool-save", "tool-delete"].forEach((id) => { byId(id).disabled = true; });
     }
   }
 
