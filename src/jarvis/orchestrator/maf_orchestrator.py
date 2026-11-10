@@ -18,6 +18,7 @@ from jarvis.communication import (
 )
 from jarvis.core import (
     Agent,
+    ApprovalRequiredError,
     AgentAssignmentManager,
     AgentLifecycleManager,
     AgentRegistry,
@@ -549,8 +550,42 @@ class JarvisOrchestrator:
             autonomy_thresholds=request.autonomy_thresholds,
         )
         if decision.outcome is ControlOutcome.DENIED:
+            if self.security_controller.persistent:
+                authorization = decision.authorization.request
+                pending = self.security_controller.request_approval(
+                    authorization.subject_id,
+                    authorization.action,
+                    authorization.resource,
+                    subject_type=authorization.subject_type,
+                    scope=authorization.scope,
+                    requested_by=authorization.subject_id,
+                    reason="Autorisation explicite absente pour cette opération.",
+                    kind="permission",
+                )
+                raise ApprovalRequiredError(pending["request_id"])
             raise PermissionError(decision.authorization.reason)
         if decision.requires_human_control:
+            authorization = decision.authorization.request
+            if self.security_controller.consume_action_approval(
+                authorization.subject_id,
+                authorization.action,
+                authorization.resource,
+                subject_type=authorization.subject_type,
+                scope=authorization.scope,
+            ):
+                return decision
+            if self.security_controller.persistent:
+                pending = self.security_controller.request_approval(
+                    authorization.subject_id,
+                    authorization.action,
+                    authorization.resource,
+                    subject_type=authorization.subject_type,
+                    scope=authorization.scope,
+                    requested_by=authorization.subject_id,
+                    reason="L'autonomie configurée exige une validation humaine explicite.",
+                    kind="action",
+                )
+                raise ApprovalRequiredError(pending["request_id"])
             raise PermissionError(
                 "L'exécution orchestrée nécessite une validation ou une supervision humaine."
             )
