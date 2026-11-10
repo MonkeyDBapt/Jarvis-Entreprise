@@ -137,6 +137,49 @@ class LocalManagementApiTests(unittest.TestCase):
         self.assertEqual(len(grants), 1)
         self.assertEqual(grants[0]["remaining_uses"], 1)
 
+    def test_custom_tool_manifest_is_validated_and_requires_restart(self) -> None:
+        status, _, body = self.request("/v1/tools/manage", origin=self.origin)
+        self.assertEqual(status, 200, body.decode("utf-8"))
+        self.assertEqual(json.loads(body)["tools"], [])
+
+        status, _, body = self.request(
+            "/v1/tools/manage",
+            method="PUT",
+            origin=self.origin,
+            body={"tools": [{
+                "id": "custom/system-summary",
+                "name": "System summary",
+                "description": "Read basic host metadata",
+                "adapter": "system_info",
+                "capabilities": ["system.info"],
+                "enabled": True,
+            }]},
+        )
+        self.assertEqual(status, 200, body.decode("utf-8"))
+        self.assertTrue(json.loads(body)["restart_required"])
+
+        status, _, body = self.request("/v1/resources")
+        self.assertEqual(status, 200)
+        resources = json.loads(body)["resources"]
+        self.assertTrue(any(item["id"] == "custom/system-summary" for item in resources))
+
+    def test_custom_tool_manifest_rejects_arbitrary_adapters(self) -> None:
+        status, _, body = self.request(
+            "/v1/tools/manage",
+            method="PUT",
+            origin=self.origin,
+            body={"tools": [{
+                "id": "custom/unsafe",
+                "name": "Unsafe",
+                "description": "No arbitrary code",
+                "adapter": "shell",
+                "capabilities": [],
+                "enabled": True,
+            }]},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn(b"adaptateur", body)
+
     def test_cross_origin_security_mutation_is_rejected(self) -> None:
         status, _, _ = self.request(
             "/v1/security/grants",
