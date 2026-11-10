@@ -49,7 +49,7 @@ class PersistentSecurityTests(unittest.TestCase):
 
     def grant(self, *args, **kwargs):
         kwargs["owner_token"] = self.token
-        return self.security.allow(*args, **kwargs)
+        return self.grant(*args, **kwargs)
 
     def test_grants_survive_controller_and_store_recreation(self):
         self.grant(
@@ -90,7 +90,7 @@ class PersistentSecurityTests(unittest.TestCase):
         )
 
     def test_expired_and_revoked_grants_are_denied(self):
-        self.security.allow(
+        self.grant(
             "agent-1",
             "execute",
             "capability:search",
@@ -103,7 +103,7 @@ class PersistentSecurityTests(unittest.TestCase):
             )
         )
 
-        self.security.allow(
+        self.grant(
             "agent-1", "execute", "capability:search", subject_type="agent"
         )
         self.assertTrue(
@@ -112,10 +112,12 @@ class PersistentSecurityTests(unittest.TestCase):
             )
         )
         self.security.revoke(
-            "agent-1", "execute", "capability:search", subject_type="agent",
+            "agent-1", "execute", "capability:search",
+            subject_type="agent",
             owner_token=self.token,
         )
         self.assertFalse(
+            self.security.is_allowed(
                 "agent-1", "execute", "capability:search", subject_type="agent"
             )
         )
@@ -124,7 +126,7 @@ class PersistentSecurityTests(unittest.TestCase):
         )
 
     def test_one_time_grant_is_consumed_only_at_final_boundary(self):
-        self.security.allow(
+        self.grant(
             "agent-1",
             "execute",
             "capability:once",
@@ -155,7 +157,7 @@ class PersistentSecurityTests(unittest.TestCase):
 
 
     def test_one_time_grant_is_consumed_atomically_across_controllers(self):
-        self.security.allow(
+        self.grant(
             "agent-race",
             "execute",
             "capability:race",
@@ -346,7 +348,7 @@ class PersistentSecurityTests(unittest.TestCase):
         )
         integration = ToolIntegration(registry, self.security)
         integration.register_adapter(_Adapter())
-        self.security.allow(
+        self.grant(
             "agent-1",
             "read",
             "tool:read",
