@@ -24,6 +24,8 @@ from jarvis.core import (
 )
 from jarvis.observability import AuditEvent, AuditEventType, SQLiteAuditRecorder
 from jarvis.tools.integration import ToolIntegration
+from jarvis.capabilities import BUILTIN_CAPABILITIES
+from jarvis.agents import create_first_operational_agent
 from jarvis.runtime import RuntimeServiceContainer
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
 
@@ -481,6 +483,22 @@ class PersistentSecurityTests(unittest.TestCase):
         self.assertEqual(stored["nested"]["safe"], "visible")
         self.assertNotIn("must-not-persist", str(stored))
 
+
+
+    def test_operational_agent_preparation_never_grants_permissions(self):
+        orchestrator = JarvisOrchestrator(security_controller=self.security)
+        agent = create_first_operational_agent(orchestrator)
+        agent.prepare()
+        for capability in BUILTIN_CAPABILITIES:
+            resource = capability.permission_resource or f"capability:{capability.id}"
+            self.assertFalse(
+                self.security.is_allowed(
+                    agent.definition.id,
+                    capability.permission_action,
+                    resource,
+                ),
+                f"prepare() must not grant {capability.id}",
+            )
 
     def test_runtime_containers_reuse_persistent_security_and_audit(self):
         with tempfile.TemporaryDirectory() as runtime_dir:
