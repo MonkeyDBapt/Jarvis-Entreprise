@@ -35,6 +35,8 @@ Aucun joker, héritage ou élévation implicite n'est appliqué. En particulier 
 
 Le refus par défaut est conservé. Les contrôles du Capability Broker et de l'exécuteur sont réévalués au moment de l'exécution.
 
+Exception technique strictement limitée : la capacité intégrée `response`, qui ne fait que restituer une réponse déjà produite et ne déclenche aucun effet externe, est déclarée `requires_permission=False`. Toutes les autres capacités, y compris les autres capacités intégrées et tous les outils personnalisés, exigent une permission explicite. Cette exception ne peut pas être définie depuis un manifeste d'agent ou d'outil.
+
 ## Durée et révocation
 
 Un droit peut être :
