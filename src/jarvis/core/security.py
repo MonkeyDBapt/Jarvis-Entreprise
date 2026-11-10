@@ -79,7 +79,8 @@ class SecurityController:
 
     def _audit(self, event_type: str, action: str, *, subject_id: str,
                subject_type: str, resource: str, scope: str,
-               outcome: str, reason: str | None = None) -> None:
+               outcome: str, actor_id: str | None = None,
+               reason: str | None = None) -> None:
         if self.audit_recorder is None:
             return
         try:
@@ -89,7 +90,7 @@ class SecurityController:
                     AuditEventType(event_type),
                     action,
                     "security",
-                    actor_id=subject_id,
+                    actor_id=actor_id or subject_id,
                     outcome=outcome,
                     reason=reason,
                     metadata={
@@ -135,7 +136,7 @@ class SecurityController:
         self._audit(
             "configured", "permission.grant", subject_id=subject_id,
             subject_type=subject_type, resource=resource, scope=scope,
-            outcome="allowed",
+            outcome="allowed", actor_id=created_by,
         )
 
     def revoke(
@@ -158,7 +159,7 @@ class SecurityController:
         self._audit(
             "configured", "permission.revoke", subject_id=subject_id,
             subject_type=subject_type, resource=resource, scope=scope,
-            outcome="revoked",
+            outcome="revoked", actor_id="local-owner",
         )
 
     def is_allowed(
@@ -219,7 +220,7 @@ class SecurityController:
         self._audit(
             "requested", "permission.approval_request", subject_id=subject_id,
             subject_type=subject_type, resource=resource, scope=scope,
-            outcome="pending",
+            outcome="pending", actor_id=requested_by or subject_id,
         )
         return request
 
@@ -279,7 +280,7 @@ class SecurityController:
             "configured", "permission.approval_decision",
             subject_id=result["subject_id"], subject_type=result["subject_type"],
             resource=result["resource"], scope=result["scope"],
-            outcome=result["status"],
+            outcome=result["status"], actor_id="local-owner",
         )
         return result
 
