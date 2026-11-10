@@ -124,6 +124,8 @@ class CapabilityBroker:
         agent_ids: Iterable[str] = (),
         subject_id: str | None = None,
         compatible_capabilities: Iterable[str] | None = None,
+        subject_type: str = "principal",
+        scope: str = "global",
     ) -> tuple[CapabilityCandidate, ...]:
         """Discover declared capabilities and report readiness per candidate agent.
 
@@ -139,7 +141,7 @@ class CapabilityBroker:
             targets: tuple[str | None, ...] = normalized_agents or (None,)
             for agent_id in targets:
                 candidates.append(
-                    self._inspect(capability.id, agent_id, subject_id, compatible)
+                    self._inspect(capability.id, agent_id, subject_id, compatible, subject_type, scope)
                 )
         return tuple(candidates)
 
@@ -150,6 +152,8 @@ class CapabilityBroker:
         subject_id: str,
         required_capabilities: Iterable[str] = (),
         preferred_capabilities: Iterable[str] = (),
+        subject_type: str = "principal",
+        scope: str = "global",
     ) -> CapabilityResolution:
         """Resolve mission requirements against already-assigned, ready agents.
 
@@ -173,7 +177,7 @@ class CapabilityBroker:
         for capability_id in required + preferred:
             chosen: str | None = None
             for agent_id in targets:
-                candidate = self._inspect(capability_id, agent_id, subject_id, None)
+                candidate = self._inspect(capability_id, agent_id, subject_id, None, subject_type, scope)
                 if candidate.available:
                     chosen = agent_id
                     break
@@ -193,6 +197,8 @@ class CapabilityBroker:
         pole_id: str | None = None,
         required_capabilities: Iterable[str] = (),
         preferred_capabilities: Iterable[str] = (),
+        subject_type: str = "principal",
+        scope: str = "global",
     ) -> CapabilityResolution:
         """Resolve mission needs against the registered members of an existing team."""
         team = self._get_team(team_id, pole_id)
@@ -201,6 +207,8 @@ class CapabilityBroker:
             subject_id=subject_id,
             required_capabilities=required_capabilities,
             preferred_capabilities=preferred_capabilities,
+            subject_type=subject_type,
+            scope=scope,
         )
 
     def assign_to_team(
@@ -261,9 +269,14 @@ class CapabilityBroker:
                 self.assignment.unassign(agent_id, capability_id)
             raise
 
-    def can_execute(self, *, subject_id: str, agent_id: str, capability_id: str) -> bool:
+    def can_execute(
+        self, *, subject_id: str, agent_id: str, capability_id: str,
+        subject_type: str = "principal", scope: str = "global",
+    ) -> bool:
         """Return true only when lifecycle, assignment, implementation and policy pass."""
-        return self._inspect(capability_id, agent_id, subject_id, None).available
+        return self._inspect(
+            capability_id, agent_id, subject_id, None, subject_type, scope
+        ).available
 
     def execute(
         self,
@@ -272,16 +285,19 @@ class CapabilityBroker:
         agent_id: str,
         capability_id: str,
         payload: Any = None,
+        subject_type: str = "principal",
+        scope: str = "global",
     ) -> Any:
         """Execute after a fresh broker check and the authoritative security check."""
-        candidate = self._inspect(capability_id, agent_id, subject_id, None)
+        candidate = self._inspect(capability_id, agent_id, subject_id, None, subject_type, scope)
         if candidate.status is CapabilityStatus.NOT_FOUND:
             raise KeyError(capability_id)
         if candidate.status is CapabilityStatus.UNAUTHORIZED:
             # Let the authoritative executor create a durable pending request.
             # It still denies this attempt; approval never resumes execution.
             return self.security_executor.execute(
-                subject_id, agent_id, capability_id, payload
+                subject_id, agent_id, capability_id, payload,
+                subject_type=subject_type, scope=scope,
             )
         if candidate.status in {
             CapabilityStatus.AUTHORIZATION_REQUIRED,
@@ -301,6 +317,8 @@ class CapabilityBroker:
         agent_id: str | None,
         subject_id: str | None,
         compatible: set[str] | None,
+        subject_type: str,
+        scope: str,
     ) -> CapabilityCandidate:
         try:
             capability = self.capability_registry.get(capability_id)
@@ -346,7 +364,10 @@ class CapabilityBroker:
         if subject_id is None or not subject_id.strip():
             return result(CapabilityStatus.AUTHORIZATION_REQUIRED, "Un sujet doit être fourni pour vérifier l'autorisation.")
         resource = capability.permission_resource or f"capability:{capability_id}"
-        if not self.security.is_allowed(subject_id, capability.permission_action, resource):
+        if not self.security.is_allowed(
+            subject_id, capability.permission_action, resource,
+            subject_type=subject_type, scope=scope,
+        ):
             return result(CapabilityStatus.UNAUTHORIZED, "L'autorisation explicite est absente.")
         return result(CapabilityStatus.AVAILABLE, "Capacité affectée, implémentée, disponible et autorisée.")
 
