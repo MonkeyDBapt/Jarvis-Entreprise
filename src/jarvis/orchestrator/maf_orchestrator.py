@@ -268,13 +268,11 @@ class JarvisOrchestrator:
 
         self.communication_router = communication_router
         self.permission_registry = permission_registry
-        self.authorization_evaluator = authorization_evaluator or (
-            AuthorizationEvaluator(permission_registry)
-            if permission_registry is not None
-            else None
+        # The shared SecurityController is the default source of truth. The
+        # legacy assignment registry remains injectable for isolated callers.
+        self.authorization_evaluator = authorization_evaluator or AuthorizationEvaluator(
+            permission_registry if permission_registry is not None else self.security_controller
         )
-        if self.authorization_evaluator is not None and self.permission_registry is None:
-            raise ValueError("Un évaluateur d'autorisation nécessite un registre de permissions.")
         self.control_evaluator = control_evaluator or ControlEvaluator()
 
         self.logger = logger or StructuredLogger("orchestrator")
