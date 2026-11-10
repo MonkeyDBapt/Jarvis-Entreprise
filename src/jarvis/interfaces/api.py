@@ -328,6 +328,76 @@ class ApiApplication:
         mission = self._runtime_services.mission_manager.get_mission(mission_id)
         return {"mission": self._mission_payload(mission), "result": result}
 
+    def security_management_allowed(self) -> bool:
+        """Permission administration is restricted to the local runtime API."""
+        host = self._memory_api_host.strip().lower()
+        return host in {"127.0.0.1", "localhost", "::1"} and self._runtime_services is not None
+
+    def get_security_approvals(self, *, status: str = "pending") -> list[dict[str, object]]:
+        if not self.security_management_allowed():
+            raise PermissionError("Security management is available only on a local runtime API.")
+        if status not in {"pending", "approved", "denied", "expired"}:
+            raise ValueError("status must be pending, approved, denied or expired")
+        return [
+            dict(item)
+            for item in self._runtime_services.security_controller.list_approval_requests(status=status)
+        ]
+
+    def get_security_grants(self) -> list[dict[str, object]]:
+        if not self.security_management_allowed():
+            raise PermissionError("Security management is available only on a local runtime API.")
+        return [dict(item) for item in self._runtime_services.security_controller.list_grants()]
+
+    def get_security_audit(self, *, limit: int = 50) -> list[dict[str, object]]:
+        if not self.security_management_allowed():
+            raise PermissionError("Security management is available only on a local runtime API.")
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        events = self._runtime_services.audit_recorder.events()
+        return [event.as_dict() for event in events[-limit:]]
+
+    def decide_security_approval(
+        self, request_id: str, *, approve: bool, grant_mode: str = "once",
+        duration_seconds: int = 3600, reason: str | None = None,
+    ) -> dict[str, object]:
+        if not self.security_management_allowed():
+            raise PermissionError("Security management is available only on a local runtime API.")
+        return self._runtime_services.decide_approval(
+            request_id, approve=approve, grant_mode=grant_mode,
+            duration_seconds=duration_seconds, decision_reason=reason,
+        )
+
+    def create_security_grant(
+        self, subject_id: str, action: str, resource: str, *,
+        subject_type: str = "principal", scope: str = "global",
+        expires_in_seconds: int | None = None,
+    ) -> None:
+        if not self.security_management_allowed():
+            raise PermissionError("Security management is available only on a local runtime API.")
+        self._runtime_services.grant_permission(
+            subject_id, action, resource, subject_type=subject_type,
+            scope=scope, expires_in_seconds=expires_in_seconds,
+        )
+
+    def revoke_security_grant(
+        self, subject_id: str, action: str, resource: str, *,
+        subject_type: str = "principal", scope: str = "global",
+    ) -> None:
+        if not self.security_management_allowed():
+            raise PermissionError("Security management is available only on a local runtime API.")
+        self._runtime_services.revoke_permission(
+            subject_id, action, resource, subject_type=subject_type, scope=scope,
+        )
+
+    def get_services(self) -> list[dict[str, object]]:
+        """Return health snapshots without initializing or starting any service."""
+        if not self.security_management_allowed():
+            raise PermissionError("Service discovery is available only on a local runtime API.")
+        return [
+            item.as_dict()
+            for item in self._runtime_services.service_registry.check_all_health()
+        ]
+
     def organization_management_allowed(self) -> bool:
         """Only expose organizational configuration over a loopback-bound API."""
         host = self._memory_api_host.strip().lower()
@@ -777,6 +847,37 @@ def make_handler(application: ApiApplication):
                     "runtime": readiness,
                 })
                 return
+            local_path = urlparse(self.path).path
+            if local_path in {"/v1/services", "/v1/security/approvals", "/v1/security/grants", "/v1/security/audit"}:
+                if not self._trusted_loopback_request() or not application.security_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Local management endpoints require a same-origin loopback request."})
+                    return
+                query = parse_qs(urlparse(self.path).query)
+                try:
+                    if local_path == "/v1/services":
+                        payload = {"services": application.get_services()}
+                    elif local_path == "/v1/security/approvals":
+                        state = query.get("status", ["pending"])[0]
+                        approvals = application.get_security_approvals(status=state)
+                        payload = {"approvals": approvals, "count": len(approvals)}
+                    elif local_path == "/v1/security/grants":
+                        grants = application.get_security_grants()
+                        payload = {"grants": grants, "count": len(grants)}
+                    else:
+                        limit = int(query.get("limit", ["50"])[0])
+                        events = application.get_security_audit(limit=limit)
+                        payload = {"events": events, "count": len(events)}
+                except (ValueError, TypeError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except Exception:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Local management data is unavailable."})
+                    return
+                self._send_json(HTTPStatus.OK, payload)
+                return
             mission_path = urlparse(self.path).path
             if mission_path == "/v1/missions":
                 if not self._trusted_loopback_request() or not application.mission_management_allowed():
@@ -984,15 +1085,20 @@ def make_handler(application: ApiApplication):
             route = urlparse(self.path).path
             mission_cancel_match = re.fullmatch(r"/v1/missions/([^/]+)/cancel", route)
             mission_resume_match = re.fullmatch(r"/v1/missions/([^/]+)/resume", route)
+            approval_decision_match = re.fullmatch(r"/v1/security/approvals/([^/]+)/decision", route)
             if route not in {
                 "/v1/requests",
                 "/v1/memories",
                 "/v1/organization",
                 "/v1/voice/transcribe",
                 "/v1/voice/synthesize",
-            } and mission_cancel_match is None and mission_resume_match is None:
+            } and mission_cancel_match is None and mission_resume_match is None and approval_decision_match is None and route != "/v1/security/grants":
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
                 return
+            if approval_decision_match is not None or route == "/v1/security/grants":
+                if not self._trusted_loopback_request() or not application.security_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Security decisions require a same-origin loopback request."})
+                    return
             if mission_cancel_match is not None:
                 if not self._trusted_loopback_request() or not application.mission_management_allowed():
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only to same-origin loopback requests."})
@@ -1025,6 +1131,69 @@ def make_handler(application: ApiApplication):
                     self._send_json(HTTPStatus.CONFLICT, {"error": str(exc)})
                     return
                 self._send_json(HTTPStatus.OK, resumed)
+                return
+            if approval_decision_match is not None:
+                try:
+                    if set(payload) - {"approve", "grant_mode", "duration_seconds", "reason"}:
+                        raise ValueError("Unknown approval decision fields.")
+                    approve = payload.get("approve")
+                    if not isinstance(approve, bool):
+                        raise ValueError("approve must be a boolean.")
+                    mode = payload.get("grant_mode", "once")
+                    if mode not in {"once", "temporary", "permanent"}:
+                        raise ValueError("grant_mode must be once, temporary or permanent.")
+                    duration = payload.get("duration_seconds", 3600)
+                    if isinstance(duration, bool) or not isinstance(duration, int):
+                        raise ValueError("duration_seconds must be an integer.")
+                    reason = payload.get("reason")
+                    if reason is not None and (not isinstance(reason, str) or len(reason) > 1000):
+                        raise ValueError("reason must be a string of at most 1000 characters.")
+                    result = application.decide_security_approval(
+                        unquote(approval_decision_match.group(1)),
+                        approve=approve, grant_mode=mode, duration_seconds=duration, reason=reason,
+                    )
+                except (TypeError, ValueError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except KeyError:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "approval request not found"})
+                    return
+                except Exception:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": "Approval decision could not be applied."})
+                    return
+                self._send_json(HTTPStatus.OK, {"approval": result})
+                return
+            if route == "/v1/security/grants":
+                try:
+                    if set(payload) - {"subject_type", "subject_id", "action", "resource", "scope", "expires_in_seconds"}:
+                        raise ValueError("Unknown permission grant fields.")
+                    subject_type = payload.get("subject_type", "principal")
+                    subject_id = payload.get("subject_id")
+                    action = payload.get("action")
+                    resource = payload.get("resource")
+                    scope = payload.get("scope", "global")
+                    expiry = payload.get("expires_in_seconds")
+                    if not all(isinstance(item, str) and item.strip() for item in (subject_type, subject_id, action, resource, scope)):
+                        raise ValueError("subject_type, subject_id, action, resource and scope are required strings.")
+                    if expiry is not None and (isinstance(expiry, bool) or not isinstance(expiry, int)):
+                        raise ValueError("expires_in_seconds must be an integer or null.")
+                    application.create_security_grant(
+                        subject_id, action, resource, subject_type=subject_type,
+                        scope=scope, expires_in_seconds=expiry,
+                    )
+                except (TypeError, ValueError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except Exception:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": "Permission grant could not be created."})
+                    return
+                self._send_json(HTTPStatus.CREATED, {"created": True})
                 return
             if route == "/v1/organization" and not application.organization_management_allowed():
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "Organization management is available only on loopback."})
@@ -1227,6 +1396,31 @@ def make_handler(application: ApiApplication):
 
         def do_DELETE(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
+            if parsed.path == "/v1/security/grants":
+                if not self._trusted_loopback_request() or not application.security_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Permission revocation requires a same-origin loopback request."})
+                    return
+                query = parse_qs(parsed.query)
+                subject_type = query.get("subject_type", ["principal"])[0]
+                subject_id = query.get("subject_id", [""])[0]
+                action = query.get("action", [""])[0]
+                resource = query.get("resource", [""])[0]
+                scope = query.get("scope", ["global"])[0]
+                try:
+                    application.revoke_security_grant(
+                        subject_id, action, resource, subject_type=subject_type, scope=scope,
+                    )
+                except (TypeError, ValueError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except Exception:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": "Permission revocation could not be applied."})
+                    return
+                self._send_json(HTTPStatus.OK, {"revoked": True})
+                return
             prefix = "/v1/memories/"
             if parsed.path != "/v1/memories" and not parsed.path.startswith(prefix):
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
