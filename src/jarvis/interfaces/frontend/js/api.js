@@ -141,5 +141,11 @@ export const api = {
   },
   voiceStatus() {
     return request("/v1/voice/status");
+  },
+  synthesize(text) {
+    return request("/v1/voice/synthesize", json("POST", { text }));
+  },
+  transcribe(audio) {
+    return request("/v1/voice/transcribe", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: audio });
   }
 };
