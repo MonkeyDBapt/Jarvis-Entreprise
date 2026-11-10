@@ -537,7 +537,7 @@ class PersistentSecurityTests(unittest.TestCase):
             AuditEventType.CONFIGURED,
             "test.audit",
             "security",
-            reason="request failed: api_token=must-not-persist",
+            reason="request failed: api_token=must-not-persist token=bare-secret",
             metadata={
                 "api_token": "must-not-persist",
                 "nested": {"password": "also-secret", "safe": "visible"},
@@ -548,6 +548,7 @@ class PersistentSecurityTests(unittest.TestCase):
         stored = reopened.events()[0].metadata
         self.assertEqual(stored["api_token"], "[REDACTED]")
         self.assertIn("api_token=[REDACTED]", reopened.events()[0].reason)
+        self.assertIn("token=[REDACTED]", reopened.events()[0].reason)
         self.assertEqual(stored["nested"]["password"], "[REDACTED]")
         self.assertEqual(stored["nested"]["safe"], "visible")
         self.assertNotIn("must-not-persist", str(stored))
