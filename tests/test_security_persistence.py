@@ -14,6 +14,8 @@ from jarvis.core import (
     Capability,
     CapabilityAssignmentManager,
     CapabilityRegistry,
+    AutonomyLevel,
+    AutonomyPolicy,
     SecurityController,
     SecurityControlledExecutor,
     SecurityStore,
@@ -23,6 +25,7 @@ from jarvis.core import (
 from jarvis.observability import AuditEvent, AuditEventType, SQLiteAuditRecorder
 from jarvis.tools.integration import ToolIntegration
 from jarvis.runtime import RuntimeServiceContainer
+from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
 
 
 class _Adapter:
@@ -306,6 +309,68 @@ class PersistentSecurityTests(unittest.TestCase):
                 scope="project:release",
             )
         )
+
+
+    def test_orchestration_consumes_one_time_permission_and_supervised_approval(self):
+        orchestrator = JarvisOrchestrator(security_controller=self.security)
+        self.grant(
+            "agent-control",
+            "execute",
+            "capability:control",
+            subject_type="agent",
+            remaining_uses=1,
+        )
+        bounded = OrchestrationRequest(
+            message="run bounded action",
+            subject_id="agent-control",
+            subject_type="agent",
+            action="execute",
+            resource="capability:control",
+            authorization_scope="global",
+            autonomy_policy=AutonomyPolicy("agent-control", AutonomyLevel.BOUNDED),
+        )
+        decision = orchestrator._enforce_control(bounded)
+        self.assertIsNotNone(decision)
+        self.assertFalse(
+            self.security.is_allowed(
+                "agent-control", "execute", "capability:control",
+                subject_type="agent",
+            )
+        )
+
+        self.grant(
+            "agent-supervised",
+            "publish",
+            "project:release",
+            subject_type="agent",
+        )
+        supervised = OrchestrationRequest(
+            message="publish release",
+            subject_id="agent-supervised",
+            subject_type="agent",
+            action="publish",
+            resource="project:release",
+            authorization_scope="global",
+            autonomy_policy=AutonomyPolicy(
+                "agent-supervised", AutonomyLevel.SUPERVISED
+            ),
+        )
+        with self.assertRaises(ApprovalRequiredError) as raised:
+            orchestrator._enforce_control(supervised)
+        pending = next(
+            item for item in self.security.list_approval_requests(status="pending")
+            if item["request_id"] == raised.exception.request_id
+        )
+        self.assertEqual(pending["kind"], "action")
+        self.security.decide_approval(
+            pending["request_id"],
+            approval_token=self.token,
+            approve=True,
+            grant_mode="once",
+        )
+        orchestrator._enforce_control(supervised)
+        with self.assertRaises(ApprovalRequiredError):
+            orchestrator._enforce_control(supervised)
 
     def test_pending_requests_are_deduplicated(self):
         first = self.security.request_approval(
