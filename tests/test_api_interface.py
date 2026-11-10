@@ -96,6 +96,19 @@ class ApiInterfaceTests(unittest.TestCase):
                     (MissionStepSpec("step-1", "Check API", "Check the mission API"),),
                     owner_id="local-user",
                 )
+                resumable = application._runtime_services.mission_manager.create_mission(
+                    "Resumable API mission",
+                    (
+                        MissionStepSpec(
+                            "step-1",
+                            "Check resumability",
+                            "Check the safe resume contract",
+                            replay_safe=True,
+                            metadata={"agent_id": "agent-1"},
+                        ),
+                    ),
+                    owner_id="local-user",
+                )
                 server = create_server(host="127.0.0.1", port=0, application=application)
                 thread = threading.Thread(target=server.serve_forever, daemon=True)
                 thread.start()
@@ -110,6 +123,11 @@ class ApiInterfaceTests(unittest.TestCase):
                     response = connection.getresponse()
                     self.assertEqual(response.status, 200)
                     self.assertEqual(json.loads(response.read())["status"], "pending")
+
+                    connection.request("GET", f"/v1/missions/{resumable.id}")
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertTrue(json.loads(response.read())["can_resume"])
 
                     connection.request("GET", f"/v1/missions/{mission.id}/events")
                     response = connection.getresponse()
