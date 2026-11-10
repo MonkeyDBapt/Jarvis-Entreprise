@@ -370,6 +370,11 @@ class CapabilityBroker:
             return result(CapabilityStatus.AGENT_INACTIVE, "L'agent n'est pas actif.")
         if not self.assignment.has_capability(agent_id, capability_id):
             return result(CapabilityStatus.NOT_ASSIGNED, "La capacité n'est pas affectée à cet agent.")
+        if not capability.requires_permission:
+            return result(
+                CapabilityStatus.AVAILABLE,
+                "Capacité interne sans effet externe ; aucune permission utilisateur requise.",
+            )
         if subject_id is None or not subject_id.strip():
             return result(CapabilityStatus.AUTHORIZATION_REQUIRED, "Un sujet doit être fourni pour vérifier l'autorisation.")
         resource = capability.permission_resource or f"capability:{capability_id}"
