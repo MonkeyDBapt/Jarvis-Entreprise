@@ -37,7 +37,14 @@ class MissionResumeTests(unittest.TestCase):
         self.manager.close()
         self.temporary.cleanup()
 
-    def create_mission(self, *, replay_safe: bool = True, capability_id=None):
+    def create_mission(
+        self,
+        *,
+        replay_safe: bool = True,
+        capability_id=None,
+        verification_contains=(),
+        resume_context=None,
+    ):
         return self.manager.create_mission(
             "Resume a persisted model-only mission",
             (
@@ -49,12 +56,12 @@ class MissionResumeTests(unittest.TestCase):
                     metadata={
                         "agent_id": "agent-1",
                         "capability_id": capability_id,
-                        "verification_contains": [],
+                        "verification_contains": list(verification_contains),
                     },
                 ),
             ),
             owner_id="local-user",
-            metadata={"resume_context": {}},
+            metadata={"resume_context": resume_context or {}},
         )
 
     def test_explicit_resume_executes_only_persisted_safe_model_steps(self) -> None:
@@ -77,6 +84,30 @@ class MissionResumeTests(unittest.TestCase):
         with self.assertRaises(MissionConflictError):
             asyncio.run(self.orchestrator.resume_mission(mission.id))
         self.assertEqual(self.manager.get_mission(mission.id).status, MissionStatus.PENDING)
+
+    def test_resume_rechecks_authorization_before_claiming_mission(self) -> None:
+        mission = self.create_mission(
+            resume_context={
+                "subject_id": "agent-1",
+                "subject_type": "principal",
+                "action": "execute",
+                "resource": "mission:test",
+                "authorization_scope": "global",
+            }
+        )
+        with self.assertRaises(PermissionError):
+            asyncio.run(self.orchestrator.resume_mission(mission.id))
+        restored = self.manager.get_mission(mission.id)
+        self.assertEqual(restored.status, MissionStatus.PENDING)
+        self.assertIsNone(restored.lease_owner)
+
+    def test_failed_verification_never_marks_resumed_step_completed(self) -> None:
+        mission = self.create_mission(verification_contains=("must-not-exist",))
+        with self.assertRaises(RuntimeError):
+            asyncio.run(self.orchestrator.resume_mission(mission.id))
+        restored = self.manager.get_mission(mission.id)
+        self.assertEqual(restored.status, MissionStatus.FAILED)
+        self.assertEqual(restored.steps[0].status.value, "failed")
 
 
 if __name__ == "__main__":
