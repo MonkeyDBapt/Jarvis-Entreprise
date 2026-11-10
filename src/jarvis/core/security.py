@@ -199,7 +199,7 @@ class SecurityController:
         self, subject_id: str, action: str, resource: str, *,
         subject_type: str = "principal", scope: str = "global",
         requested_by: str | None = None, reason: str | None = None,
-        expires_in_seconds: int = 86400,
+        expires_in_seconds: int = 86400, kind: str = "permission",
     ) -> dict[str, Any]:
         """Create or reuse a pending request; requesting never grants access."""
         if self.store is None:
@@ -207,7 +207,7 @@ class SecurityController:
         request = self.store.request_approval(
             subject_type=subject_type, subject_id=subject_id, action=action,
             resource=resource, scope=scope, requested_by=requested_by or subject_id,
-            reason=reason, expires_in_seconds=expires_in_seconds,
+            reason=reason, expires_in_seconds=expires_in_seconds, kind=kind,
         )
         self._audit(
             "requested", "permission.approval_request", subject_id=subject_id,
@@ -215,6 +215,19 @@ class SecurityController:
             outcome="pending",
         )
         return request
+
+
+    def consume_action_approval(
+        self, subject_id: str, action: str, resource: str, *,
+        subject_type: str = "principal", scope: str = "global",
+    ) -> bool:
+        """Consume a one-time owner approval for an already-authorized supervised action."""
+        if self.store is None:
+            return False
+        return self.store.consume_action_approval(
+            subject_type=subject_type, subject_id=subject_id, action=action,
+            resource=resource, scope=scope,
+        )
 
     def list_approval_requests(self, *, status: str | None = None):
         if self.store is None:
