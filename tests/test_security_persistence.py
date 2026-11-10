@@ -256,6 +256,46 @@ class PersistentSecurityTests(unittest.TestCase):
             )
         )
 
+
+    def test_temporary_and_permanent_approval_modes(self):
+        temporary = self.security.request_approval(
+            "agent-temp", "execute", "capability:temporary", subject_type="agent"
+        )
+        self.security.decide_approval(
+            temporary["request_id"],
+            approval_token=self.token,
+            approve=True,
+            grant_mode="temporary",
+            duration_seconds=600,
+        )
+        temporary_grant = next(
+            item for item in self.store.list_grants()
+            if item["subject_id"] == "agent-temp"
+        )
+        self.assertIsNotNone(temporary_grant["expires_at"])
+        self.assertIsNone(temporary_grant["remaining_uses"])
+        self.assertTrue(
+            self.security.is_allowed(
+                "agent-temp", "execute", "capability:temporary", subject_type="agent"
+            )
+        )
+
+        permanent = self.security.request_approval(
+            "agent-permanent", "execute", "capability:permanent", subject_type="agent"
+        )
+        self.security.decide_approval(
+            permanent["request_id"],
+            approval_token=self.token,
+            approve=True,
+            grant_mode="permanent",
+        )
+        permanent_grant = next(
+            item for item in self.store.list_grants()
+            if item["subject_id"] == "agent-permanent"
+        )
+        self.assertIsNone(permanent_grant["expires_at"])
+        self.assertIsNone(permanent_grant["remaining_uses"])
+
     def test_supervised_action_approval_does_not_create_permission(self):
         request = self.security.request_approval(
             "agent-1",
