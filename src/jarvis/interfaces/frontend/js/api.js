@@ -90,6 +90,12 @@ export const api = {
   resources() {
     return request("/v1/resources");
   },
+  toolProfiles() {
+    return request("/v1/tools/manage");
+  },
+  saveToolProfiles(tools) {
+    return request("/v1/tools/manage", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tools }) });
+  },
   services() {
     return request("/v1/services");
   },
