@@ -1158,6 +1158,10 @@ def make_handler(application: ApiApplication):
                 if not self._trusted_loopback_request() or not application.security_management_allowed():
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "Security decisions require a same-origin loopback request."})
                     return
+                content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+                if content_type != "application/json":
+                    self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Content-Type must be application/json."})
+                    return
             if mission_cancel_match is not None:
                 if not self._trusted_loopback_request() or not application.mission_management_allowed():
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only to same-origin loopback requests."})
@@ -1249,6 +1253,9 @@ def make_handler(application: ApiApplication):
                     return
                 if route == "/v1/voice/synthesize" and length > 8192:
                     self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Synthesis request exceeds the size limit."})
+                    return
+                if (approval_decision_match is not None or route == "/v1/security/grants") and length > 16384:
+                    self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Security request exceeds the size limit."})
                     return
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
                 if not isinstance(payload, dict):
