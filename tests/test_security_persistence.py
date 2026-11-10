@@ -51,6 +51,30 @@ class PersistentSecurityTests(unittest.TestCase):
         kwargs["owner_token"] = self.token
         return self.grant(*args, **kwargs)
 
+
+    def test_persistent_permission_mutations_require_owner_proof(self):
+        with self.assertRaises(PermissionError):
+            self.security.allow(
+                "agent-unauthorized",
+                "execute",
+                "capability:admin",
+                subject_type="agent",
+            )
+        with self.assertRaises(PermissionError):
+            self.security.revoke(
+                "agent-unauthorized",
+                "execute",
+                "capability:admin",
+                subject_type="agent",
+            )
+        self.assertFalse(hasattr(self.security, "store"))
+        self.assertFalse(
+            self.security.is_allowed(
+                "agent-unauthorized", "execute", "capability:admin",
+                subject_type="agent",
+            )
+        )
+
     def test_grants_survive_controller_and_store_recreation(self):
         self.grant(
             "finance-team",
