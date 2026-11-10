@@ -12,8 +12,9 @@ export function initMissionsView() {
   const list = byId("mission-list");
   const detail = byId("mission-detail");
   const statusLabels = {
-    pending: "En attente", running: "En cours", completed: "Terminée",
-    failed: "Échec", cancelled: "Annulée", needs_reconciliation: "Réconciliation requise"
+    pending: "En attente", running: "En cours", waiting_approval: "Approbation requise",
+    waiting_reconciliation: "Réconciliation requise", completed: "Terminée",
+    failed: "Échec", cancelled: "Annulée", timed_out: "Délai dépassé"
   };
   let selectedId = null;
   let missions = [];
@@ -77,7 +78,7 @@ export function initMissionsView() {
       for (const event of (eventData.events || [])) {
         const row = make("div", "event-row");
         row.append(make("strong", "", event.event_type || event.type || "Événement"));
-        row.append(make("p", "", [event.timestamp || event.created_at || "", event.step_id || "", event.reason || ""].filter(Boolean).join(" · ")));
+        row.append(make("p", "", [event.created_at || event.timestamp || "", event.step_id || "", event.from_status && event.to_status ? event.from_status + " → " + event.to_status : "", event.actor_id ? "Acteur : " + event.actor_id : ""].filter(Boolean).join(" · ")));
         events.append(row);
       }
       if (!events.childElementCount) events.append(make("p", "muted small", "Aucun événement disponible."));
