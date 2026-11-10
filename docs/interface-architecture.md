@@ -130,6 +130,9 @@ La navigation est persistante sur ordinateur et repliable. Sur petit écran, ell
 | Sessions | `GET /v1/sessions`, `GET /v1/sessions/{id}/messages` |
 | Modèles | `GET /v1/models` |
 | Catalogue | `GET /v1/resources` |
+| Outils personnalisés | `GET/PUT /v1/tools/manage` (boucle locale, validation stricte, redémarrage requis) |
+| Services | `GET /v1/services` (snapshot santé, sans démarrage implicite) |
+| Sécurité | `GET /v1/security/approvals`, `GET /v1/security/grants`, `GET /v1/security/audit`, `POST /v1/security/approvals/{id}/decision`, `POST/DELETE /v1/security/grants` (boucle locale + same-origin) |
 | Agents | `GET /v1/agents`, `GET /v1/agents/manage`, `PUT /v1/agents/manage` |
 | Organisation | `GET /v1/organization`, `POST /v1/organization` |
 | Missions | `GET /v1/missions`, `GET /v1/missions/{id}`, `GET /v1/missions/{id}/events`, `POST /v1/missions/{id}/cancel`, `POST /v1/missions/{id}/resume` |
@@ -142,11 +145,14 @@ Les routes de gestion locale déjà protégées par loopback et contrôle d’or
 
 | Domaine | Écart constaté | Travail requis |
 |---|---|---|
-| Services | Le registre existe mais aucun endpoint UI ne publie son snapshot | Ajouter un endpoint de découverte/état expurgé, sans initialisation implicite |
-| Permissions | Le contrôleur persistant et le CLI existent, aucune route HTTP dédiée | Ajouter consultation des demandes, droits et audit ; mutations propriétaires sécurisées |
-| Outils personnalisés | Manifeste et validation existent, pas de gestion HTTP/UI | Ajouter lecture/écriture atomique du manifeste après validation stricte |
-| Capacités | Catalogue descriptif accessible, pas d’affectation UI dédiée | Commencer par inventaire ; toute mutation devra réutiliser les gestionnaires métier existants |
-| Fournisseurs | Le registre expose les modèles et leur fournisseur, pas un gestionnaire complet des credentials | Permettre la sélection des modèles configurés ; ne pas prétendre gérer les clés ou connecter un provider sans contrat dédié |
+| Services | Endpoint ajouté dans cette branche | Consultation d’état uniquement ; aucun démarrage/arrêt depuis l’UI |
+| Permissions | Endpoints locaux ajoutés dans cette branche | Consultation, approbation/refus, grant/révocation ; jeton propriétaire conservé dans le processus backend |
+| Outils personnalisés | Gestion HTTP/UI ajoutée dans cette branche | Manifeste validé et écrit atomiquement ; redémarrage requis avant exécution |
+
+| Capacités | Catalogue descriptif accessible | Inventaire en lecture seule ; aucune fausse promesse d’affectation ou d’exécution dynamique |
+
+| Fournisseurs | Le registre expose les modèles et leur fournisseur | Sélection groupée par fournisseur ; les credentials et l’ajout de nouveaux fournisseurs restent hors UI tant qu’un contrat dédié n’existe pas |
+
 | Missions | Liste, détail et événements existent, UI actuelle sommaire | Construire la vue détaillée en réutilisant les routes existantes |
 
 Aucun endpoint ne doit exposer `owner-approval.token`, les credentials Hermes, les URL privées de fournisseurs ou les fichiers SQLite bruts.
@@ -190,3 +196,24 @@ Un test CI ne sera pas présenté comme une validation réelle du PC cible.
 - Exécution arbitraire de code depuis l’interface.
 - Connexion de fournisseurs ou téléchargement de modèles sans action explicite.
 - Fonctionnalités vocales temps réel non prises en charge par les contrats actuels.
+
+
+## 8. État d’implémentation sur `feature/interface-complete`
+
+Les premiers éléments de cette architecture sont maintenant intégrés dans la branche de travail :
+
+- nouvelle application Web modulaire servie depuis les ressources du package Python ;
+- conservation de l’ancienne interface sous `/legacy` pendant la migration ;
+- navigation et vues conversation, missions, organisation, ressources, sécurité et paramètres ;
+- client API centralisé ;
+- sessions, sélection modèle/fournisseur, sélection agent et conversation ;
+- vue mission avec détails, étapes, événements, annulation et reprise conditionnelle ;
+- éditeur visuel de pôles/équipes et gestion des profils d’agents ;
+- inventaire des ressources et état des services ;
+- édition sécurisée des alias d’outils personnalisés, avec avertissement de redémarrage ;
+- consultation des approbations, permissions actives et événements d’audit ;
+- dictée navigateur et dictée locale conditionnelle, synthèse locale conditionnelle et lecture navigateur ;
+- ressources statiques incluses dans le package Python ;
+- premiers tests de ressources statiques, API locale, permissions et manifeste d’outils.
+
+**Non validé à ce stade :** exécution de la suite CI sur le commit final, test navigateur sur le PC cible, tests de non-régression complets et audit de sécurité final. La branche ne doit pas être fusionnée avant ces validations.
