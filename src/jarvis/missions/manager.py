@@ -1051,6 +1051,78 @@ class MissionManager:
             )
         return self.get_mission(mission_id)
 
+    def release_safe_lease(
+        self, mission_id: str, instance_id: str, *, reason: str
+    ) -> Mission:
+        """Return safe in-flight work to pending when an explicit resume attempt stops.
+
+        This is fail-closed: every running step must be replay_safe and must not
+        describe a capability-backed operation. Uncertain work is never released.
+        """
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 2_000:
+            raise ValueError("reason must contain 1-2000 characters")
+        with self.store.transaction() as connection:
+            mission = connection.execute(
+                "SELECT * FROM missions WHERE id = ?", (mission_id,)
+            ).fetchone()
+            if mission is None:
+                raise MissionNotFoundError(mission_id)
+            self._require_lease(mission, instance_id)
+            running_steps = connection.execute(
+                """SELECT id, replay_safe, metadata_json FROM mission_steps
+                   WHERE mission_id = ? AND status = ?""",
+                (mission_id, StepStatus.RUNNING.value),
+            ).fetchall()
+            unsafe = [
+                step["id"]
+                for step in running_steps
+                if not bool(step["replay_safe"])
+                or json.loads(step["metadata_json"]).get("capability_id") is not None
+            ]
+            if unsafe:
+                raise MissionConflictError(
+                    "cannot release a lease while uncertain or capability-backed steps are running"
+                )
+            safe_ids = [step["id"] for step in running_steps]
+            for step_id in safe_ids:
+                connection.execute(
+                    """UPDATE mission_steps SET status = ?, error = ?
+                       WHERE mission_id = ? AND id = ? AND status = ?""",
+                    (
+                        StepStatus.PENDING.value,
+                        reason,
+                        mission_id,
+                        step_id,
+                        StepStatus.RUNNING.value,
+                    ),
+                )
+                self._event(
+                    connection,
+                    mission_id,
+                    "step.requeued_after_resume_error",
+                    instance_id,
+                    step_id=step_id,
+                    from_status=StepStatus.RUNNING.value,
+                    to_status=StepStatus.PENDING.value,
+                    payload={"reason": reason},
+                )
+            connection.execute(
+                """UPDATE missions SET status = ?, lease_owner = NULL,
+                   lease_expires_at = NULL, updated_at = ?, revision = revision + 1
+                   WHERE id = ?""",
+                (MissionStatus.PENDING.value, _timestamp(), mission_id),
+            )
+            self._event(
+                connection,
+                mission_id,
+                "mission.resume_attempt_released",
+                instance_id,
+                from_status=MissionStatus.RUNNING.value,
+                to_status=MissionStatus.PENDING.value,
+                payload={"requeued_steps": safe_ids, "reason": reason},
+            )
+        return self.get_mission(mission_id)
+
     def recover_expired_leases(self) -> list[str]:
         """Recover expired mission leases using each step's explicit replay policy.
 
