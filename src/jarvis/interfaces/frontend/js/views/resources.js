@@ -38,6 +38,8 @@ export function initResourcesView() {
       if (resource.metadata?.provider) details.push("Fournisseur : " + resource.metadata.provider);
       if (resource.enabled === false) details.push("Désactivée");
       else details.push("Déclarée");
+      if (resource.constraints?.risk_level) details.push("Risque : " + resource.constraints.risk_level);
+      if (resource.metadata?.permission_action) details.push("Action : " + resource.metadata.permission_action);
       if (Array.isArray(resource.capabilities) && resource.capabilities.length) details.push("Capacités : " + resource.capabilities.join(", "));
       card.append(make("p", "", details.join(" · ")));
       grid.append(card);
@@ -57,6 +59,7 @@ export function initResourcesView() {
       info.append(make("strong", "", service.id));
       info.append(make("small", "", (service.managed_externally ? "Géré à l’extérieur" : "Géré par JARVIS") + (service.dependencies?.length ? " · Dépendances : " + service.dependencies.join(", ") : "")));
       const state = make("span", "badge", service.status || "inconnu");
+      if (service.error) info.append(make("small", "", "Diagnostic : " + service.error));
       row.append(info, state);
       list.append(row);
     }
