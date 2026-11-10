@@ -11,6 +11,8 @@ const make = (tag, className, text) => {
 export function initResourcesView() {
   let resources = [];
   let services = [];
+  let toolProfiles = [];
+  let editingToolId = null;
 
   function render() {
     const grid = byId("resource-grid");
@@ -60,6 +62,126 @@ export function initResourcesView() {
     }
   }
 
+  function clearToolForm() {
+    editingToolId = null;
+    byId("tool-id").value = "";
+    byId("tool-id").disabled = false;
+    byId("tool-name").value = "";
+    byId("tool-adapter").value = "file_read";
+    byId("tool-capabilities").value = "";
+    byId("tool-description").value = "";
+    byId("tool-enabled").checked = true;
+    byId("tool-delete").disabled = true;
+  }
+
+  function renderToolProfiles() {
+    const list = byId("tool-profile-list");
+    list.replaceChildren();
+    if (!toolProfiles.length) {
+      list.append(make("p", "muted small", "Aucun alias d’outil personnalisé."));
+      return;
+    }
+    for (const profile of toolProfiles) {
+      const row = make("div", "stack-item");
+      row.append(make("strong", "", profile.name + (profile.enabled === false ? " · désactivé" : "")));
+      row.append(make("p", "", profile.id + " · adaptateur " + profile.adapter));
+      const edit = make("button", "secondary-button", "Modifier");
+      edit.type = "button";
+      edit.addEventListener("click", () => {
+        editingToolId = profile.id;
+        byId("tool-id").value = profile.id;
+        byId("tool-id").disabled = true;
+        byId("tool-name").value = profile.name || "";
+        byId("tool-adapter").value = profile.adapter || "file_read";
+        byId("tool-capabilities").value = Array.isArray(profile.capabilities) ? profile.capabilities.join(", ") : "";
+        byId("tool-description").value = profile.description || "";
+        byId("tool-enabled").checked = profile.enabled !== false;
+        byId("tool-delete").disabled = false;
+      });
+      row.append(edit);
+      list.append(row);
+    }
+  }
+
+  async function refreshToolProfiles() {
+    try {
+      const data = await api.toolProfiles();
+      toolProfiles = Array.isArray(data.tools) ? data.tools : [];
+      renderToolProfiles();
+      byId("tool-status").textContent = toolProfiles.length + " outil(s) configuré(s). Les modifications exigent un redémarrage du runtime.";
+    } catch (error) {
+      toolProfiles = [];
+      renderToolProfiles();
+      byId("tool-status").textContent = "Gestion des outils indisponible : " + error.message;
+      ["tool-id", "tool-name", "tool-adapter", "tool-capabilities", "tool-description", "tool-enabled", "tool-new", "tool-save", "tool-delete"].forEach((id) => { byId(id).disabled = true; });
+    }
+  }
+
+  async function saveToolProfile() {
+    const id = byId("tool-id").value.trim();
+    const name = byId("tool-name").value.trim();
+    if (!id || !name) {
+      byId("tool-status").textContent = "Identifiant et nom obligatoires.";
+      return;
+    }
+    const profile = {
+      id, name,
+      description: byId("tool-description").value.trim(),
+      adapter: byId("tool-adapter").value,
+      capabilities: byId("tool-capabilities").value.split(",").map((item) => item.trim()).filter(Boolean),
+      enabled: byId("tool-enabled").checked
+    };
+    const next = toolProfiles.slice();
+    if (editingToolId) {
+      const index = next.findIndex((item) => item.id === editingToolId);
+      if (index < 0) {
+        byId("tool-status").textContent = "Cet outil n’existe plus. Actualisez la liste.";
+        return;
+      }
+      next[index] = profile;
+    } else {
+      if (next.some((item) => item.id === id)) {
+        byId("tool-status").textContent = "Cet identifiant existe déjà.";
+        return;
+      }
+      next.push(profile);
+    }
+    byId("tool-save").disabled = true;
+    try {
+      const result = await api.saveToolProfiles(next);
+      toolProfiles = Array.isArray(result.tools) ? result.tools : next;
+      renderToolProfiles();
+      clearToolForm();
+      byId("tool-status").textContent = result.restart_required
+        ? "Manifeste enregistré et validé. Redémarrage de JARVIS requis avant exécution."
+        : "Manifeste enregistré.";
+      await refresh();
+    } catch (error) {
+      byId("tool-status").textContent = error.message;
+    } finally {
+      byId("tool-save").disabled = false;
+    }
+  }
+
+  async function deleteToolProfile() {
+    if (!editingToolId) return;
+    const profile = toolProfiles.find((item) => item.id === editingToolId);
+    if (!profile || !window.confirm("Supprimer l’alias " + profile.name + " ?")) return;
+    const next = toolProfiles.filter((item) => item.id !== editingToolId);
+    byId("tool-delete").disabled = true;
+    try {
+      const result = await api.saveToolProfiles(next);
+      toolProfiles = Array.isArray(result.tools) ? result.tools : next;
+      renderToolProfiles();
+      clearToolForm();
+      byId("tool-status").textContent = "Outil supprimé du manifeste. Redémarrage de JARVIS requis.";
+      await refresh();
+    } catch (error) {
+      byId("tool-status").textContent = error.message;
+      byId("tool-delete").disabled = false;
+    }
+  }
+
   async function refresh() {
     byId("resource-grid").replaceChildren(make("p", "muted small", "Chargement du catalogue…"));
     try {
@@ -70,6 +192,7 @@ export function initResourcesView() {
       resources = [];
       byId("resource-grid").replaceChildren(make("p", "muted small", "Catalogue indisponible : " + error.message));
     }
+    await refreshToolProfiles();
     try {
       const result = await api.services();
       services = Array.isArray(result.services) ? result.services : [];
@@ -83,6 +206,9 @@ export function initResourcesView() {
   }
 
   byId("resources-refresh").addEventListener("click", refresh);
+  byId("tool-new").addEventListener("click", clearToolForm);
+  byId("tool-save").addEventListener("click", saveToolProfile);
+  byId("tool-delete").addEventListener("click", deleteToolProfile);
   byId("resource-search").addEventListener("input", render);
   byId("resource-kind").addEventListener("change", render);
   return { refresh };
