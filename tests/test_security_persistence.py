@@ -430,14 +430,18 @@ class PersistentSecurityTests(unittest.TestCase):
                     "execute",
                     "capability:runtime-test",
                     subject_type="agent",
-                    owner_token=first.owner_approval_token,
+                    owner_token=owner_token_path.read_text(encoding="utf-8").strip(),
                 )
-                owner_token = first.owner_approval_token
+                owner_token_path = Path(environment["JARVIS_DATA_DIR"]) / "owner-approval.token"
+                owner_token = owner_token_path.read_text(encoding="utf-8").strip()
                 first.close()
 
                 second = RuntimeServiceContainer()
                 try:
-                    self.assertEqual(second.owner_approval_token, owner_token)
+                    self.assertEqual(
+                        owner_token_path.read_text(encoding="utf-8").strip(),
+                        owner_token,
+                    )
                     self.assertTrue(
                         second.security_controller.is_allowed(
                             "agent-runtime",
