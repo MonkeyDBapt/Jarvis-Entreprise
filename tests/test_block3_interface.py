@@ -8,7 +8,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 
 from jarvis.interfaces.api import ApiApplication, create_server
-from jarvis.interfaces.ui import render
+from jarvis.interfaces.ui import render, static_asset
 from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemoryStore
 from jarvis.orchestrator import JarvisOrchestrator
 from jarvis.pipeline import ProcessingPipeline
@@ -73,9 +73,13 @@ class Block3InterfaceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.status, 200)
             html = response.read().decode("utf-8")
             self.assertEqual(html, render())
-            self.assertIn("Nouvelle session", html)
-            self.assertIn("/v1/sessions/", html)
-            self.assertIn("restoreSession", html)
+            self.assertIn("Nouvelle conversation", html)
+            self.assertIn('id="session-list"', html)
+            self.assertIn('type="module" src="/static/js/app.js"', html)
+            app_js = static_asset("js/app.js")[1].decode("utf-8")
+            api_js = static_asset("js/api.js")[1].decode("utf-8")
+            self.assertIn("restoreSession", app_js)
+            self.assertIn('request("/v1/sessions")', api_js)
             connection.request("GET", "/health")
             response = connection.getresponse()
             self.assertEqual(response.status, 200)
