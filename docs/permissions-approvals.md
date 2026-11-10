@@ -58,7 +58,7 @@ Deux types sont distingués :
 - `permission` : l'approbation crée un droit ponctuel, temporaire ou permanent ;
 - `action` : l'approbation ponctuelle autorise une seule reprise d'une opération déjà autorisée mais soumise à une supervision humaine. Elle ne crée pas de permission.
 
-L'approbation est liée à la combinaison exacte sujet/action/ressource/périmètre. Une approbation d'action ne peut être que ponctuelle. Une demande approuvée ne relance jamais automatiquement l'opération : l'appelant doit la soumettre à nouveau. Les agents peuvent demander une approbation, mais ne peuvent pas la décider ; la décision requiert la preuve locale du propriétaire et une confirmation interactive.
+L'approbation est liée à la combinaison exacte sujet/action/ressource/périmètre. Une approbation d'action ne peut être que ponctuelle. Une demande approuvée ne relance jamais automatiquement l'opération : l'appelant doit la soumettre à nouveau. Les agents peuvent demander une approbation, mais ne peuvent pas la décider ; la décision requiert la preuve locale du propriétaire et une confirmation interactive. Les mutations persistantes `allow` et `revoke` exigent elles aussi cette preuve propriétaire. Le runtime ne conserve que l'empreinte du jeton dans le contrôleur et ne publie pas le jeton dans l'orchestrateur. L'agent opérationnel prépare et affecte les capacités, mais ne crée aucun droit.
 
 ## Commandes locales
 
