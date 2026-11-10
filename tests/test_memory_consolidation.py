@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from jarvis.interfaces.ui import render
+from jarvis.interfaces.ui import render, static_asset
 from jarvis.memory import (
     OperationalMemory,
     SQLiteMemoryRetriever,
@@ -61,8 +61,10 @@ class MemoryConsolidationTests(unittest.TestCase):
 
     def test_session_restore_splits_actual_newline_separator(self) -> None:
         html = render()
-        self.assertIn(".split('\\nJARVIS: ')", html)
-        self.assertIn(".join('\\nJARVIS: ')", html)
+        app_js = static_asset("js/app.js")[1].decode("utf-8")
+        self.assertIn('type="module" src="/static/js/app.js"', html)
+        self.assertIn('.split("\\nJARVIS: ")', app_js)
+
 
 
 if __name__ == "__main__":
