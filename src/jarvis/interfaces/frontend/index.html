@@ -54,7 +54,7 @@
         </div>
         <form id="request-form" class="composer">
           <textarea id="message-input" rows="2" maxlength="20000" placeholder="Écrivez votre demande à JARVIS…" aria-label="Message à JARVIS" required></textarea>
-          <div class="composer-bottom"><span id="chat-status" class="muted small">Entrée pour envoyer · Maj+Entrée pour une nouvelle ligne</span><button id="send-button" class="primary-button" type="submit">Envoyer <span aria-hidden="true">↑</span></button></div>
+          <div class="composer-bottom"><div class="composer-tools"><button id="dictation-toggle" class="secondary-button" type="button" title="La dictée du navigateur peut utiliser un service vocal externe.">Dicter</button><button id="local-dictation-toggle" class="secondary-button" type="button" disabled title="Nécessite Whisper.cpp et son modèle local déjà installés.">Dictée locale</button><span id="chat-status" class="muted small">Entrée pour envoyer · Maj+Entrée pour une nouvelle ligne</span></div><button id="send-button" class="primary-button" type="submit">Envoyer <span aria-hidden="true">↑</span></button></div>
         </form>
       </section>
 
