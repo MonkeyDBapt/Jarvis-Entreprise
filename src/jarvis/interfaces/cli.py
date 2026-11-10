@@ -7,7 +7,7 @@ import asyncio
 from collections.abc import Sequence
 
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
-from jarvis.orchestrator import JarvisOrchestrator
+from jarvis.runtime import RuntimeServiceContainer
 from jarvis.pipeline import ProcessingPipeline
 
 INTERFACE_ID = "cli"
@@ -49,14 +49,17 @@ def build_request(value: InterfaceInput):
 
 
 async def run_cli(value: InterfaceInput) -> InterfaceOutput:
+    services = RuntimeServiceContainer()
     pipeline = ProcessingPipeline(
         value.interface_id,
-        orchestrator_factory=JarvisOrchestrator,
+        orchestrator_factory=services.create_orchestrator,
+        tool_environment=services.tool_environment,
     )
     try:
         return await pipeline.process(value)
     finally:
         pipeline.close()
+        services.close()
 
 
 def main(argv: Sequence[str] | None = None) -> int:
