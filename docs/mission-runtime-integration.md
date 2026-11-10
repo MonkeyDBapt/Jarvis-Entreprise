@@ -32,7 +32,7 @@ Un heartbeat renouvelle le bail pendant les opérations longues. En cas d'erreur
 
 ## Consultation locale
 
-L'API loopback expose `GET /v1/missions`, `GET /v1/missions/{id}`, `GET /v1/missions/{id}/events` et `POST /v1/missions/{id}/cancel`. L'interface Web affiche l'historique des missions et permet de demander leur annulation. L'annulation est autorisée uniquement pour une mission en attente. Une mission active est refusée tant qu'un mécanisme d'arrêt coopératif ne permet pas de confirmer l'interruption réelle de ses actions.
+L'API loopback expose `GET /v1/missions`, `GET /v1/missions/{id}`, `GET /v1/missions/{id}/events`, `POST /v1/missions/{id}/cancel` et `POST /v1/missions/{id}/resume`. La reprise est une action explicite locale, jamais déclenchée automatiquement au démarrage. L'annulation est autorisée uniquement pour une mission en attente. Une mission active est refusée tant qu'un mécanisme d'arrêt coopératif ne permet pas de confirmer l'interruption réelle de ses actions.
 
 ## Données conservées
 
@@ -42,12 +42,20 @@ Le store conserve l'objectif, les prompts des étapes, les dépendances, les sta
 
 Les objectifs et prompts sont tronqués aux limites du store ; les extraits de résultats sont limités à 4 000 caractères. Les secrets ne doivent pas être placés dans les prompts ou les métadonnées de mission.
 
+## Récupération et reprise explicite
+
+Au démarrage de l'API, les baux expirés sont récupérés sans exécuter de travail. Une étape interrompue revient à `pending` uniquement si `replay_safe=true`. Toute étape non déclarée sûre passe à `needs_reconciliation`; la mission reste bloquée jusqu'à une décision explicite de réconciliation.
+
+La reprise s'effectue par `POST /v1/missions/{id}/resume`, réservé aux requêtes loopback de même origine. Avant de prendre le bail, JARVIS vérifie que la mission est en attente, que chaque étape restante est explicitement rejouable, que son agent est toujours enregistré et actif, que l'étape ne porte aucune capacité externe et que le contexte d'autorisation peut être réévalué. Les étapes sont ensuite exécutées séquentiellement dans l'ordre persisté, en conservant les résultats des étapes terminées et en vérifiant chaque nouvelle sortie avant de l'enregistrer.
+
+Les étapes avec capacité, les étapes dont l'agent n'est plus disponible, les étapes non explicitement sûres et les contextes d'autonomie ou de sélection de modèle non persistés ne sont pas rejoués. Elles nécessitent une réconciliation ou une nouvelle planification. Le contexte de session conversationnelle n'est pas restauré afin d'éviter d'ajouter silencieusement des messages en double à une session existante. La sélection automatique du modèle peut être recalculée à partir de la configuration courante.
+
 ## Limites restantes
 
-- La récupération des baux est exécutée au démarrage de l'API. Une étape en cours n'est remise en attente que si son indicateur replay_safe a été explicitement défini à true ; les autres étapes restent bloquées pour réconciliation. Cette récupération ne lance pas elle-même les étapes. Il n'existe pas encore de worker capable de reconstruire le contexte d'exécution complet et de reprendre automatiquement une mission persistée.
-- Les étapes incertaines sont bloquées jusqu'à une réconciliation explicite.
-- Les permissions et grants de capacités ne sont pas persistés par cette intégration.
+- Les étapes incertaines restent bloquées jusqu'à une réconciliation explicite.
+- Les permissions et grants de capacités ne sont pas persistés ; les contrôles d'autorisation sont réévalués à la reprise et les étapes de capacité ne sont jamais rejouées.
 - Les missions ne déclenchent pas encore des agents isolés dans des processus séparés.
+- La reprise est explicite et locale ; aucun worker autonome ne reprend des missions sans intervention de l'utilisateur.
 
 ## Validation attendue
 
