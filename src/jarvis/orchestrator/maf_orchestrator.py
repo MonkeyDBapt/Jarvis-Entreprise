@@ -52,7 +52,7 @@ from jarvis.intelligence import (
 )
 from jarvis.interfaces import AgentRuntime
 from jarvis.integrations import ToolEnvironment, make_tool_capability_handler
-from jarvis.missions import MissionConflictError, MissionManager, MissionStepSpec
+from jarvis.missions import MissionConflictError, MissionManager, MissionStatus, MissionStepSpec, StepStatus
 from jarvis.personality import PersonalityManager, PersonalityProfile
 from jarvis.interfaces.memory_context import MemoryContextInjector
 from jarvis.observability import (
@@ -827,6 +827,159 @@ class JarvisOrchestrator:
         self._require_communication_router().route_message(message, channel)
         return message
 
+    async def resume_mission(self, mission_id: str) -> str:
+        """Explicitly resume persisted, replay-safe model steps after revalidating control.
+
+        Capability steps and steps without a complete persisted execution contract are
+        rejected. This method is intentionally invoked by an explicit local operator
+        action; startup recovery never executes a mission by itself.
+        """
+        if self.mission_manager is None:
+            raise RuntimeError("La persistance des missions n'est pas configurée.")
+        mission = self.mission_manager.get_mission(mission_id)
+        if mission.status is not MissionStatus.PENDING:
+            raise MissionConflictError(
+                f"Seules les missions pending peuvent être reprises (état : {mission.status.value})."
+            )
+        pending_steps = [step for step in mission.steps if step.status is not StepStatus.COMPLETED]
+        if not pending_steps:
+            raise MissionConflictError("La mission ne contient aucune étape à reprendre.")
+        resume_context = mission.metadata.get("resume_context", {})
+        if not isinstance(resume_context, dict):
+            raise MissionConflictError("Le contexte de reprise persisté est invalide.")
+
+        prepared: list[tuple[object, Agent, OrchestrationRequest]] = []
+        for step in pending_steps:
+            if step.status is not StepStatus.PENDING or not step.replay_safe:
+                raise MissionConflictError(
+                    f"L'étape {step.id!r} n'est pas explicitement déclarée rejouable sans risque."
+                )
+            if step.metadata.get("capability_id") is not None:
+                raise MissionConflictError(
+                    f"L'étape {step.id!r} utilise une capacité externe et exige une réconciliation."
+                )
+            agent_id = step.metadata.get("agent_id")
+            if not isinstance(agent_id, str) or not agent_id or not self.registry.contains(agent_id):
+                raise MissionConflictError(
+                    f"L'agent persisté pour l'étape {step.id!r} n'est plus disponible."
+                )
+            agent = self.registry.get(agent_id)
+            if not self.lifecycle.is_active(agent_id):
+                raise MissionConflictError(
+                    f"L'agent {agent_id!r} n'est pas actif ; aucune activation automatique n'est effectuée."
+                )
+            verification = step.metadata.get("verification_contains", [])
+            if not isinstance(verification, list) or any(not isinstance(item, str) for item in verification):
+                raise MissionConflictError(
+                    f"Les critères de vérification de l'étape {step.id!r} sont invalides."
+                )
+            request = OrchestrationRequest(
+                message=step.prompt,
+                model=str(resume_context.get("model") or ""),
+                task_id=f"resume:{mission.id}:{step.id}",
+                agent_id=agent_id,
+                user_id=mission.owner_id,
+                project_id=mission.project_id,
+                planning=False,
+                correlation_id=str(mission.metadata.get("correlation_id") or ""),
+                trace_id=str(mission.metadata.get("trace_id") or ""),
+                subject_id=resume_context.get("subject_id"),
+                subject_type=str(resume_context.get("subject_type") or "principal"),
+                action=resume_context.get("action"),
+                resource=resume_context.get("resource"),
+                authorization_scope=resume_context.get("authorization_scope"),
+            )
+            # Re-evaluate the original authorization intent before claiming the
+            # mission. A revoked permission or missing approval blocks the resume.
+            self._enforce_control(request)
+            prepared.append((step, agent, request))
+
+        self.mission_manager.claim_mission(
+            mission_id, self.runtime_instance_id, lease_seconds=120
+        )
+
+        async def maintain_lease() -> None:
+            while True:
+                await asyncio.sleep(30)
+                try:
+                    await asyncio.to_thread(
+                        self.mission_manager.heartbeat,
+                        mission_id,
+                        self.runtime_instance_id,
+                        lease_seconds=120,
+                    )
+                except MissionConflictError:
+                    return
+
+        heartbeat_task = asyncio.create_task(maintain_lease())
+        completed_results: list[tuple[str, str]] = []
+        try:
+            for step in mission.steps:
+                if step.status is StepStatus.COMPLETED:
+                    excerpt = step.result.get("result_excerpt", "") if isinstance(step.result, dict) else ""
+                    completed_results.append((step.id, str(excerpt)))
+            for step, agent, step_request in prepared:
+                self.mission_manager.start_step(
+                    mission_id, step.id, self.runtime_instance_id
+                )
+                previous = "\n\n".join(
+                    f"[{step_id}]\n{output}" for step_id, output in completed_results
+                )
+                if previous:
+                    step_request = replace(
+                        step_request,
+                        message=(
+                            step_request.message
+                            + "\n\n<jarvis_prior_step_results>\n"
+                            + previous
+                            + "\n</jarvis_prior_step_results>"
+                        ),
+                    )
+                context = self.build_memory_context(step_request)
+                response = await self._run_workflow_with_fallback(
+                    step_request, agent, context
+                )
+                outputs = response.get_outputs()
+                if not outputs:
+                    raise RuntimeError(
+                        f"La reprise de l'étape {step.id!r} n'a produit aucune sortie."
+                    )
+                result = str(outputs[-1])
+                verification = step.metadata.get("verification_contains", [])
+                report = self.verifier.verify(step.id, result, tuple(verification))
+                if not report.passed:
+                    self.mission_manager.fail_step(
+                        mission_id,
+                        step.id,
+                        self.runtime_instance_id,
+                        "La vérification de l'étape reprise a échoué.",
+                    )
+                    raise RuntimeError(
+                        f"La vérification de l'étape reprise {step.id!r} a échoué."
+                    )
+                self.mission_manager.complete_step(
+                    mission_id,
+                    step.id,
+                    self.runtime_instance_id,
+                    {
+                        "result_excerpt": result[:4_000],
+                        "truncated": len(result) > 4_000,
+                        "agent_id": agent.id,
+                        "verification": "passed",
+                        "resumed": True,
+                    },
+                )
+                completed_results.append((step.id, result[:4_000]))
+            return "\n\n".join(
+                f"[{step_id}]\n{output}" for step_id, output in completed_results
+            )
+        finally:
+            heartbeat_task.cancel()
+            try:
+                await heartbeat_task
+            except asyncio.CancelledError:
+                pass
+
     async def run(self, request: OrchestrationRequest) -> str:
         """Resolve control, agent and model, inject memory context, execute through MAF, and observe the operation."""
         started = datetime.now(timezone.utc)
@@ -990,19 +1143,31 @@ class JarvisOrchestrator:
                 }
 
                 if self.mission_manager is not None:
+                    # Only pure model steps are eligible for explicit recovery.
+                    # Capability steps can have external effects and their payloads
+                    # are deliberately not persisted for automatic replay.
+                    resumable_request = (
+                        request.autonomy_policy is None
+                        and request.autonomy_evidence is None
+                        and request.autonomy_context is None
+                    )
                     mission_steps = tuple(
                         MissionStepSpec(
                             id=step.id,
                             objective=step.objective[:4_000],
                             prompt=step.prompt[:16_000],
                             depends_on=step.depends_on,
-                            replay_safe=False,
+                            replay_safe=(
+                                resumable_request
+                                and resolved_steps[step.id].capability_id is None
+                            ),
                             metadata={
-                                "agent_id": team_assignments[step.id].agent_id,
+                                "agent_id": resolved_steps[step.id].agent_id,
                                 "role": team_assignments[step.id].role,
                                 "required_capabilities": list(team_assignments[step.id].required_capabilities),
                                 "preferred_capabilities": list(team_assignments[step.id].preferred_capabilities),
-                                "capability_id": team_assignments[step.id].capability_id,
+                                "capability_id": resolved_steps[step.id].capability_id,
+                                "verification_contains": list(step.verification_contains),
                             },
                         )
                         for step in plan.execution_order()
@@ -1017,6 +1182,14 @@ class JarvisOrchestrator:
                             "correlation_id": correlation_id,
                             "trace_id": trace_context.trace_id,
                             "agent_team": team_plan.to_metadata(),
+                            "resume_context": {
+                                "model": request.model,
+                                "subject_id": request.subject_id,
+                                "subject_type": request.subject_type,
+                                "action": request.action,
+                                "resource": request.resource,
+                                "authorization_scope": request.authorization_scope,
+                            },
                         },
                     )
                     mission_id = mission.id
