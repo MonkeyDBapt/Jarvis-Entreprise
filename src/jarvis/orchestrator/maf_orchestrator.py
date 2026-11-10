@@ -979,6 +979,19 @@ class JarvisOrchestrator:
             return "\n\n".join(
                 f"[{step_id}]\n{output}" for step_id, output in completed_results
             )
+        except Exception as exc:
+            try:
+                await asyncio.to_thread(
+                    self.mission_manager.release_safe_lease,
+                    mission_id,
+                    lease_owner,
+                    reason=f"Resume attempt stopped: {type(exc).__name__}: {str(exc)[:1_800]}",
+                )
+            except MissionConflictError:
+                # A terminal transition or an expired lease already superseded
+                # this attempt; never overwrite that newer durable decision.
+                pass
+            raise
         finally:
             heartbeat_task.cancel()
             try:
