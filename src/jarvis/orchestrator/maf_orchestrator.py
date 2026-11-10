@@ -96,6 +96,7 @@ class OrchestrationRequest:
     model_usage: ModelUsageRequest | None = None
     model_controls: ModelControlConstraints | None = None
     subject_id: str | None = None
+    subject_type: str = "principal"
     action: str | None = None
     resource: str | None = None
     authorization_scope: str | None = None
@@ -483,6 +484,7 @@ class JarvisOrchestrator:
         action: str,
         resource: str,
         scope: str,
+        subject_type: str = "principal",
         autonomy_policy: AutonomyPolicy | None = None,
         autonomy_evidence: CompetenceEvidence | None = None,
         autonomy_context: AutonomyContext | None = None,
@@ -499,6 +501,7 @@ class JarvisOrchestrator:
                 action=action,
                 resource=resource,
                 scope=scope,
+                subject_type=subject_type,
             )
         )
         if autonomy_evidence is not None or autonomy_context is not None:
@@ -538,6 +541,7 @@ class JarvisOrchestrator:
             action=request.action,
             resource=request.resource,
             scope=request.authorization_scope,
+            subject_type=request.subject_type,
             autonomy_policy=request.autonomy_policy,
             autonomy_evidence=request.autonomy_evidence,
             autonomy_context=request.autonomy_context,
@@ -607,12 +611,16 @@ class JarvisOrchestrator:
         agent_ids=(),
         subject_id: str | None = None,
         compatible_capabilities=None,
+        subject_type: str = "principal",
+        scope: str = "global",
     ):
         """Discover capability candidates without assigning or authorizing them."""
         return self.capability_broker.discover(
             agent_ids=agent_ids,
             subject_id=subject_id,
             compatible_capabilities=compatible_capabilities,
+            subject_type=subject_type,
+            scope=scope,
         )
 
     def resolve_capabilities(
@@ -622,6 +630,8 @@ class JarvisOrchestrator:
         subject_id: str,
         required_capabilities=(),
         preferred_capabilities=(),
+        subject_type: str = "principal",
+        scope: str = "global",
     ):
         """Resolve mission needs against existing assignments and permissions."""
         return self.capability_broker.resolve(
@@ -629,6 +639,8 @@ class JarvisOrchestrator:
             subject_id=subject_id,
             required_capabilities=required_capabilities,
             preferred_capabilities=preferred_capabilities,
+            subject_type=subject_type,
+            scope=scope,
         )
 
     def assign_capabilities(self, *, agent_ids, capability_ids) -> None:
@@ -643,6 +655,8 @@ class JarvisOrchestrator:
         pole_id: str | None = None,
         required_capabilities=(),
         preferred_capabilities=(),
+        subject_type: str = "principal",
+        scope: str = "global",
     ):
         """Resolve mission needs against the current members of an organization team."""
         return self.capability_broker.resolve_for_team(
@@ -651,6 +665,8 @@ class JarvisOrchestrator:
             subject_id=subject_id,
             required_capabilities=required_capabilities,
             preferred_capabilities=preferred_capabilities,
+            subject_type=subject_type,
+            scope=scope,
         )
 
     def assign_team_capabilities(
@@ -673,6 +689,9 @@ class JarvisOrchestrator:
         agent_id: str,
         capability_id: str,
         payload=None,
+        *,
+        subject_type: str = "principal",
+        scope: str = "global",
     ):
         """Authorize and execute an assigned capability through the orchestration boundary."""
         agent = self.registry.get(agent_id)
@@ -686,6 +705,8 @@ class JarvisOrchestrator:
             agent_id=agent_id,
             capability_id=capability_id,
             payload=payload,
+            subject_type=subject_type,
+            scope=scope,
         )
 
     def can_execute_capability(
@@ -693,6 +714,9 @@ class JarvisOrchestrator:
         subject_id: str,
         agent_id: str,
         capability_id: str,
+        *,
+        subject_type: str = "principal",
+        scope: str = "global",
     ) -> bool:
         """Check security, lifecycle, assignment and implementation readiness."""
         agent = self.registry.get(agent_id)
@@ -702,6 +726,8 @@ class JarvisOrchestrator:
             subject_id=subject_id,
             agent_id=agent_id,
             capability_id=capability_id,
+            subject_type=subject_type,
+            scope=scope,
         )
 
     def build_memory_context(self, request: OrchestrationRequest) -> str:
