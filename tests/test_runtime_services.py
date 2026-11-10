@@ -101,6 +101,7 @@ class RuntimeServiceContainerTests(unittest.TestCase):
 
                 application = ApiApplication()
                 try:
+                    application.start()
                     self.assertIsNotNone(application._runtime_services._mission_manager)
                     recovered = application._runtime_services.mission_manager.get_mission(mission.id)
                     self.assertEqual(recovered.status, MissionStatus.PENDING)
