@@ -75,6 +75,20 @@
         <div class="section-toolbar"><div><h2>Ressources</h2><p class="muted">Inventaire des ressources déclarées. La présence dans le catalogue ne vaut pas autorisation d’exécution.</p></div><button id="resources-refresh" class="secondary-button" type="button">Actualiser</button></div>
         <div class="resource-controls"><input id="resource-search" type="search" placeholder="Rechercher une ressource…" aria-label="Rechercher une ressource"><select id="resource-kind"><option value="">Tous les types</option><option value="model">Modèles</option><option value="agent">Agents</option><option value="capability">Capacités</option><option value="tool">Outils</option><option value="service">Services déclarés</option><option value="brick">Briques</option></select></div>
         <div id="resource-grid" class="resource-grid"><p class="muted">Chargement du catalogue…</p></div>
+        <article class="surface">
+          <div class="surface-heading"><h3>Outils personnalisés</h3><span class="muted small">Alias vers des adaptateurs intégrés approuvés</span></div>
+          <div id="tool-profile-list" class="stack-list"></div>
+          <div class="form-grid">
+            <label>Identifiant<input id="tool-id" placeholder="custom/file-report" maxlength="128"></label>
+            <label>Nom<input id="tool-name" maxlength="120"></label>
+            <label>Adaptateur<select id="tool-adapter"><option value="file_read">Lecture de fichiers</option><option value="http_get">Requête HTTP GET</option><option value="github_read">Lecture GitHub</option><option value="system_info">Informations système</option></select></label>
+            <label>Capacités déclarées<input id="tool-capabilities" placeholder="files.read, research"></label>
+            <label class="full">Description<textarea id="tool-description" rows="2" maxlength="500"></textarea></label>
+            <label class="checkbox-line"><input id="tool-enabled" type="checkbox" checked> Outil activé dans le manifeste</label>
+          </div>
+          <div class="form-actions"><button id="tool-new" class="secondary-button" type="button">Nouveau</button><button id="tool-save" class="primary-button" type="button">Enregistrer l’outil</button><button id="tool-delete" class="danger-button" type="button" disabled>Supprimer</button><span id="tool-status" class="muted small" role="status"></span></div>
+          <p class="muted small">La modification du manifeste est validée et atomique. Le runtime actuel doit être redémarré avant que les changements puissent être exécutés. Aucun code arbitraire n’est accepté.</p>
+        </article>
         <div class="surface service-surface"><div class="surface-heading"><h3>Services du runtime</h3><span id="service-note" class="muted small">État opérationnel, sans démarrage implicite</span></div><div id="service-list" class="service-list"><p class="muted">Chargement…</p></div></div>
       </section>
 
