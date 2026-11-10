@@ -191,7 +191,7 @@ _HTML = r'''<!doctype html>
     </details>
     <details class="settings mission-panel">
       <summary>Suivi des missions</summary>
-      <p class="hint">Consultez les missions planifiées, leurs étapes et leur état. Seules les missions en attente peuvent être annulées.</p>
+      <p class="hint">Consultez les missions planifiées, leurs étapes et leur état. Une mission en attente peut être reprise si toutes ses étapes restantes sont explicitement sûres ; les actions incertaines nécessitent une réconciliation.</p>
       <button id="mission-refresh" type="button">Actualiser les missions</button>
       <p id="mission-status" class="hint" role="status">Chargement des missions…</p>
       <div id="mission-list" class="mission-list" aria-live="polite"></div>
