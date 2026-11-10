@@ -84,6 +84,12 @@ def make_tool_capability_handler(
         subject_id = payload.get("subject_id")
         if not isinstance(subject_id, str) or not subject_id.strip():
             raise PermissionError("subject_id is required for tool execution")
-        return boundary.execute(subject_id, tool_id, payload.get("tool_payload"))
+        return boundary.execute(
+            subject_id,
+            tool_id,
+            payload.get("tool_payload"),
+            subject_type=payload.get("subject_type", "principal"),
+            scope=payload.get("scope", "global"),
+        )
 
     return handler
