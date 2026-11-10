@@ -8,11 +8,11 @@ Le Mission Manager devient un service détenu par le runtime du processus. Il su
 
 Au démarrage de l'API locale :
 
-1. le conteneur de services crée le store SQLite dédié ;
-2. il crée le Mission Manager ;
-3. à la première utilisation, il ouvre le store et récupère les baux expirés des anciennes instances ;
+1. le conteneur de services est créé ;
+2. l'API initialise explicitement le Mission Manager, qui ouvre le store SQLite dédié ;
+3. avant de servir les requêtes, le Mission Manager récupère les baux expirés des anciennes instances ;
 4. il crée les orchestrateurs de requête en leur injectant le même Mission Manager ;
-5. à l'arrêt du serveur, le conteneur ferme le store s'il a été ouvert.
+5. à l'arrêt du serveur, le conteneur ferme le store.
 
 Chaque requête conserve son propre orchestrateur et son propre workflow MAF. Seul le service de missions est partagé.
 
@@ -44,7 +44,7 @@ Les objectifs et prompts sont tronqués aux limites du store ; les extraits de r
 
 ## Limites restantes
 
-- Les missions sont suivies et persistées, mais leur reprise après redémarrage n'est pas encore un worker autonome : les missions en attente nécessitent encore une orchestration de reprise.
+- La récupération des baux est exécutée au démarrage de l'API. Une étape en cours n'est remise en attente que si son indicateur replay_safe a été explicitement défini à true ; les autres étapes restent bloquées pour réconciliation. Cette récupération ne lance pas elle-même les étapes. Il n'existe pas encore de worker capable de reconstruire le contexte d'exécution complet et de reprendre automatiquement une mission persistée.
 - Les étapes incertaines sont bloquées jusqu'à une réconciliation explicite.
 - Les permissions et grants de capacités ne sont pas persistés par cette intégration.
 - Les missions ne déclenchent pas encore des agents isolés dans des processus séparés.
