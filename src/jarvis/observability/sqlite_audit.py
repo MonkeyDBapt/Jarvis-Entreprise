@@ -17,7 +17,7 @@ from .audit import AuditEvent, AuditEventType
 
 _SENSITIVE_KEYS = ("secret", "token", "password", "credential", "authorization", "api_key", "access_key")
 _SECRET_ASSIGNMENT = re.compile(
-    r"(?i)(\b(?:access[_-]?(?:token|key)|refresh[_-]?token|api[_-]?(?:token|key)|secret|password|authorization)\b\s*[:=]\s*)(?:Bearer\s+)?([^\s,;&]+)"
+    r"(?i)(\b(?:access[_-]?(?:token|key)|refresh[_-]?token|api[_-]?(?:token|key)|token|credential|secret|password|authorization)\b\s*[:=]\s*)(?:Bearer\s+)?([^\s,;&]+)"
 )
 
 
