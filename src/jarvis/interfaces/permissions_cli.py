@@ -19,6 +19,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("pending", help="Lister les demandes en attente.")
     commands.add_parser("grants", help="Lister les permissions actives.")
+    audit = commands.add_parser("audit", help="Consulter le journal d'audit local.")
+    audit.add_argument("--limit", type=int, default=50)
 
     approve = commands.add_parser("approve", help="Approuver explicitement une demande.")
     approve.add_argument("request_id")
@@ -75,13 +77,30 @@ def _show_request(item: dict[str, object]) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        security, owner_token = _services()
+        security, owner_token, audit = _services()
         if args.command == "pending":
             requests = security.list_approval_requests(status="pending")
             if not requests:
                 print("Aucune demande d'approbation en attente.")
             for item in requests:
                 _show_request(item)
+            return 0
+
+        if args.command == "audit":
+            if not 1 <= args.limit <= 1000:
+                print("--limit doit être compris entre 1 et 1000.")
+                return 2
+            events = audit.events()
+            for event in events[-args.limit:]:
+                print(
+                    f"{event.timestamp.isoformat()} | {event.event_type.value} | "
+                    f"actor={event.actor_id or '-'} | {event.action} | "
+                    f"outcome={event.outcome or '-'}"
+                )
+                if event.reason:
+                    print(f"  Motif : {event.reason}")
+            if not events:
+                print("Aucun événement d'audit.")
             return 0
 
         if args.command == "grants":
