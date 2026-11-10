@@ -83,6 +83,7 @@ class SecurityStore:
                     scope TEXT NOT NULL,
                     requested_by TEXT NOT NULL,
                     reason TEXT,
+                    kind TEXT NOT NULL DEFAULT 'permission',
                     status TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     expires_at TEXT NOT NULL,
@@ -92,12 +93,34 @@ class SecurityStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_approval_requests_status
                     ON approval_requests(status, created_at);
+                CREATE TABLE IF NOT EXISTS approved_action_approvals (
+                    approval_id TEXT PRIMARY KEY,
+                    request_id TEXT NOT NULL UNIQUE,
+                    subject_type TEXT NOT NULL,
+                    subject_id TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    resource TEXT NOT NULL,
+                    scope TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    remaining_uses INTEGER NOT NULL DEFAULT 1
+                );
+                CREATE INDEX IF NOT EXISTS idx_action_approvals_lookup
+                    ON approved_action_approvals(subject_type, subject_id, action, resource, scope, expires_at);
                 """
             )
+            columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(approval_requests)").fetchall()
+            }
+            if "kind" not in columns:
+                connection.execute(
+                    "ALTER TABLE approval_requests ADD COLUMN kind TEXT NOT NULL DEFAULT 'permission'"
+                )
             version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version > 1:
+            if version > 2:
                 raise RuntimeError(f"Unsupported security database schema version: {version}")
-            connection.execute("PRAGMA user_version = 1")
+            connection.execute("PRAGMA user_version = 2")
 
     @staticmethod
     def _validate_subject(subject_type: str, subject_id: str) -> tuple[str, str]:
@@ -237,12 +260,15 @@ class SecurityStore:
         self, *, subject_type: str = "principal", subject_id: str, action: str,
         resource: str, scope: str = "global", requested_by: str,
         reason: str | None = None, expires_in_seconds: int = 86400,
+        kind: str = "permission",
     ) -> dict[str, Any]:
         subject_type, subject_id = self._validate_subject(subject_type, subject_id)
         action = _validate_text(action, "action")
         resource = _validate_text(resource, "resource")
         scope = _validate_text(scope, "scope")
         requested_by = _validate_text(requested_by, "requested_by")
+        if kind not in {"permission", "action"}:
+            raise ValueError("kind must be permission or action")
         if not isinstance(expires_in_seconds, int) or not 1 <= expires_in_seconds <= 604800:
             raise ValueError("expires_in_seconds must be between 1 and 604800")
         now = datetime.now(timezone.utc)
@@ -257,9 +283,9 @@ class SecurityStore:
             existing = connection.execute(
                 """SELECT * FROM approval_requests
                 WHERE status = 'pending' AND subject_type = ? AND subject_id = ?
-                  AND action = ? AND resource = ? AND scope = ?
+                  AND action = ? AND resource = ? AND scope = ? AND kind = ?
                 ORDER BY created_at DESC LIMIT 1""",
-                (subject_type, subject_id, action, resource, scope),
+                (subject_type, subject_id, action, resource, scope, kind),
             ).fetchone()
             if existing is not None:
                 connection.commit()
@@ -268,10 +294,10 @@ class SecurityStore:
             connection.execute(
                 """INSERT INTO approval_requests
                 (request_id, subject_type, subject_id, action, resource, scope,
-                 requested_by, reason, status, created_at, expires_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
+                 requested_by, reason, kind, status, created_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
                 (request_id, subject_type, subject_id, action, resource, scope,
-                 requested_by, reason, _now(), expires),
+                 requested_by, reason, kind, _now(), expires),
             )
             row = connection.execute(
                 "SELECT * FROM approval_requests WHERE request_id = ?", (request_id,)
@@ -340,27 +366,69 @@ class SecurityStore:
                 (status, _now(), decided_by, decision_reason, request_id),
             )
             if approve:
-                expires_at = None
-                remaining_uses = None
-                if grant_mode == "once":
-                    expires_at = (now_dt + timedelta(minutes=15)).isoformat(timespec="microseconds")
-                    remaining_uses = 1
-                elif grant_mode == "temporary":
-                    expires_at = (now_dt + timedelta(seconds=duration_seconds)).isoformat(timespec="microseconds")
-                connection.execute(
-                    """INSERT INTO security_grants
-                    (grant_id, subject_type, subject_id, action, resource, scope,
-                     created_at, created_by, expires_at, remaining_uses, approval_request_id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (uuid4().hex, row["subject_type"], row["subject_id"], row["action"],
-                     row["resource"], row["scope"], _now(), decided_by,
-                     expires_at, remaining_uses, request_id),
-                )
+                if row["kind"] == "action":
+                    if grant_mode != "once":
+                        connection.rollback()
+                        raise ValueError("action approvals can only be approved once")
+                    connection.execute(
+                        """INSERT INTO approved_action_approvals
+                        (approval_id, request_id, subject_type, subject_id, action,
+                         resource, scope, created_at, expires_at, remaining_uses)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""",
+                        (uuid4().hex, request_id, row["subject_type"], row["subject_id"],
+                         row["action"], row["resource"], row["scope"], _now(),
+                         (now_dt + timedelta(minutes=15)).isoformat(timespec="microseconds")),
+                    )
+                else:
+                    expires_at = None
+                    remaining_uses = None
+                    if grant_mode == "once":
+                        expires_at = (now_dt + timedelta(minutes=15)).isoformat(timespec="microseconds")
+                        remaining_uses = 1
+                    elif grant_mode == "temporary":
+                        expires_at = (now_dt + timedelta(seconds=duration_seconds)).isoformat(timespec="microseconds")
+                    connection.execute(
+                        """INSERT INTO security_grants
+                        (grant_id, subject_type, subject_id, action, resource, scope,
+                         created_at, created_by, expires_at, remaining_uses, approval_request_id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (uuid4().hex, row["subject_type"], row["subject_id"], row["action"],
+                         row["resource"], row["scope"], _now(), decided_by,
+                         expires_at, remaining_uses, request_id),
+                    )
             updated = connection.execute(
                 "SELECT * FROM approval_requests WHERE request_id = ?", (request_id,)
             ).fetchone()
             connection.commit()
             return self._approval(updated)
+
+    def consume_action_approval(
+        self, *, subject_type: str = "principal", subject_id: str, action: str,
+        resource: str, scope: str = "global",
+    ) -> bool:
+        """Atomically consume one explicit approval for this exact supervised action."""
+        subject_type, subject_id = self._validate_subject(subject_type, subject_id)
+        with self._lock, self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now = _now()
+            row = connection.execute(
+                """SELECT approval_id FROM approved_action_approvals
+                WHERE subject_type = ? AND subject_id = ? AND action = ?
+                  AND resource = ? AND scope = ? AND expires_at > ?
+                  AND remaining_uses > 0
+                ORDER BY created_at DESC LIMIT 1""",
+                (subject_type, subject_id, _validate_text(action, "action"),
+                 _validate_text(resource, "resource"), _validate_text(scope, "scope"), now),
+            ).fetchone()
+            if row is None:
+                connection.commit()
+                return False
+            connection.execute(
+                "UPDATE approved_action_approvals SET remaining_uses = 0 WHERE approval_id = ?",
+                (row["approval_id"],),
+            )
+            connection.commit()
+            return True
 
 
 __all__ = ["APPROVAL_STATES", "SUBJECT_TYPES", "SecurityStore"]
