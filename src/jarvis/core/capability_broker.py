@@ -309,7 +309,7 @@ class CapabilityBroker:
             raise LookupError(candidate.reason)
         # SecurityControlledExecutor repeats authorization immediately before
         # dispatch, so discovery cannot be used as a stale authorization token.
-        return self.security_executor.execute(subject_id, agent_id, capability_id, payload)
+        return self.security_executor.execute(\n            subject_id, agent_id, capability_id, payload,\n            subject_type=subject_type, scope=scope,\n        )
 
     def _inspect(
         self,
