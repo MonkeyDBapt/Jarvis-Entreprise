@@ -20,6 +20,7 @@ from jarvis.core import (
     Agent, AgentRegistry, CapabilityRegistry, ResourceCatalog,
     load_custom_resource_descriptors, load_custom_agent_definitions,
     load_custom_agent_manifest, save_custom_agent_manifest, load_custom_tool_definitions,
+    load_custom_tool_manifest, save_custom_tool_manifest,
     synchronize_resource_catalog,
     load_organization_manifest,
     save_organization_manifest,
@@ -429,6 +430,27 @@ class ApiApplication:
         saved = document.get("agents")
         if not isinstance(saved, list):
             raise ValueError("Le registre enregistré est invalide.")
+        return [dict(entry) for entry in saved if isinstance(entry, dict)]
+
+    def custom_tools_allowed(self) -> bool:
+        """Only expose custom-tool declarations over a loopback-bound API."""
+        host = self._memory_api_host.strip().lower()
+        return host in {"127.0.0.1", "localhost", "::1"}
+
+    def get_custom_tool_profiles(self) -> list[dict[str, object]]:
+        document = load_custom_tool_manifest()
+        entries = document.get("tools")
+        if not isinstance(entries, list):
+            raise ValueError("Le registre d'outils doit contenir une liste.")
+        return [dict(entry) for entry in entries if isinstance(entry, dict)]
+
+    def save_custom_tool_profiles(self, entries: object) -> list[dict[str, object]]:
+        if not isinstance(entries, list):
+            raise ValueError("Le champ 'tools' doit être une liste.")
+        document = save_custom_tool_manifest({"version": 1, "tools": entries})
+        saved = document.get("tools")
+        if not isinstance(saved, list):
+            raise ValueError("Le registre d'outils enregistré est invalide.")
         return [dict(entry) for entry in saved if isinstance(entry, dict)]
 
     def get_custom_agents(self) -> list[dict[str, object]]:
@@ -969,6 +991,17 @@ def make_handler(application: ApiApplication):
                     return
                 self._send_json(HTTPStatus.OK, organization)
                 return
+            if self.path == "/v1/tools/manage":
+                if not self._trusted_loopback_request() or not application.custom_tools_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Custom tool management is available only to same-origin loopback requests."})
+                    return
+                try:
+                    tools = application.get_custom_tool_profiles()
+                except Exception:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Custom tool registry unavailable; validate the local configuration."})
+                    return
+                self._send_json(HTTPStatus.OK, {"tools": tools, "restart_required": True})
+                return
             if self.path == "/v1/agents/manage":
                 if not application.custom_agents_allowed():
                     self._send_json(
@@ -1365,14 +1398,17 @@ def make_handler(application: ApiApplication):
             self._send_json(status, _output_dict(output))
 
         def do_PUT(self) -> None:  # noqa: N802
-            if urlparse(self.path).path != "/v1/agents/manage":
+            route = urlparse(self.path).path
+            if route not in {"/v1/agents/manage", "/v1/tools/manage"}:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
                 return
-            if not application.custom_agents_allowed():
-                self._send_json(
-                    HTTPStatus.FORBIDDEN,
-                    {"error": "Custom agent management is available only on loopback."},
-                )
+            managing_tools = route == "/v1/tools/manage"
+            allowed = application.custom_tools_allowed() if managing_tools else application.custom_agents_allowed()
+            if not allowed:
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Local manifest management is available only on loopback."})
+                return
+            if managing_tools and not self._trusted_loopback_request():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Custom tool management requires a same-origin loopback request."})
                 return
             origin = self.headers.get("Origin")
             if origin:
@@ -1383,7 +1419,7 @@ def make_handler(application: ApiApplication):
                     or not parsed_origin.netloc
                     or parsed_origin.netloc.lower() != request_host
                 ):
-                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Cross-origin agent management is not allowed."})
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Cross-origin manifest management is not allowed."})
                     return
             content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
             if content_type != "application/json":
@@ -1397,8 +1433,9 @@ def make_handler(application: ApiApplication):
             if length <= 0:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": "request body is empty"})
                 return
-            if length > MAX_CUSTOM_AGENT_MANIFEST_BYTES:
-                self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Agent manifest exceeds the size limit."})
+            maximum = MAX_CUSTOM_AGENT_MANIFEST_BYTES
+            if length > maximum:
+                self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Manifest exceeds the size limit."})
                 return
             raw_body = self.rfile.read(length)
             if len(raw_body) != length:
@@ -1406,19 +1443,23 @@ def make_handler(application: ApiApplication):
                 return
             try:
                 payload = json.loads(raw_body.decode("utf-8"))
-                if not isinstance(payload, dict) or set(payload) != {"agents"}:
-                    raise ValueError("request body must contain only an 'agents' list")
-                profiles = application.save_custom_agent_profiles(payload.get("agents"))
+                key = "tools" if managing_tools else "agents"
+                if not isinstance(payload, dict) or set(payload) != {key}:
+                    raise ValueError(f"request body must contain only a '{key}' list")
+                if managing_tools:
+                    profiles = application.save_custom_tool_profiles(payload.get(key))
+                else:
+                    profiles = application.save_custom_agent_profiles(payload.get(key))
             except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 return
             except Exception:
-                self._send_json(
-                    HTTPStatus.INTERNAL_SERVER_ERROR,
-                    {"error": "Custom agent registry could not be saved."},
-                )
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Local manifest could not be saved."})
                 return
-            self._send_json(HTTPStatus.OK, {"agents": profiles})
+            if managing_tools:
+                self._send_json(HTTPStatus.OK, {"tools": profiles, "restart_required": True})
+            else:
+                self._send_json(HTTPStatus.OK, {"agents": profiles})
 
         def do_DELETE(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
