@@ -121,11 +121,13 @@ class SecurityController:
                 datetime.now(timezone.utc) + timedelta(seconds=expires_in_seconds)
             ).isoformat(timespec="microseconds")
         rule = SecurityRule(subject_id, action, resource, subject_type, scope)
+        if self._store is not None:
+            self._verify_owner_token(owner_token)
         with self._lock:
-            if self.store is None:
+            if self._store is None:
                 self._rules.add(rule)
             else:
-                self.store.grant(
+                self._store.grant(
                     subject_type=subject_type, subject_id=subject_id, action=action,
                     resource=resource, scope=scope, created_by=created_by,
                     expires_at=expires_at, remaining_uses=remaining_uses,
@@ -146,10 +148,10 @@ class SecurityController:
             self._verify_owner_token(owner_token)
         rule = SecurityRule(subject_id, action, resource, subject_type, scope)
         with self._lock:
-            if self.store is None:
+            if self._store is None:
                 self._rules.discard(rule)
             else:
-                self.store.revoke(
+                self._store.revoke(
                     subject_type=subject_type, subject_id=subject_id, action=action,
                     resource=resource, scope=scope,
                 )
@@ -164,8 +166,8 @@ class SecurityController:
         subject_type: str = "principal", scope: str = "global",
     ) -> bool:
         """Check exact permission without consuming one-time approval grants."""
-        if self.store is not None:
-            return self.store.is_allowed(
+        if self._store is not None:
+            return self._store.is_allowed(
                 subject_type=subject_type, subject_id=subject_id, action=action,
                 resource=resource, scope=scope,
             )
@@ -179,12 +181,12 @@ class SecurityController:
         consume: bool = True,
     ) -> None:
         """Authorize now; optionally consume a one-time grant at the final boundary."""
-        if self.store is None or not consume:
+        if self._store is None or not consume:
             allowed = self.is_allowed(
                 subject_id, action, resource, subject_type=subject_type, scope=scope
             )
         else:
-            allowed = self.store.consume_authorization(
+            allowed = self._store.consume_authorization(
                 subject_type=subject_type, subject_id=subject_id, action=action,
                 resource=resource, scope=scope,
             ) is not None
@@ -207,9 +209,9 @@ class SecurityController:
         expires_in_seconds: int = 86400, kind: str = "permission",
     ) -> dict[str, Any]:
         """Create or reuse a pending request; requesting never grants access."""
-        if self.store is None:
+        if self._store is None:
             raise RuntimeError("Human approval requires a persistent SecurityStore.")
-        request = self.store.request_approval(
+        request = self._store.request_approval(
             subject_type=subject_type, subject_id=subject_id, action=action,
             resource=resource, scope=scope, requested_by=requested_by or subject_id,
             reason=reason, expires_in_seconds=expires_in_seconds, kind=kind,
@@ -227,20 +229,20 @@ class SecurityController:
         subject_type: str = "principal", scope: str = "global",
     ) -> bool:
         """Consume a one-time owner approval for an already-authorized supervised action."""
-        if self.store is None:
+        if self._store is None:
             return False
-        return self.store.consume_action_approval(
+        return self._store.consume_action_approval(
             subject_type=subject_type, subject_id=subject_id, action=action,
             resource=resource, scope=scope,
         )
 
     def list_approval_requests(self, *, status: str | None = None):
-        if self.store is None:
+        if self._store is None:
             raise RuntimeError("Approval requests require a persistent SecurityStore.")
-        return self.store.list_approval_requests(status=status)
+        return self._store.list_approval_requests(status=status)
 
     def list_grants(self, *, include_revoked: bool = False, subject_id: str | None = None):
-        if self.store is None:
+        if self._store is None:
             return tuple(
                 {"subject_type": rule.subject_type, "subject_id": rule.subject_id,
                  "action": rule.action, "resource": rule.resource, "scope": rule.scope}
@@ -248,7 +250,7 @@ class SecurityController:
                     item.subject_type, item.subject_id, item.action, item.resource, item.scope
                 ))
             )
-        return self.store.list_grants(
+        return self._store.list_grants(
             include_revoked=include_revoked, subject_id=subject_id
         )
 
@@ -266,9 +268,9 @@ class SecurityController:
     ) -> dict[str, Any]:
         """Apply an explicit owner decision; agents cannot approve their own requests."""
         self._verify_owner_token(approval_token)
-        if self.store is None:
+        if self._store is None:
             raise RuntimeError("Human approval requires a persistent SecurityStore.")
-        result = self.store.decide_approval(
+        result = self._store.decide_approval(
             request_id, approve=approve, decided_by="local-owner",
             decision_reason=decision_reason, grant_mode=grant_mode,
             duration_seconds=duration_seconds,
