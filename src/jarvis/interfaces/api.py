@@ -206,8 +206,9 @@ class ApiApplication:
                 orchestrator_factory=self._runtime_services.create_orchestrator,
                 tool_environment=self._runtime_services.tool_environment,
             )
-            # Recover expired durable mission leases during actual API startup,
-            # not later on the first user request that happens to access missions.
+    def start(self) -> None:
+        """Initialize durable mission recovery before the HTTP server accepts requests."""
+        if self._runtime_services is not None:
             self._runtime_services.mission_manager
 
     def close(self) -> None:
@@ -1316,6 +1317,7 @@ def create_server(
     resolved_port = bind_port() if port is None else port
     app = application or ApiApplication(memory_api_host=resolved_host)
     app.configure_memory_api_host(resolved_host)
+    app.start()
     return _JarvisHTTPServer((resolved_host, resolved_port), make_handler(app), app)
 
 
