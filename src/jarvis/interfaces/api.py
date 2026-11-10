@@ -360,7 +360,7 @@ class ApiApplication:
             raise ValueError("status must be pending, approved, denied or expired")
         fields = (
             "request_id", "subject_type", "subject_id", "action", "resource",
-            "scope", "requested_by", "reason", "kind", "status", "created_at", "expires_at",
+            "scope", "requested_by", "kind", "status", "created_at", "expires_at",
         )
         return [
             _safe_security_record(dict(item), fields)
