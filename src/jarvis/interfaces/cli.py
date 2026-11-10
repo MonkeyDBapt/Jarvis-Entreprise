@@ -8,9 +8,11 @@ from collections.abc import Sequence
 
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.orchestrator import JarvisOrchestrator
+from jarvis.runtime import RuntimeServiceContainer
 from jarvis.pipeline import ProcessingPipeline
 
 INTERFACE_ID = "cli"
+_DEFAULT_ORCHESTRATOR = JarvisOrchestrator
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -49,14 +51,28 @@ def build_request(value: InterfaceInput):
 
 
 async def run_cli(value: InterfaceInput) -> InterfaceOutput:
+    # Preserve the injectable orchestrator seam used by tests and embedders.
+    if JarvisOrchestrator is not _DEFAULT_ORCHESTRATOR:
+        pipeline = ProcessingPipeline(
+            value.interface_id,
+            orchestrator_factory=JarvisOrchestrator,
+        )
+        try:
+            return await pipeline.process(value)
+        finally:
+            pipeline.close()
+
+    services = RuntimeServiceContainer()
     pipeline = ProcessingPipeline(
         value.interface_id,
-        orchestrator_factory=JarvisOrchestrator,
+        orchestrator_factory=services.create_orchestrator,
+        tool_environment=services.tool_environment,
     )
     try:
         return await pipeline.process(value)
     finally:
         pipeline.close()
+        services.close()
 
 
 def main(argv: Sequence[str] | None = None) -> int:

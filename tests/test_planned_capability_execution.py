@@ -50,6 +50,9 @@ class PlannedCapabilityExecutionTests(unittest.TestCase):
         orchestrator = JarvisOrchestrator(runtime, planner=StaticCapabilityPlanner("calculator", "2+2"))
         operational_agent = create_first_operational_agent(orchestrator)
         operational_agent.prepare()
+        orchestrator.security_controller.allow(
+            "jarvis-assistant", "execute", "capability:calculator"
+        )
 
         result = asyncio.run(
             orchestrator.run(
@@ -68,6 +71,9 @@ class PlannedCapabilityExecutionTests(unittest.TestCase):
         runtime = FakeRuntime()
         orchestrator = JarvisOrchestrator(runtime, planner=StaticCapabilityPlanner("calculator", "2+2"))
         create_first_operational_agent(orchestrator).prepare()
+        orchestrator.security_controller.allow(
+            "jarvis-assistant", "execute", "capability:calculator"
+        )
         more_capable_but_unassigned = Agent(
             id="custom/unassigned",
             name="Unassigned",

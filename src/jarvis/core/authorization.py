@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from .permission import Permission
 from .permission_assignment import PermissionAssignment, PermissionAssignmentRegistry
+from .security import SecurityController
 
 
 @dataclass(frozen=True)
@@ -16,9 +17,10 @@ class AuthorizationRequest:
     action: str
     resource: str
     scope: str
+    subject_type: str = "principal"
 
     def __post_init__(self) -> None:
-        for field_name in ("subject_id", "action", "resource", "scope"):
+        for field_name in ("subject_id", "action", "resource", "scope", "subject_type"):
             value = getattr(self, field_name)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{field_name} must be a non-empty string")
@@ -47,14 +49,28 @@ class AuthorizationEvaluator:
     inheritance, escalation, or default allow behavior is introduced here.
     """
 
-    def __init__(self, registry: PermissionAssignmentRegistry) -> None:
-        if not isinstance(registry, PermissionAssignmentRegistry):
-            raise TypeError("registry must be a PermissionAssignmentRegistry")
+    def __init__(self, registry: PermissionAssignmentRegistry | SecurityController) -> None:
+        if not isinstance(registry, (PermissionAssignmentRegistry, SecurityController)):
+            raise TypeError("registry must be a PermissionAssignmentRegistry or SecurityController")
         self._registry = registry
 
     def evaluate(self, request: AuthorizationRequest) -> AuthorizationDecision:
         if not isinstance(request, AuthorizationRequest):
             raise TypeError("request must be an AuthorizationRequest")
+
+        if isinstance(self._registry, SecurityController):
+            allowed = self._registry.is_allowed(
+                request.subject_id,
+                request.action,
+                request.resource,
+                scope=request.scope,
+                subject_type=request.subject_type,
+            )
+            matched = (
+                Permission(request.subject_id, request.action, request.resource)
+                if allowed else None
+            )
+            return AuthorizationDecision(allowed=allowed, request=request, matched_permission=matched)
 
         for assignment in self._registry.list_assignments():
             if self._matches(assignment, request):

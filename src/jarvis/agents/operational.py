@@ -42,13 +42,8 @@ class OperationalAgent:
                     capability.id, BUILTIN_HANDLERS[capability.id]
                 )
 
-            resource = capability.permission_resource or f"capability:{capability.id}"
-            if not self.orchestrator.security_controller.is_allowed(
-                self.definition.id, capability.permission_action, resource
-            ):
-                self.orchestrator.security_controller.allow(
-                    self.definition.id, capability.permission_action, resource
-                )
+            # Capability registration and assignment never grant permission.
+            # The owner must explicitly authorize every principal at execution time.
 
     def _registered(self) -> bool:
         try:

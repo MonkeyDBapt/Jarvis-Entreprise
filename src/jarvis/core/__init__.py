@@ -45,7 +45,8 @@ from .custom_agent_registry import (
 )
 from .custom_tool_registry import custom_tool_config_path, load_custom_tool_definitions
 from .resource_catalog_sync import synchronize_resource_catalog
-from .security import SecurityController, SecurityControlledExecutor, SecurityRule
+from .security import ApprovalRequiredError, SecurityController, SecurityControlledExecutor, SecurityRule
+from .security_store import SecurityStore
 from .supervision import SupervisionDecision, SupervisionEvaluator, SupervisionOutcome, SupervisionPolicy
 from .tool import Tool
 from .tool_registry import ToolRegistry
@@ -76,7 +77,7 @@ __all__ = [
     "custom_tool_config_path", "load_custom_tool_definitions",
     "custom_agent_config_path", "load_custom_agent_definitions",
     "load_custom_agent_manifest", "save_custom_agent_manifest",
-    "SecurityControlledExecutor", "SecurityRule", "SpecializedBrick",
+    "SecurityControlledExecutor", "SecurityRule", "SecurityStore", "ApprovalRequiredError", "SpecializedBrick",
     "SpecializedBrickControl", "SpecializedBrickIntegration",
     "SpecializedBrickRegistry", "SupervisionDecision", "SupervisionEvaluator",
     "SupervisionOutcome", "SupervisionPolicy", "Team", "Tool", "ToolRegistry",

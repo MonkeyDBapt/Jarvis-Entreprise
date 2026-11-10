@@ -18,6 +18,7 @@ from jarvis.communication import (
 )
 from jarvis.core import (
     Agent,
+    ApprovalRequiredError,
     AgentAssignmentManager,
     AgentLifecycleManager,
     AgentRegistry,
@@ -96,6 +97,7 @@ class OrchestrationRequest:
     model_usage: ModelUsageRequest | None = None
     model_controls: ModelControlConstraints | None = None
     subject_id: str | None = None
+    subject_type: str = "principal"
     action: str | None = None
     resource: str | None = None
     authorization_scope: str | None = None
@@ -268,13 +270,11 @@ class JarvisOrchestrator:
 
         self.communication_router = communication_router
         self.permission_registry = permission_registry
-        self.authorization_evaluator = authorization_evaluator or (
-            AuthorizationEvaluator(permission_registry)
-            if permission_registry is not None
-            else None
+        # The shared SecurityController is the default source of truth. The
+        # legacy assignment registry remains injectable for isolated callers.
+        self.authorization_evaluator = authorization_evaluator or AuthorizationEvaluator(
+            permission_registry if permission_registry is not None else self.security_controller
         )
-        if self.authorization_evaluator is not None and self.permission_registry is None:
-            raise ValueError("Un évaluateur d'autorisation nécessite un registre de permissions.")
         self.control_evaluator = control_evaluator or ControlEvaluator()
 
         self.logger = logger or StructuredLogger("orchestrator")
@@ -485,6 +485,7 @@ class JarvisOrchestrator:
         action: str,
         resource: str,
         scope: str,
+        subject_type: str = "principal",
         autonomy_policy: AutonomyPolicy | None = None,
         autonomy_evidence: CompetenceEvidence | None = None,
         autonomy_context: AutonomyContext | None = None,
@@ -501,6 +502,7 @@ class JarvisOrchestrator:
                 action=action,
                 resource=resource,
                 scope=scope,
+                subject_type=subject_type,
             )
         )
         if autonomy_evidence is not None or autonomy_context is not None:
@@ -540,6 +542,7 @@ class JarvisOrchestrator:
             action=request.action,
             resource=request.resource,
             scope=request.authorization_scope,
+            subject_type=request.subject_type,
             autonomy_policy=request.autonomy_policy,
             autonomy_evidence=request.autonomy_evidence,
             autonomy_context=request.autonomy_context,
@@ -547,10 +550,61 @@ class JarvisOrchestrator:
             autonomy_thresholds=request.autonomy_thresholds,
         )
         if decision.outcome is ControlOutcome.DENIED:
+            if self.security_controller.persistent:
+                authorization = decision.authorization.request
+                pending = self.security_controller.request_approval(
+                    authorization.subject_id,
+                    authorization.action,
+                    authorization.resource,
+                    subject_type=authorization.subject_type,
+                    scope=authorization.scope,
+                    requested_by=authorization.subject_id,
+                    reason="Autorisation explicite absente pour cette opération.",
+                    kind="permission",
+                )
+                raise ApprovalRequiredError(pending["request_id"])
             raise PermissionError(decision.authorization.reason)
         if decision.requires_human_control:
+            authorization = decision.authorization.request
+            if self.security_controller.consume_action_approval(
+                authorization.subject_id,
+                authorization.action,
+                authorization.resource,
+                subject_type=authorization.subject_type,
+                scope=authorization.scope,
+            ):
+                if self.security_controller.persistent:
+                    self.security_controller.authorize(
+                        authorization.subject_id,
+                        authorization.action,
+                        authorization.resource,
+                        subject_type=authorization.subject_type,
+                        scope=authorization.scope,
+                    )
+                return decision
+            if self.security_controller.persistent:
+                pending = self.security_controller.request_approval(
+                    authorization.subject_id,
+                    authorization.action,
+                    authorization.resource,
+                    subject_type=authorization.subject_type,
+                    scope=authorization.scope,
+                    requested_by=authorization.subject_id,
+                    reason="L'autonomie configurée exige une validation humaine explicite.",
+                    kind="action",
+                )
+                raise ApprovalRequiredError(pending["request_id"])
             raise PermissionError(
                 "L'exécution orchestrée nécessite une validation ou une supervision humaine."
+            )
+        if self.security_controller.persistent:
+            authorization = decision.authorization.request
+            self.security_controller.authorize(
+                authorization.subject_id,
+                authorization.action,
+                authorization.resource,
+                subject_type=authorization.subject_type,
+                scope=authorization.scope,
             )
         return decision
 
@@ -609,12 +663,16 @@ class JarvisOrchestrator:
         agent_ids=(),
         subject_id: str | None = None,
         compatible_capabilities=None,
+        subject_type: str = "principal",
+        scope: str = "global",
     ):
         """Discover capability candidates without assigning or authorizing them."""
         return self.capability_broker.discover(
             agent_ids=agent_ids,
             subject_id=subject_id,
             compatible_capabilities=compatible_capabilities,
+            subject_type=subject_type,
+            scope=scope,
         )
 
     def resolve_capabilities(
@@ -624,6 +682,8 @@ class JarvisOrchestrator:
         subject_id: str,
         required_capabilities=(),
         preferred_capabilities=(),
+        subject_type: str = "principal",
+        scope: str = "global",
     ):
         """Resolve mission needs against existing assignments and permissions."""
         return self.capability_broker.resolve(
@@ -631,6 +691,8 @@ class JarvisOrchestrator:
             subject_id=subject_id,
             required_capabilities=required_capabilities,
             preferred_capabilities=preferred_capabilities,
+            subject_type=subject_type,
+            scope=scope,
         )
 
     def assign_capabilities(self, *, agent_ids, capability_ids) -> None:
@@ -645,6 +707,8 @@ class JarvisOrchestrator:
         pole_id: str | None = None,
         required_capabilities=(),
         preferred_capabilities=(),
+        subject_type: str = "principal",
+        scope: str = "global",
     ):
         """Resolve mission needs against the current members of an organization team."""
         return self.capability_broker.resolve_for_team(
@@ -653,6 +717,8 @@ class JarvisOrchestrator:
             subject_id=subject_id,
             required_capabilities=required_capabilities,
             preferred_capabilities=preferred_capabilities,
+            subject_type=subject_type,
+            scope=scope,
         )
 
     def assign_team_capabilities(
@@ -675,6 +741,9 @@ class JarvisOrchestrator:
         agent_id: str,
         capability_id: str,
         payload=None,
+        *,
+        subject_type: str = "principal",
+        scope: str = "global",
     ):
         """Authorize and execute an assigned capability through the orchestration boundary."""
         agent = self.registry.get(agent_id)
@@ -682,12 +751,20 @@ class JarvisOrchestrator:
             raise ValueError(f"L'agent '{agent.id}' n'est pas actif.")
         if capability_id in self._tool_capability_ids:
             # The subject comes from this trusted orchestration call, never from model payload.
-            payload = {"subject_id": subject_id, "tool_payload": payload}
+            payload = {
+                "subject_id": subject_id,
+                "subject_type": subject_type,
+                "scope": scope,
+                "tool_payload": payload,
+            }
         return self.capability_broker.execute(
             subject_id=subject_id,
             agent_id=agent_id,
             capability_id=capability_id,
             payload=payload,
+            subject_type=subject_type,
+            scope=scope,
+            consume_authorization=capability_id not in self._tool_capability_ids,
         )
 
     def can_execute_capability(
@@ -695,6 +772,9 @@ class JarvisOrchestrator:
         subject_id: str,
         agent_id: str,
         capability_id: str,
+        *,
+        subject_type: str = "principal",
+        scope: str = "global",
     ) -> bool:
         """Check security, lifecycle, assignment and implementation readiness."""
         agent = self.registry.get(agent_id)
@@ -704,6 +784,8 @@ class JarvisOrchestrator:
             subject_id=subject_id,
             agent_id=agent_id,
             capability_id=capability_id,
+            subject_type=subject_type,
+            scope=scope,
         )
 
     def build_memory_context(self, request: OrchestrationRequest) -> str:
