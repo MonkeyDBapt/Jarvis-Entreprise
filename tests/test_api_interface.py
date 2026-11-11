@@ -175,6 +175,70 @@ class ApiInterfaceTests(unittest.TestCase):
                     server.server_close()
                     thread.join(timeout=2)
 
+    def test_mission_resume_endpoint_requires_same_origin_and_delegates_explicit_resume(self):
+        class StubOrchestrator:
+            def __init__(self):
+                self.resumed = []
+
+            async def resume_mission(self, mission_id):
+                self.resumed.append(mission_id)
+                return {"resumed": True}
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict("os.environ", {"JARVIS_DATA_DIR": directory, "JARVIS_HOST": "127.0.0.1"}):
+                application = ApiApplication()
+                mission = application._runtime_services.mission_manager.create_mission(
+                    "Resume API mission",
+                    (
+                        MissionStepSpec(
+                            "step-1",
+                            "Produce a safe result",
+                            "Produce a safe result",
+                            replay_safe=True,
+                            metadata={"agent_id": "agent-1"},
+                        ),
+                    ),
+                    owner_id="local-user",
+                )
+                server = create_server(host="127.0.0.1", port=0, application=application)
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                connection = HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+                orchestrator = StubOrchestrator()
+                try:
+                    with patch.object(
+                        application._runtime_services,
+                        "create_orchestrator",
+                        return_value=orchestrator,
+                    ):
+                        connection.request(
+                            "POST",
+                            f"/v1/missions/{mission.id}/resume",
+                            headers={"Origin": "http://attacker.example"},
+                        )
+                        response = connection.getresponse()
+                        self.assertEqual(response.status, 403)
+                        response.read()
+                        self.assertEqual(orchestrator.resumed, [])
+
+                        origin = f"http://127.0.0.1:{server.server_address[1]}"
+                        connection.request(
+                            "POST",
+                            f"/v1/missions/{mission.id}/resume",
+                            headers={"Origin": origin},
+                        )
+                        response = connection.getresponse()
+                        self.assertEqual(response.status, 200)
+                        payload = json.loads(response.read())
+                        self.assertEqual(payload["result"], {"resumed": True})
+                        self.assertEqual(payload["mission"]["id"], mission.id)
+                        self.assertEqual(orchestrator.resumed, [mission.id])
+                finally:
+                    connection.close()
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=2)
+
     def test_mission_management_is_disabled_for_non_loopback_bind_host(self):
         with patch.dict("os.environ", {"JARVIS_HOST": "0.0.0.0"}):
             application = ApiApplication()
