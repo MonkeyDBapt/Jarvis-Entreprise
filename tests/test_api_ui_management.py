@@ -124,6 +124,8 @@ class LocalManagementApiTests(unittest.TestCase):
             subject_type="agent", requested_by="custom/reader",
             reason="Lecture nécessaire pour la tâche de test.",
         )
+        approvals = self.application.get_security_approvals()
+        self.assertEqual(approvals[0]["reason"], "Lecture nécessaire pour la tâche de test.")
         status, _, body = self.request(
             "/v1/security/approvals/" + request["request_id"] + "/decision",
             method="POST",
