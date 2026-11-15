@@ -23,17 +23,25 @@ class Block3InterfaceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.tempdir = tempfile.TemporaryDirectory()
         db = Path(self.tempdir.name) / "memory.sqlite3"
-        memory = OperationalMemory(SQLiteMemoryStore(db), SQLiteMemoryRetriever(db))
+        self.memory = OperationalMemory(
+            SQLiteMemoryStore(db),
+            SQLiteMemoryRetriever(db),
+        )
         self.application = ApiApplication(
             pipeline_factory=lambda: ProcessingPipeline(
                 interface_id="api",
-                orchestrator_factory=lambda: JarvisOrchestrator(runtime=FakeRuntime()),
-                memory=memory,
+                orchestrator_factory=lambda: JarvisOrchestrator(
+                    runtime=FakeRuntime()
+                ),
+                memory=self.memory,
             )
         )
 
     async def asyncTearDown(self) -> None:
-        self.tempdir.cleanup()
+        try:
+            self.memory.close()
+        finally:
+            self.tempdir.cleanup()
 
     async def test_session_memory_and_identity_fields(self) -> None:
         first = await self.application.handle_request({

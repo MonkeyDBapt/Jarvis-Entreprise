@@ -1,0 +1,13 @@
+[1mdiff --git a/src/jarvis/runtime/hermes_bridge.py b/src/jarvis/runtime/hermes_bridge.py[m
+[1mindex c0ae6af..31915d6 100644[m
+[1m--- a/src/jarvis/runtime/hermes_bridge.py[m
+[1m+++ b/src/jarvis/runtime/hermes_bridge.py[m
+[36m@@ -11,7 +11,7 @@[m [mfrom run_agent import AIAgent[m
+ [m
+ [m
+ def main() -> int:[m
+[31m-    request = json.load(sys.stdin)[m
+[32m+[m[32m    request = json.loads(sys.stdin.buffer.read().decode("utf-8-sig"))[m
+     from hermes_cli.config import load_config_readonly[m
+ [m
+     config = load_config_readonly()[m

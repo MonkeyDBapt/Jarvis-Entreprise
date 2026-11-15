@@ -23,7 +23,11 @@ class Phase157UserScenariosTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.tempdir = tempfile.TemporaryDirectory()
         db = Path(self.tempdir.name) / "memory.sqlite3"
-        memory = OperationalMemory(SQLiteMemoryStore(db), SQLiteMemoryRetriever(db))
+        self.memory = OperationalMemory(
+    SQLiteMemoryStore(db),
+    SQLiteMemoryRetriever(db),
+)
+        memory = self.memory
         self.runtime = FakeRuntime()
 
         def make_orchestrator() -> JarvisOrchestrator:
@@ -36,6 +40,9 @@ class Phase157UserScenariosTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def asyncTearDown(self) -> None:
+      try: 
+         self.memory.close()
+      finally: 
         self.tempdir.cleanup()
 
     async def test_new_user_request_completes_full_operational_path(self) -> None:

@@ -11,7 +11,7 @@ from run_agent import AIAgent
 
 
 def main() -> int:
-    request = json.load(sys.stdin)
+    request = json.loads(sys.stdin.buffer.read().decode("utf-8-sig"))
     from hermes_cli.config import load_config_readonly
 
     config = load_config_readonly()
