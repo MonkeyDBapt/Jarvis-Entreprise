@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from importlib.resources import files
+
 INTERFACE_ID = "ui"
 CONTENT_TYPE = "text/html; charset=utf-8"
 
@@ -1463,14 +1465,46 @@ _HTML = r'''<!doctype html>
 '''
 
 
+_STATIC_ASSETS = {
+    "css/app.css": "text/css; charset=utf-8",
+    "js/api.js": "text/javascript; charset=utf-8",
+    "js/app.js": "text/javascript; charset=utf-8",
+    "js/views/missions.js": "text/javascript; charset=utf-8",
+    "js/views/organization.js": "text/javascript; charset=utf-8",
+    "js/views/resources.js": "text/javascript; charset=utf-8",
+    "js/views/security.js": "text/javascript; charset=utf-8",
+    "js/views/settings.js": "text/javascript; charset=utf-8",
+}
+
+
 def render() -> str:
-    """Return the self-contained browser UI document."""
-    return _HTML
+    """Return the packaged modular browser UI, with the previous UI as fallback."""
+    return content_bytes().decode("utf-8")
 
 
 def content_bytes() -> bytes:
-    """Return the UI document encoded for HTTP transport."""
+    """Return the packaged UI document encoded for HTTP transport."""
+    try:
+        return files(__package__).joinpath("frontend", "index.html").read_bytes()
+    except (FileNotFoundError, ModuleNotFoundError, OSError):
+        return _HTML.encode("utf-8")
+
+
+def legacy_content_bytes() -> bytes:
+    """Return the previous self-contained UI for a temporary compatibility route."""
     return _HTML.encode("utf-8")
 
 
-__all__ = ["CONTENT_TYPE", "INTERFACE_ID", "content_bytes", "render"]
+def static_asset(asset_path: str) -> tuple[str, bytes]:
+    """Read one allow-listed packaged frontend asset; never resolve arbitrary paths."""
+    content_type = _STATIC_ASSETS.get(asset_path)
+    if content_type is None:
+        raise FileNotFoundError(asset_path)
+    data = files(__package__).joinpath("frontend", *asset_path.split("/")).read_bytes()
+    return content_type, data
+
+
+__all__ = [
+    "CONTENT_TYPE", "INTERFACE_ID", "content_bytes", "legacy_content_bytes",
+    "render", "static_asset",
+]

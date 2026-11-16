@@ -24,3 +24,11 @@ jarvis-permissions = "jarvis.interfaces.permissions_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"jarvis.interfaces" = [
+    "frontend/index.html",
+    "frontend/css/*.css",
+    "frontend/js/*.js",
+    "frontend/js/views/*.js",
+]

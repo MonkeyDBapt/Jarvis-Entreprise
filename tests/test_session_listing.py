@@ -10,7 +10,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 
 from jarvis.interfaces.api import ApiApplication, build_input, create_server
-from jarvis.interfaces.ui import render
+from jarvis.interfaces.ui import render, static_asset
 from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemoryStore
 from jarvis.pipeline import ProcessingPipeline
 
@@ -110,10 +110,15 @@ class SessionListingTests(unittest.TestCase):
 
     def test_ui_does_not_force_planning_and_exposes_session_list(self) -> None:
         html = render()
-        self.assertIn("fetch('/v1/sessions')", html)
-        self.assertNotIn("planning: true", html)
+        api_js = static_asset("js/api.js")[1].decode("utf-8")
+        app_js = static_asset("js/app.js")[1].decode("utf-8")
+        settings_js = static_asset("js/views/settings.js")[1].decode("utf-8")
+        self.assertIn('type="module" src="/static/js/app.js"', html)
+        self.assertIn('request("/v1/sessions")', api_js)
+        self.assertNotIn("planning: true", app_js)
         self.assertIn("voice-toggle", html)
-        self.assertIn("speechSynthesis", html)
+        self.assertIn("speechSynthesis", settings_js)
+
 
 
 if __name__ == "__main__":

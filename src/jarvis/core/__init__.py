@@ -43,7 +43,10 @@ from .custom_agent_registry import (
     custom_agent_config_path, load_custom_agent_definitions,
     load_custom_agent_manifest, save_custom_agent_manifest,
 )
-from .custom_tool_registry import custom_tool_config_path, load_custom_tool_definitions
+from .custom_tool_registry import (
+    custom_tool_config_path, load_custom_tool_definitions,
+    load_custom_tool_manifest, save_custom_tool_manifest,
+)
 from .resource_catalog_sync import synchronize_resource_catalog
 from .security import ApprovalRequiredError, SecurityController, SecurityControlledExecutor, SecurityRule
 from .security_store import SecurityStore
@@ -75,6 +78,7 @@ __all__ = [
     "ResourceKind", "RiskLevel", "SecurityController", "synchronize_resource_catalog",
     "custom_resource_config_path", "load_custom_resource_descriptors",
     "custom_tool_config_path", "load_custom_tool_definitions",
+    "load_custom_tool_manifest", "save_custom_tool_manifest",
     "custom_agent_config_path", "load_custom_agent_definitions",
     "load_custom_agent_manifest", "save_custom_agent_manifest",
     "SecurityControlledExecutor", "SecurityRule", "SecurityStore", "ApprovalRequiredError", "SpecializedBrick",

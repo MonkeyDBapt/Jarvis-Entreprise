@@ -163,6 +163,53 @@ class RuntimeServiceContainer:
                 raise RuntimeError("JARVIS runtime services are closed")
             return self.service_registry.initialize("mission_manager")
 
+    def decide_approval(
+        self, request_id: str, *, approve: bool, grant_mode: str = "once",
+        duration_seconds: int = 3600, decision_reason: str | None = None,
+    ) -> dict[str, object]:
+        """Apply an owner decision without ever returning the owner token to a client."""
+        if self._closed:
+            raise RuntimeError("JARVIS runtime services are closed")
+        token = _load_or_create_owner_approval_token(data_dir() / "owner-approval.token")
+        return self.security_controller.decide_approval(
+            request_id,
+            approval_token=token,
+            approve=approve,
+            grant_mode=grant_mode,
+            duration_seconds=duration_seconds,
+            decision_reason=decision_reason,
+        )
+
+    def grant_permission(
+        self, subject_id: str, action: str, resource: str, *,
+        subject_type: str = "principal", scope: str = "global",
+        expires_in_seconds: int | None = None,
+    ) -> None:
+        """Create an explicit grant using the local owner proof kept server-side."""
+        if self._closed:
+            raise RuntimeError("JARVIS runtime services are closed")
+        token = _load_or_create_owner_approval_token(data_dir() / "owner-approval.token")
+        self.security_controller.allow(
+            subject_id, action, resource,
+            subject_type=subject_type, scope=scope,
+            expires_in_seconds=expires_in_seconds,
+            owner_token=token,
+        )
+
+    def revoke_permission(
+        self, subject_id: str, action: str, resource: str, *,
+        subject_type: str = "principal", scope: str = "global",
+    ) -> None:
+        """Revoke an exact grant using the local owner proof kept server-side."""
+        if self._closed:
+            raise RuntimeError("JARVIS runtime services are closed")
+        token = _load_or_create_owner_approval_token(data_dir() / "owner-approval.token")
+        self.security_controller.revoke(
+            subject_id, action, resource,
+            subject_type=subject_type, scope=scope,
+            owner_token=token,
+        )
+
     def create_orchestrator(self) -> JarvisOrchestrator:
         """Create an isolated orchestrator bound to the shared tool security gate."""
         if self._closed:

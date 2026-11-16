@@ -7,7 +7,7 @@ import unittest
 
 from jarvis.interfaces.api import ApiApplication, build_input as build_api_input, build_request as build_api_request
 from jarvis.interfaces.cli import build_input as build_cli_input, build_parser, build_request as build_cli_request
-from jarvis.interfaces.ui import INTERFACE_ID as UI_INTERFACE_ID, render
+from jarvis.interfaces.ui import INTERFACE_ID as UI_INTERFACE_ID, render, static_asset
 from jarvis.orchestrator import OrchestrationRequest
 
 
@@ -76,10 +76,13 @@ class InterfaceIntegrationTests(unittest.TestCase):
 
     def test_browser_ui_targets_api_without_runtime_dependency(self) -> None:
         html = render()
+        api_js = static_asset("js/api.js")[1].decode("utf-8")
+        app_js = static_asset("js/app.js")[1].decode("utf-8")
 
         self.assertEqual(UI_INTERFACE_ID, "ui")
-        self.assertIn("fetch('/v1/requests'", html)
-        self.assertIn("session_id: sessionId", html)
+        self.assertIn('type="module" src="/static/js/app.js"', html)
+        self.assertIn('request("/v1/requests"', api_js)
+        self.assertIn("session_id: sessionId", app_js)
         self.assertNotIn("Hermes", html)
         self.assertNotIn("JarvisOrchestrator", html)
 

@@ -1,0 +1,202 @@
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import threading
+import unittest
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+from jarvis.interfaces.api import ApiApplication, create_server
+
+
+class LocalManagementApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self._old_data_dir = os.environ.get("JARVIS_DATA_DIR")
+        self._old_workspace = os.environ.get("JARVIS_WORKSPACE")
+        os.environ["JARVIS_DATA_DIR"] = self.temp_dir.name
+        os.environ["JARVIS_WORKSPACE"] = self.temp_dir.name
+        self.application = ApiApplication()
+        self.server = create_server(host="127.0.0.1", port=0, application=self.application)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        host, port = self.server.server_address[:2]
+        self.base_url = "http://%s:%s" % (host, port)
+        self.origin = self.base_url
+
+    def tearDown(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=3)
+        if self._old_data_dir is None:
+            os.environ.pop("JARVIS_DATA_DIR", None)
+        else:
+            os.environ["JARVIS_DATA_DIR"] = self._old_data_dir
+        if self._old_workspace is None:
+            os.environ.pop("JARVIS_WORKSPACE", None)
+        else:
+            os.environ["JARVIS_WORKSPACE"] = self._old_workspace
+        self.temp_dir.cleanup()
+
+    def request(self, path: str, *, method: str = "GET", body: dict | None = None, origin: str | None = None):
+        headers = {"Accept": "application/json"}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        if origin is not None:
+            headers["Origin"] = origin
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        req = Request(self.base_url + path, data=data, headers=headers, method=method)
+        try:
+            with urlopen(req, timeout=5) as response:
+                payload = response.read()
+                return response.status, response.headers, payload
+        except HTTPError as exc:
+            return exc.code, exc.headers, exc.read()
+
+    def test_frontend_and_allowlisted_assets_are_served(self) -> None:
+        status, headers, body = self.request("/")
+        self.assertEqual(status, 200)
+        self.assertIn("text/html", headers.get("Content-Type", ""))
+        self.assertIn(b"/static/js/app.js", body)
+
+        status, headers, body = self.request("/static/js/app.js")
+        self.assertEqual(status, 200)
+        self.assertIn("javascript", headers.get("Content-Type", ""))
+        self.assertIn(b"sendMessage", body)
+
+        status, _, _ = self.request("/static/../../pyproject.toml")
+        self.assertEqual(status, 404)
+
+        status, _, legacy = self.request("/legacy")
+        self.assertEqual(status, 200)
+        self.assertIn(b"request-form", legacy)
+
+    def test_services_and_security_views_are_loopback_same_origin_only(self) -> None:
+        for path in ("/v1/services", "/v1/security/approvals", "/v1/security/grants", "/v1/security/audit"):
+            status, _, body = self.request(path, origin=self.origin)
+            self.assertEqual(status, 200, body.decode("utf-8"))
+        status, _, _ = self.request("/v1/services", origin="http://example.invalid")
+        self.assertEqual(status, 403)
+
+    def test_owner_grant_and_revocation_do_not_expose_owner_token(self) -> None:
+        status, _, body = self.request(
+            "/v1/security/grants",
+            method="POST",
+            origin=self.origin,
+            body={
+                "subject_type": "agent",
+                "subject_id": "custom/reader",
+                "action": "read",
+                "resource": "tool:custom/example",
+                "scope": "global",
+                "expires_in_seconds": 3600,
+            },
+        )
+        self.assertEqual(status, 201, body.decode("utf-8"))
+        token_path = os.path.join(self.temp_dir.name, "owner-approval.token")
+        with open(token_path, encoding="utf-8") as handle:
+            owner_token = handle.read().strip()
+        self.assertNotIn(owner_token.encode("utf-8"), body)
+
+        status, _, body = self.request("/v1/security/grants", origin=self.origin)
+        self.assertEqual(status, 200)
+        grants = json.loads(body)["grants"]
+        self.assertEqual(len(grants), 1)
+        query = urlencode({
+            "subject_type": "agent",
+            "subject_id": "custom/reader",
+            "action": "read",
+            "resource": "tool:custom/example",
+            "scope": "global",
+        })
+        status, _, body = self.request("/v1/security/grants?" + query, method="DELETE", origin=self.origin)
+        self.assertEqual(status, 200, body.decode("utf-8"))
+        status, _, body = self.request("/v1/security/grants", origin=self.origin)
+        self.assertEqual(json.loads(body)["grants"], [])
+
+    def test_approval_decision_is_explicit_and_does_not_execute_the_action(self) -> None:
+        security = self.application._runtime_services.security_controller
+        request = security.request_approval(
+            "custom/reader", "read", "tool:custom/example",
+            subject_type="agent", requested_by="custom/reader",
+            reason="Lecture nécessaire pour la tâche de test.",
+        )
+        approvals = self.application.get_security_approvals()
+        self.assertEqual(approvals[0]["reason"], "Lecture nécessaire pour la tâche de test.")
+        status, _, body = self.request(
+            "/v1/security/approvals/" + request["request_id"] + "/decision",
+            method="POST",
+            origin=self.origin,
+            body={"approve": True, "grant_mode": "once", "duration_seconds": 900},
+        )
+        self.assertEqual(status, 200, body.decode("utf-8"))
+        result = json.loads(body)["approval"]
+        self.assertEqual(result["status"], "approved")
+        grants = self.application.get_security_grants()
+        self.assertEqual(len(grants), 1)
+        self.assertEqual(grants[0]["remaining_uses"], 1)
+
+    def test_custom_tool_manifest_is_validated_and_requires_restart(self) -> None:
+        status, _, body = self.request("/v1/tools/manage", origin=self.origin)
+        self.assertEqual(status, 200, body.decode("utf-8"))
+        self.assertEqual(json.loads(body)["tools"], [])
+
+        status, _, body = self.request(
+            "/v1/tools/manage",
+            method="PUT",
+            origin=self.origin,
+            body={"tools": [{
+                "id": "custom/system-summary",
+                "name": "System summary",
+                "description": "Read basic host metadata",
+                "adapter": "system_info",
+                "capabilities": ["system.info"],
+                "enabled": True,
+            }]},
+        )
+        self.assertEqual(status, 200, body.decode("utf-8"))
+        self.assertTrue(json.loads(body)["restart_required"])
+
+        status, _, body = self.request("/v1/resources")
+        self.assertEqual(status, 200)
+        resources = json.loads(body)["resources"]
+        self.assertTrue(any(item["id"] == "tool/custom/system-summary" for item in resources))
+
+    def test_custom_tool_manifest_rejects_arbitrary_adapters(self) -> None:
+        status, _, body = self.request(
+            "/v1/tools/manage",
+            method="PUT",
+            origin=self.origin,
+            body={"tools": [{
+                "id": "custom/unsafe",
+                "name": "Unsafe",
+                "description": "No arbitrary code",
+                "adapter": "shell",
+                "capabilities": [],
+                "enabled": True,
+            }]},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn(b"adaptateur", body)
+
+    def test_cross_origin_security_mutation_is_rejected(self) -> None:
+        status, _, _ = self.request(
+            "/v1/security/grants",
+            method="POST",
+            origin="http://attacker.invalid",
+            body={
+                "subject_type": "principal",
+                "subject_id": "local-user",
+                "action": "read",
+                "resource": "tool:example",
+                "scope": "global",
+            },
+        )
+        self.assertEqual(status, 403)
+
+
+if __name__ == "__main__":
+    unittest.main()

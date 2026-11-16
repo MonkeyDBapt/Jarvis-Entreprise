@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 from pathlib import Path
 
 from .tool import Tool
@@ -39,6 +40,59 @@ def custom_tool_config_path(path: str | Path | None = None) -> Path:
         return Path(configured).expanduser().resolve()
     data_root = Path(os.environ.get("JARVIS_DATA_DIR", ".data")).expanduser().resolve()
     return (data_root / "tools.json").resolve()
+
+
+def load_custom_tool_manifest(path: str | Path | None = None) -> dict[str, object]:
+    """Load the validated editable manifest, including disabled custom tools."""
+    config_path = custom_tool_config_path(path)
+    if not config_path.exists():
+        return {"version": 1, "tools": []}
+    load_custom_tool_definitions(config_path)
+    try:
+        document = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise ValueError("Impossible de lire le registre d'outils personnalisés.") from exc
+    if not isinstance(document, dict):
+        raise ValueError("Le registre d'outils doit être un objet JSON.")
+    return document
+
+
+def save_custom_tool_manifest(
+    document: object,
+    path: str | Path | None = None,
+) -> dict[str, object]:
+    """Validate and atomically save a custom-tool manifest."""
+    if not isinstance(document, dict):
+        raise ValueError("Le registre d'outils doit être un objet JSON.")
+    try:
+        serialized = json.dumps(document, ensure_ascii=False, indent=2) + "\n"
+    except (TypeError, ValueError, RecursionError, UnicodeError) as exc:
+        raise ValueError("Le registre d'outils ne peut pas être sérialisé en JSON.") from exc
+    if len(serialized.encode("utf-8")) > MAX_FILE_BYTES:
+        raise ValueError(f"Le registre d'outils personnalisés dépasse {MAX_FILE_BYTES} octets.")
+
+    config_path = custom_tool_config_path(path)
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", newline="\n",
+            prefix=config_path.name + ".", suffix=".tmp",
+            dir=config_path.parent, delete=False,
+        ) as handle:
+            temporary_path = Path(handle.name)
+            handle.write(serialized)
+        load_custom_tool_definitions(temporary_path)
+        os.replace(temporary_path, config_path)
+        temporary_path = None
+    except (OSError, TypeError, ValueError) as exc:
+        if isinstance(exc, ValueError):
+            raise
+        raise ValueError("Impossible d'enregistrer le registre d'outils personnalisés.") from exc
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+    return load_custom_tool_manifest(config_path)
 
 
 def load_custom_tool_definitions(path: str | Path | None = None) -> list[Tool]:
@@ -131,4 +185,4 @@ def load_custom_tool_definitions(path: str | Path | None = None) -> list[Tool]:
     return tools
 
 
-__all__ = ["custom_tool_config_path", "load_custom_tool_definitions"]
+__all__ = ["custom_tool_config_path", "load_custom_tool_definitions", "load_custom_tool_manifest", "save_custom_tool_manifest"]
