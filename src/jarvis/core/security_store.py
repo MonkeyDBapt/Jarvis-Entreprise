@@ -81,7 +81,10 @@ class SecurityStore:
         try:
             yield connection
         finally:
-            connection.close()
+            try:
+                self._secure_file_permissions()
+            finally:
+                connection.close()
 
     def _initialize(self) -> None:
         with self._lock, self._connection() as connection:
