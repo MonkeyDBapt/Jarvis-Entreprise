@@ -22,6 +22,8 @@ def _load_or_create_owner_approval_token(path: Path) -> str:
     try:
         token = path.read_text(encoding="utf-8").strip()
         if token:
+            if os.name == "posix":
+                os.chmod(path, 0o600)
             return token
     except FileNotFoundError:
         pass
