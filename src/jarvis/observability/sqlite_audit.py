@@ -104,7 +104,10 @@ class SQLiteAuditRecorder:
         try:
             yield connection
         finally:
-            connection.close()
+            try:
+                self._secure_file_permissions()
+            finally:
+                connection.close()
 
     def record(self, event: AuditEvent) -> AuditEvent:
         if not isinstance(event, AuditEvent):
