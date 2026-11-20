@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import sqlite3
+import stat
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 import unittest
@@ -56,6 +58,28 @@ class PersistentSecurityTests(unittest.TestCase):
     def grant(self, *args, **kwargs):
         kwargs["owner_token"] = self.token
         return self.security.allow(*args, **kwargs)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file permissions are not available")
+    def test_security_and_audit_databases_and_wal_sidecars_are_private(self):
+        for database, store in (
+            (self.database, self.store),
+            (self.audit_database, self.audit),
+        ):
+            connection = sqlite3.connect(database)
+            try:
+                connection.execute("PRAGMA journal_mode = WAL")
+                connection.execute("CREATE TABLE IF NOT EXISTS privacy_probe (value TEXT)")
+                connection.execute("INSERT INTO privacy_probe VALUES ('sensitive')")
+                store._secure_file_permissions()
+                for path in (
+                    database,
+                    Path(str(database) + "-wal"),
+                    Path(str(database) + "-shm"),
+                ):
+                    self.assertTrue(path.exists(), f"Expected SQLite file {path.name}")
+                    self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600, path.name)
+            finally:
+                connection.close()
 
 
     def test_persistent_permission_mutations_require_owner_proof(self):
