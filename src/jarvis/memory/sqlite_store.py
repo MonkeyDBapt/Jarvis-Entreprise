@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,6 +24,25 @@ class SQLiteMemoryStore(MemoryStore):
         self._connection = sqlite3.connect(str(self.path))
         self._connection.row_factory = sqlite3.Row
         self._initialize()
+        try:
+            self._secure_file_permissions()
+        except OSError:
+            self._connection.close()
+            raise
+
+    def _secure_file_permissions(self) -> None:
+        """Restrict the memory database and any SQLite WAL sidecars on POSIX."""
+        if os.name != "posix" or str(self.path) == ":memory:":
+            return
+        for candidate in (
+            self.path,
+            Path(str(self.path) + "-wal"),
+            Path(str(self.path) + "-shm"),
+        ):
+            try:
+                os.chmod(candidate, 0o600)
+            except FileNotFoundError:
+                continue
 
     def _initialize(self) -> None:
         self._connection.execute(
