@@ -2,7 +2,9 @@
 
 > **Actualisation vérifiée le 20 novembre 2026 — commit de référence `dca60c1ac54bcfe7c07f3f508d81d976d85165cb`.**
 >
-> Cette actualisation complète les sections historiques ci-dessous, initialement mises à jour le 6 novembre 2026.
+> **Correctifs de l'audit :** PR #114, non fusionnée dans `main`. Le run CI `44726686236` sur le commit `064426a` est terminé avec succès : 793 tests Python, compatibilité Windows et smoke test Hermes.
+
+Cette actualisation complète les sections historiques ci-dessous, initialement mises à jour le 6 novembre 2026.
 >
 > ## État vérifié au 20 novembre 2026
 >
