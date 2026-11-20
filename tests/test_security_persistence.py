@@ -70,7 +70,21 @@ class PersistentSecurityTests(unittest.TestCase):
                 connection.execute("PRAGMA journal_mode = WAL")
                 connection.execute("CREATE TABLE IF NOT EXISTS privacy_probe (value TEXT)")
                 connection.execute("INSERT INTO privacy_probe VALUES ('sensitive')")
-                store._secure_file_permissions()
+                if store is self.store:
+                    store.grant(
+                        subject_type="principal",
+                        subject_id="privacy-test",
+                        action="read",
+                        resource="tool:privacy-test",
+                        scope="global",
+                        created_by="test",
+                    )
+                else:
+                    store.record(AuditEvent.new(
+                        AuditEventType.REQUESTED,
+                        "privacy_probe",
+                        "test",
+                    ))
                 for path in (
                     database,
                     Path(str(database) + "-wal"),
