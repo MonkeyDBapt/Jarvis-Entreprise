@@ -186,25 +186,31 @@ class HermesAdapter:
         env["PYTHONUTF8"] = "1"
         env["PYTHONIOENCODING"] = "utf-8"
 
-        completed = subprocess.run(
-            [
-                self.uv_executable,
-                "run",
-                "--project",
-                str(self.hermes_dir),
-                "python",
-                str(self.bridge),
-            ],
-            input=json.dumps(request, ensure_ascii=False),
-            text=True,
-            encoding="utf-8",
-            errors="strict",
-            capture_output=True,
-            cwd=self.hermes_dir,
-            env=env,
-            timeout=effective_timeout,
-            check=False,
-        )
+        try:
+            completed = subprocess.run(
+                [
+                    self.uv_executable,
+                    "run",
+                    "--project",
+                    str(self.hermes_dir),
+                    "python",
+                    str(self.bridge),
+                ],
+                input=json.dumps(request, ensure_ascii=False),
+                text=True,
+                encoding="utf-8",
+                errors="strict",
+                capture_output=True,
+                cwd=self.hermes_dir,
+                env=env,
+                timeout=effective_timeout,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise TimeoutError(
+                f"Le runtime Hermes n'a pas répondu après {effective_timeout:g} secondes. "
+                "Vérifiez la disponibilité du fournisseur, du modèle et les journaux Hermes locaux."
+            ) from exc
         if completed.returncode != 0:
             # Provider stderr/stdout can contain API keys, private endpoints, or prompt data.
             # Do not forward raw runtime output through the chat/API error channel.
