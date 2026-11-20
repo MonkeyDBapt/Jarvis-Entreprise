@@ -167,8 +167,8 @@ async function sendMessage(event) {
   event.preventDefault();
   if (busy) return;
   const input = byId("message-input");
-  const text = input.value.trim();
-  if (!text) return;
+  const text = input.value;
+  if (!text.trim()) return;
   const settings = settingsView.getMemoryScope();
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(settings.user_id) ||
       (settings.project_id && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(settings.project_id))) {
