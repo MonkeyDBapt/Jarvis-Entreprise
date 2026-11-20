@@ -81,6 +81,10 @@ class HermesAdapter:
         }
         env = os.environ.copy()
         env["PYTHONPATH"] = str(self.hermes_dir) + os.pathsep + env.get("PYTHONPATH", "")
+        # The bridge exchanges JSON over pipes; force UTF-8 independently of the
+        # Windows active code page so accented text and multiline prompts survive.
+        env["PYTHONUTF8"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
         try:
             completed = subprocess.run(
                 [
@@ -93,6 +97,8 @@ class HermesAdapter:
                 ],
                 input=json.dumps(request, ensure_ascii=False),
                 text=True,
+                encoding="utf-8",
+                errors="strict",
                 capture_output=True,
                 cwd=self.hermes_dir,
                 env=env,
@@ -175,6 +181,10 @@ class HermesAdapter:
             request["api_mode"] = api_mode
         env = os.environ.copy()
         env["PYTHONPATH"] = str(self.hermes_dir) + os.pathsep + env.get("PYTHONPATH", "")
+        # The bridge exchanges JSON over pipes; force UTF-8 independently of the
+        # Windows active code page so accented text and multiline prompts survive.
+        env["PYTHONUTF8"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
 
         completed = subprocess.run(
             [
@@ -187,6 +197,8 @@ class HermesAdapter:
             ],
             input=json.dumps(request, ensure_ascii=False),
             text=True,
+            encoding="utf-8",
+            errors="strict",
             capture_output=True,
             cwd=self.hermes_dir,
             env=env,
