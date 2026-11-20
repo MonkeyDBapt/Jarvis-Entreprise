@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -31,6 +32,41 @@ class HermesAdapterErrorTests(unittest.TestCase):
         self.assertIn("journaux locaux Hermes", message)
         self.assertNotIn(secret, message)
         self.assertNotIn(private_endpoint, message)
+
+    def test_chat_uses_utf8_for_windows_bridge_pipes_and_preserves_multiline_text(self):
+        message = "Prépare une présentation\n\nDeuxième ligne"
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "run_agent.py").write_text("# test runtime placeholder\n", encoding="utf-8")
+            adapter = HermesAdapter(hermes_dir=directory, uv_executable="uv")
+            response = '{"final_response":"Présentation\\n\\nDeuxième ligne"}'
+            with patch(
+                "jarvis.runtime.hermes_adapter.subprocess.run",
+                return_value=CompletedProcess(args=["uv"], returncode=0, stdout=response, stderr=""),
+            ) as run:
+                result = adapter.chat(message)
+
+        self.assertEqual(result, "Présentation\n\nDeuxième ligne")
+        self.assertEqual(run.call_args.kwargs["encoding"], "utf-8")
+        self.assertEqual(run.call_args.kwargs["errors"], "strict")
+        self.assertEqual(run.call_args.kwargs["env"]["PYTHONUTF8"], "1")
+        self.assertEqual(run.call_args.kwargs["env"]["PYTHONIOENCODING"], "utf-8")
+        self.assertEqual(json.loads(run.call_args.kwargs["input"])["message"], message)
+
+    def test_provider_catalog_uses_utf8_for_windows_bridge_pipes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "run_agent.py").write_text("# test runtime placeholder\n", encoding="utf-8")
+            adapter = HermesAdapter(hermes_dir=directory, uv_executable="uv")
+            response = '{"provider":"openai-api","models":["modèle-é"]}'
+            with patch(
+                "jarvis.runtime.hermes_adapter.subprocess.run",
+                return_value=CompletedProcess(args=["uv"], returncode=0, stdout=response, stderr=""),
+            ) as run:
+                provider, models = adapter.list_provider_models("openai-api")
+
+        self.assertEqual(provider, "openai-api")
+        self.assertEqual(models, ["modèle-é"])
+        self.assertEqual(run.call_args.kwargs["encoding"], "utf-8")
+        self.assertEqual(run.call_args.kwargs["env"]["PYTHONIOENCODING"], "utf-8")
 
 
 if __name__ == "__main__":
