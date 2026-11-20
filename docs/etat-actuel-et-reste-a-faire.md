@@ -1,5 +1,21 @@
 # JARVIS Enterprise — état de référence et reste à faire
 
+> **Actualisation vérifiée le 20 novembre 2026 — commit de référence `dca60c1ac54bcfe7c07f3f508d81d976d85165cb`.**
+>
+> Cette actualisation complète les sections historiques ci-dessous, initialement mises à jour le 6 novembre 2026.
+>
+> ## État vérifié au 20 novembre 2026
+>
+> - L'interface modulaire du Bloc 3 a été fusionnée dans `main` via la PR **#109** (`7c525f5`) ; elle comprend les vues conversation, missions, organisation, ressources, sécurité et paramètres, ainsi que les fonctions vocales facultatives et la gestion locale des outils personnalisés.
+> - Les corrections récentes de timeout Hermes (`e8dee86`), d'UTF-8 et de saisie multiligne Windows (`e24cdaf`), puis de présentation des capacités fondée sur les preuves du runtime (`dca60c1`) sont présentes dans `main`.
+> - La CI du commit de référence a été vérifiée sur GitHub : run **44667029867**, workflow `Validation`, conclusion `success`. Les jobs Python 3.10 à 3.14, Windows Python 3.12 et le smoke test Hermes sont terminés avec succès. Les logs consultés pour Python 3.12 et Windows indiquent chacun 790 tests réussis ; Windows signale un test POSIX de permissions de fichiers ignoré, ce qui est attendu sur cet OS.
+> - Les outils intégrés sont enregistrés comme capacités dans l'orchestrateur via le pipeline. Leur présence ne les affecte pas automatiquement à un agent et n'accorde aucune permission. Une exécution exige un chemin de planification/capacité approprié, une affectation explicite et une autorisation valide.
+> - Les PR ouvertes **#96** et **#101** ne doivent pas être fusionnées sans réconciliation : leurs branches sont fortement en retard et divergentes par rapport à `main`. La PR #96 cible en outre une ancienne branche de base qui n'est pas `main`. Leur contenu ne constitue pas l'état actuel du produit.
+> - La CI ne valide toujours pas le fonctionnement du fournisseur/modèle réel, du navigateur, du microphone, de Piper/Whisper ou des performances sur le PC cible. Ces contrôles restent à exécuter localement.
+>
+> **Travail d'audit en cours :** une branche isolée `audit/preflight-hardening-2026-11-20` ajoute une limite globale de 1 Mio aux requêtes JSON de l'API et un test qui vérifie le refus HTTP 413 avant lecture du corps. Ce correctif n'est pas encore intégré à `main` ; il doit passer la CI avant toute fusion.
+>
+
 **Mise à jour : 6 novembre 2026**  
 **Référence technique :** branche `main` du dépôt `MonkeyDBapt/Jarvis-Entreprise`, complétée par la branche de consolidation [PR #98](https://github.com/MonkeyDBapt/Jarvis-Entreprise/pull/98) et ses validations CI.
 
