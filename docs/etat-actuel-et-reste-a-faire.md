@@ -13,7 +13,7 @@
 > - Les PR ouvertes **#96** et **#101** ne doivent pas être fusionnées sans réconciliation : leurs branches sont fortement en retard et divergentes par rapport à `main`. La PR #96 cible en outre une ancienne branche de base qui n'est pas `main`. Leur contenu ne constitue pas l'état actuel du produit.
 > - La CI ne valide toujours pas le fonctionnement du fournisseur/modèle réel, du navigateur, du microphone, de Piper/Whisper ou des performances sur le PC cible. Ces contrôles restent à exécuter localement.
 >
-> **Travail d'audit en cours :** une branche isolée `audit/preflight-hardening-2026-11-20` ajoute une limite globale de 1 Mio aux requêtes JSON de l'API et un test qui vérifie le refus HTTP 413 avant lecture du corps. Ce correctif n'est pas encore intégré à `main` ; il doit passer la CI avant toute fusion.
+> **Travail d'audit en cours :** une branche isolée `audit/preflight-hardening-2026-11-20` ajoute une limite globale de 1 Mio aux requêtes JSON de l'API avec un test de refus HTTP 413 avant lecture du corps, et protège la base SQLite de mémoire ainsi que ses éventuels fichiers auxiliaires avec des permissions POSIX 0600 (échec fermé si la protection échoue). Ces correctifs n'est pas encore intégré à `main` ; il doit passer la CI avant toute fusion.
 >
 
 **Mise à jour : 6 novembre 2026**  
