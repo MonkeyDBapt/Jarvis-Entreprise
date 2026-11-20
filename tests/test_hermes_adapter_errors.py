@@ -4,7 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from subprocess import CompletedProcess
+from subprocess import CompletedProcess, TimeoutExpired
 from unittest.mock import patch
 
 from jarvis.runtime.hermes_adapter import HermesAdapter
@@ -75,7 +75,7 @@ class HermesAdapterErrorTests(unittest.TestCase):
             adapter = HermesAdapter(hermes_dir=directory, uv_executable="uv")
             with patch(
                 "jarvis.runtime.hermes_adapter.subprocess.run",
-                side_effect=__import__("subprocess").TimeoutExpired(cmd=["uv", "run"], timeout=300),
+                side_effect=TimeoutExpired(cmd=["uv", "run"], timeout=300),
             ):
                 with self.assertRaisesRegex(TimeoutError, "après 300 secondes") as raised:
                     adapter.chat("Private prompt content")
