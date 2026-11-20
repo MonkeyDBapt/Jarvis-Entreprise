@@ -106,4 +106,4 @@ La CI doit confirmer :
 - persistance et expurgation de l'audit ;
 - compatibilité Python 3.10 à 3.14 et Windows.
 
-Aucune validation CI n'est revendiquée avant l'exécution effective des workflows de la branche.
+**Validation CI vérifiée le 20 novembre 2026 :** le commit `dca60c1ac54bcfe7c07f3f508d81d976d85165cb` a passé le workflow `Validation` (run `44667029867`) sur Python 3.10 à 3.14, Windows Python 3.12 et le smoke test Hermes. La suite inclut les tests de persistance, d'expiration/révocation, d'approbation, de contrôle propriétaire, de permissions et d'intégration API. Cette CI ne vérifie pas les ACL réelles du compte Windows de l'utilisateur ni la protection physique de ses fichiers sur le PC cible.
