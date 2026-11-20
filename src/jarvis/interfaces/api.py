@@ -42,6 +42,7 @@ from jarvis.runtime import HermesAdapter, RuntimeServiceContainer, bind_host, bi
 INTERFACE_ID = "api"
 MAX_CUSTOM_AGENT_MANIFEST_BYTES = 1_048_576
 MAX_ORGANIZATION_MANIFEST_BYTES = 1_048_576
+MAX_JSON_REQUEST_BYTES = 1_048_576
 
 
 class ApiValidationError(ValueError):
@@ -1282,6 +1283,12 @@ def make_handler(application: ApiApplication):
                 length = int(self.headers.get("Content-Length", "0"))
                 if length <= 0:
                     raise ValueError("request body is empty")
+                if length > MAX_JSON_REQUEST_BYTES:
+                    self._send_json(
+                        HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                        {"error": "JSON request exceeds the size limit."},
+                    )
+                    return
                 if route == "/v1/organization" and length > MAX_ORGANIZATION_MANIFEST_BYTES:
                     self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Organization manifest exceeds the size limit."})
                     return
