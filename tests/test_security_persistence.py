@@ -70,6 +70,7 @@ class PersistentSecurityTests(unittest.TestCase):
                 connection.execute("PRAGMA journal_mode = WAL")
                 connection.execute("CREATE TABLE IF NOT EXISTS privacy_probe (value TEXT)")
                 connection.execute("INSERT INTO privacy_probe VALUES ('sensitive')")
+                connection.commit()
                 if store is self.store:
                     store.grant(
                         subject_type="principal",
