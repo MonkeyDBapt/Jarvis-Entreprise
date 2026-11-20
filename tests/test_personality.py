@@ -16,6 +16,12 @@ class PersonalityTests(unittest.TestCase):
         self.assertIn("Ne pas inventer de résultat", text)
         self.assertIn("terminé, en cours, bloqué ou non vérifié", text)
 
+    def test_capability_claims_must_be_grounded_in_current_runtime_context(self):
+        text = PersonalityManager().build_context()
+        self.assertIn("Distinguer le rôle prévu de JARVIS Enterprise", text)
+        self.assertIn("son existence et son état actif sont confirmés", text)
+        self.assertIn("outil explicite et autorisé", text)
+
     def test_context_can_preserve_session_identity(self):
         text = PersonalityManager().build_context(
             session_id="session-1",
