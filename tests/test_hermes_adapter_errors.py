@@ -69,5 +69,20 @@ class HermesAdapterErrorTests(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs["env"]["PYTHONIOENCODING"], "utf-8")
 
 
+    def test_chat_reports_a_sanitized_timeout_diagnostic(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "run_agent.py").write_text("# test runtime placeholder\\n", encoding="utf-8")
+            adapter = HermesAdapter(hermes_dir=directory, uv_executable="uv")
+            with patch(
+                "jarvis.runtime.hermes_adapter.subprocess.run",
+                side_effect=__import__("subprocess").TimeoutExpired(cmd=["uv", "run"], timeout=300),
+            ):
+                with self.assertRaisesRegex(TimeoutError, "après 300 secondes") as raised:
+                    adapter.chat("Private prompt content")
+
+        self.assertIn("journaux Hermes locaux", str(raised.exception))
+        self.assertNotIn("Private prompt content", str(raised.exception))
+        self.assertNotIn("uv", str(raised.exception))
+
 if __name__ == "__main__":
     unittest.main()
