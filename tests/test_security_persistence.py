@@ -624,12 +624,17 @@ class PersistentSecurityTests(unittest.TestCase):
                 )
                 first.close()
 
+                if os.name == "posix":
+                    os.chmod(owner_token_path, 0o644)
+
                 second = RuntimeServiceContainer()
                 try:
                     self.assertEqual(
                         owner_token_path.read_text(encoding="utf-8").strip(),
                         owner_token,
                     )
+                    if os.name == "posix":
+                        self.assertEqual(stat.S_IMODE(owner_token_path.stat().st_mode), 0o600)
                     self.assertTrue(
                         second.security_controller.is_allowed(
                             "agent-runtime",
