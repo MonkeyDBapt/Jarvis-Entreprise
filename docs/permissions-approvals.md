@@ -14,7 +14,7 @@ Le runtime utilise le répertoire défini par `JARVIS_DATA_DIR` (par défaut `.d
 - `audit.sqlite3` : événements d'audit persistants ;
 - `owner-approval.token` : preuve locale de l'autorité propriétaire.
 
-Les bases SQLite utilisent des transactions, un délai d'attente de verrouillage et le mode WAL. Le schéma de permissions est versionné et migré. Les fichiers `.data/` sont ignorés par Git. Le jeton est créé une fois, hors du dépôt ; le mode POSIX est limité à `0600`. Sous Windows, il dépend des ACL héritées du compte qui exécute JARVIS.
+Les bases SQLite utilisent des transactions, un délai d'attente de verrouillage et le mode WAL. Le schéma de permissions est versionné et migré. Les fichiers `.data/` sont ignorés par Git. Les bases de permissions, d'audit et de missions ainsi que leurs fichiers WAL/SHM sont restreints à `0600` sous POSIX ; la base de mémoire applique également cette restriction. Le jeton propriétaire est créé avec un mode restrictif et sa permission est réappliquée lorsqu'il est relu. Sous Windows, la protection dépend des ACL héritées du compte qui exécute JARVIS.
 
 Les bases ne sont pas chiffrées par l'application : leur confidentialité repose sur les permissions du système d'exploitation et la protection du compte local.
 
