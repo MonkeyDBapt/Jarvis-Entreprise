@@ -175,6 +175,22 @@ class Step6ResourceAndToolContractTests(unittest.TestCase):
             self.assertTrue(allowed.ok)
             self.assertEqual("ok", allowed.value)
 
+    def test_dynamic_tool_installation_preserves_existing_catalog_resource_on_collision(self):
+        with tempfile.TemporaryDirectory() as directory:
+            environment = build_tool_environment(filesystem_root=Path(directory))
+            existing = ResourceDescriptor(
+                id="echo",
+                kind=ResourceKind.SERVICE,
+                name="Existing service",
+            )
+            environment.catalog.register(existing)
+
+            with self.assertRaises(ValueError):
+                environment.install_tool(Tool(id="echo", name="Echo"), _EchoAdapter())
+
+            self.assertIs(existing, environment.catalog.get("echo"))
+            self.assertFalse(environment.registry.contains("echo"))
+
     def test_dynamic_tool_installation_rejects_mismatched_adapter_and_rolls_back(self):
         class WrongAdapter:
             tool_id = "different"
