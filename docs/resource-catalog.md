@@ -33,6 +33,10 @@ Le snapshot expose les modèles déclarés, l'agent opérationnel JARVIS, les ca
 **Limite actuelle :** cette intégration rend visibles les définitions personnalisées configurées, mais elle ne constitue pas un inventaire transactionnel de toutes les instances runtime ni un système de grants persistants. Le catalogue ne doit pas être traité comme une autorité d'exécution ou d'autorisation.
 
 
+## Outils ajoutés dynamiquement au runtime
+
+Un adaptateur déjà implémenté et revu peut être enregistré en mémoire via `JarvisOrchestrator.install_tool(tool, adapter)`. Son descripteur est ajouté au catalogue de l'orchestrateur et sa capacité est enregistrée sans affectation ni permission automatique. Cette inscription dynamique n'est pas un manifeste persistant : elle est reconstruite par le code qui initialise le runtime et ne doit pas être confondue avec l'inventaire descriptif persistant exposé par `GET /v1/resources`.
+
 ## Registre persistant de métadonnées personnalisées
 
 L'API peut aussi exposer des ressources descriptives fournies par l'utilisateur dans `.data/resources.json`. Le chemin peut être remplacé par la variable `JARVIS_CUSTOM_RESOURCES_CONFIG`. Le fichier est facultatif : son absence ne crée aucun fichier et ne modifie pas le fonctionnement du runtime.
