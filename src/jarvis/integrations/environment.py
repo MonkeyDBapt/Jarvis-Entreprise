@@ -11,6 +11,7 @@ from jarvis.core import (
     ResourceDescriptor,
     ResourceKind,
     SecurityController,
+    Tool,
     ToolRegistry,
     load_custom_tool_definitions,
 )
@@ -30,6 +31,36 @@ class ToolEnvironment:
     security: SecurityController
     boundary: ToolIntegrationBoundary
     catalog: ResourceCatalog
+
+    def install_tool(self, tool: Tool, adapter: object) -> ResourceDescriptor:
+        """Register a reviewed adapter and its descriptor without granting access."""
+        if getattr(adapter, "tool_id", None) != tool.id:
+            raise ValueError("adapter.tool_id must match tool.id")
+        self.registry.register(tool)
+        try:
+            self.boundary.register_adapter(adapter)
+            descriptor = ResourceDescriptor(
+                id=tool.id,
+                kind=ResourceKind.TOOL,
+                name=tool.name,
+                description=tool.description,
+                capabilities=tool.capabilities,
+                constraints={"risk_level": tool.configuration.get("risk_level", "unknown")},
+                metadata={
+                    "permission_action": tool.configuration.get("permission_action", "execute")
+                },
+                enabled=tool.enabled,
+            )
+            self.catalog.register(descriptor)
+            return descriptor
+        except Exception:
+            if self.catalog.contains(tool.id):
+                self.catalog.unregister(tool.id)
+            if self.boundary.has_adapter(tool.id):
+                self.boundary.unregister_adapter(tool.id)
+            if self.registry.contains(tool.id):
+                self.registry.unregister(tool.id)
+            raise
 
 
 def build_tool_environment(
