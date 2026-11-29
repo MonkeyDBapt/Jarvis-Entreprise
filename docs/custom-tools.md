@@ -69,6 +69,10 @@ Les outils personnalisés sont enregistrés avec l'action `read` et la ressource
 - Un manifeste absent signifie « aucun outil personnalisé » et n'est pas créé automatiquement.
 - Une configuration invalide interrompt la construction de l'environnement au lieu d'être ignorée silencieusement.
 
+## Enregistrement dynamique d'adaptateurs revus
+
+Les manifestes persistants restent volontairement limités aux alias des quatre adaptateurs intégrés. Pour un adaptateur nouveau, implémenté et revu dans le code, l'orchestrateur expose une installation dynamique contrôlée via `install_tool(tool, adapter)`. L'adaptateur doit présenter le même identifiant que l'outil ; il est ajouté au registre, à la frontière d'exécution, au catalogue et au registre de capacités. Cette opération ne crée aucune affectation d'agent et n'accorde aucune permission. Une autorisation explicite reste obligatoire avant exécution. Cette API n'est pas un chargeur de code arbitraire et ne rend pas les adaptateurs dynamiques persistants après redémarrage.
+
 ## Limites actuelles
 
 Ce mécanisme rend exécutables des alias persistants vers les quatre adaptateurs intégrés, sous réserve d'une affectation explicite et d'une autorisation explicite. Il ne charge pas de plugins Python arbitraires et ne télécharge pas d'extensions. Les profils d'agents personnalisés sont gérés séparément ; leur présence dans le catalogue ne leur attribue pas automatiquement de capacités. L'ajout d'un nouvel adaptateur nécessite une modification de code, une revue des permissions et des tests.
