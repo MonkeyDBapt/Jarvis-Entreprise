@@ -4,7 +4,7 @@ JARVIS peut charger des définitions d'outils personnalisés depuis un manifeste
 
 ## Fichier et activation
 
-Par défaut, le manifeste est **.data/tools.json**. Tu peux choisir un autre chemin avec la variable d'environnement `JARVIS_CUSTOM_TOOLS_CONFIG`, ou fournir explicitement `custom_tools_path` à `build_tool_environment(...)`. Le manifeste est chargé par cette fabrique d'intégration ; il n'est pas encore injecté automatiquement dans tous les agents du pipeline conversationnel principal.
+Par défaut, le manifeste est **.data/tools.json**. Tu peux choisir un autre chemin avec la variable d'environnement `JARVIS_CUSTOM_TOOLS_CONFIG`, ou fournir explicitement `custom_tools_path` à `build_tool_environment(...)`. Le manifeste est chargé par la fabrique d'intégration. Depuis la fusion de la PR #98, le pipeline conversationnel construit cet environnement et le raccorde à l'orchestrateur avec un contrôleur de sécurité partagé.
 
 Exemple minimal :
 
@@ -71,4 +71,4 @@ Les outils personnalisés sont enregistrés avec l'action `read` et la ressource
 
 ## Limites actuelles
 
-Ce mécanisme rend exécutables des alias persistants vers les quatre adaptateurs intégrés. Il ne charge pas de plugins Python arbitraires, ne télécharge pas d'extensions et ne rend pas encore les agents personnalisés persistants/exécutables. L'ajout d'un nouvel adaptateur nécessite une modification de code, une revue des permissions et des tests.
+Ce mécanisme rend exécutables des alias persistants vers les quatre adaptateurs intégrés, sous réserve d'une affectation explicite et d'une autorisation explicite. Il ne charge pas de plugins Python arbitraires et ne télécharge pas d'extensions. Les profils d'agents personnalisés sont gérés séparément ; leur présence dans le catalogue ne leur attribue pas automatiquement de capacités. L'ajout d'un nouvel adaptateur nécessite une modification de code, une revue des permissions et des tests.
