@@ -1,5 +1,14 @@
 # JARVIS Enterprise — état de référence et reste à faire
 
+> **Actualisation de consolidation — 29 novembre 2026.** La PR #114 reste en brouillon et sert de PR unique de recette avant fusion dans `main`. Elle conserve les protections API/SQLite déjà validées par la CI antérieure et ajoute les fonctions complémentaires de runtime d'outils reprises de l'ancienne PR #96 : enregistrement dynamique contrôlé, inventaire, vérification de permission et exécution normalisée, avec tests dédiés. La CI doit être relancée sur le dernier commit de cette consolidation avant de déclarer ces ajouts validés.
+>
+> Le Mission Manager de l'ancienne PR #101 est déjà présent dans `main`, dans une version plus récente : stockage SQLite dédié, intégration runtime/orchestrateur et API locale. Sa documentation actualisée est ajoutée dans `docs/mission-manager.md`.
+>
+> Les contenus documentaires utiles des PR #97 et #99 sont repris dans cette branche : audit comparatif, état historique, documentation du catalogue et des outils. Les anciennes branches #96, #97, #99 et #101 ne doivent pas être fusionnées directement.
+>
+> **Distinction de validation :** les résultats CI historiques ne valident pas les nouveaux commits ajoutés à la PR #114. La validation Windows locale, le fournisseur/modèle réel, Hermes sur le PC cible et l'interface restent à tester séparément.
+
+
 > **Actualisation vérifiée le 20 novembre 2026 — commit de référence `dca60c1ac54bcfe7c07f3f508d81d976d85165cb`.**
 >
 > **Correctifs de l'audit :** PR #114, non fusionnée dans `main`. Le run CI `44726686236` sur le commit `064426a` est terminé avec succès : 793 tests Python, compatibilité Windows et smoke test Hermes.
