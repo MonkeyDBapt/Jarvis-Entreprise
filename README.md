@@ -4,6 +4,8 @@
 L'interface navigateur locale est intégrée au pipeline opérationnel. Elle fournit une conversation persistante par session, la création de session, l'affichage des échanges, la gestion contrôlée des erreurs et le lancement jarvis-web. La barre latérale des conversations, leur restauration, l'état du runtime et la lecture vocale facultative sont exposés par l'interface. Le bind par défaut reste local sur 127.0.0.1.
 
 ### Bloc 8 — Orchestration / Raisonnement / Planification
+
+Le Mission Manager persistant suit les missions longues, leurs étapes, leurs événements et les reprises contrôlées ; il complète l'orchestrateur sans le remplacer. Voir [docs/mission-manager.md](docs/mission-manager.md).
 Le cycle contrôlé est intégré : analyse de l'objectif, planification, décomposition, résolution de ressources, exécution MAF et vérification de chaque étape. La planification peut être explicitement activée ou désactivée par une requête ; lorsqu'elle est omise, le cœur décisionnel choisit le mode adapté. L'interface navigateur ne force pas la planification à chaque message. Les permissions, l'autonomie et les contrôles restent autoritaires sur les étapes planifiées. Le catalogue générique peut agréger explicitement les registres de modèles, agents, capacités, outils et briques avec des identifiants namespacés, sans copier les configurations sensibles : [synchronisation du catalogue](docs/resource-catalog.md).
 ## Bloc 13 — Évolution contrôlée
 
