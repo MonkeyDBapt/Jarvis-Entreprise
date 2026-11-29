@@ -192,7 +192,8 @@ class Step6ResourceAndToolContractTests(unittest.TestCase):
 
             self.assertFalse(environment.registry.contains("echo"))
             self.assertFalse(environment.catalog.contains("echo"))
-            self.assertFalse(environment.boundary.has_adapter("echo"))
+            with self.assertRaises(KeyError):
+                environment.boundary.has_adapter("echo")
 
 
 if __name__ == "__main__":
