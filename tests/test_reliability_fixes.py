@@ -67,6 +67,15 @@ class ServerIdentityTests(IsolatedDataCase):
         with self.assertRaises(OSError):
             create_server("127.0.0.1", first.server_port).server_close()
 
+    def test_invalid_model_registry_does_not_hide_other_resources(self) -> None:
+        (self.directory / "models.json").write_text("{", encoding="utf-8")
+        application = ApiApplication(memory_api_host="127.0.0.1")
+        self.addCleanup(application.close)
+        warnings: list[str] = []
+        kinds = {item["kind"] for item in application.get_resources(warnings)}
+        self.assertTrue({"agent", "tool", "capability"} <= kinds)
+        self.assertEqual(len(warnings), 1)
+
     def test_declared_versions_match(self) -> None:
         pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn(f'version = "{__version__}"', pyproject)

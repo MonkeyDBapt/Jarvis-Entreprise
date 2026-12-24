@@ -1,6 +1,8 @@
 import { api } from "../api.js";
+import { button, byId, confirmAction, emptyNote, listItem, plural, setStatus } from "../ui.js";
 
-const byId = (id) => document.getElementById(id);
+const categoryLabels = { preference: "Préférence", profile: "Profil", project: "Projet", conversation: "Conversation" };
+const memoryStatus = (message, isError) => setStatus("memory-status", message, isError);
 const PREF_KEY = "jarvis-interaction-preferences";
 const SCOPE_KEY = "jarvis-memory-scope";
 let speakResponses = localStorage.getItem("jarvis-speak-responses") === "true";
@@ -46,7 +48,7 @@ export function initSettingsView() {
       byId(id).addEventListener("change", () => {
         const scope = getMemoryScope();
         if (!validScope(scope.user_id) || (scope.project_id && !validScope(scope.project_id))) {
-          byId("memory-status").textContent = "Identifiants invalides.";
+          memoryStatus("Identifiants invalides.", true);
           return;
         }
         localStorage.setItem(SCOPE_KEY, JSON.stringify(scope));
@@ -55,56 +57,57 @@ export function initSettingsView() {
     });
   }
 
+  function loadTheme() {
+    const select = byId("pref-theme");
+    const root = document.documentElement;
+    select.value = root.dataset.theme || "auto";
+    select.addEventListener("change", () => {
+      if (select.value === "auto") {
+        delete root.dataset.theme;
+        localStorage.removeItem("jarvis-theme");
+      } else {
+        root.dataset.theme = select.value;
+        localStorage.setItem("jarvis-theme", select.value);
+      }
+    });
+  }
+
   function renderMemories(items) {
     const list = byId("memory-list");
     list.replaceChildren();
-    if (!items.length) {
-      const note = document.createElement("p");
-      note.className = "muted small";
-      note.textContent = "Aucun souvenir dans cette portée.";
-      list.append(note);
-      return;
-    }
+    if (!items.length) list.append(emptyNote("Aucun souvenir. JARVIS ne retient ici que ce que vous enregistrez."));
     for (const item of items) {
-      const row = document.createElement("div");
-      row.className = "stack-item";
-      const title = document.createElement("strong");
-      title.textContent = "[" + (item.category || "souvenir") + "] " + item.content;
-      const meta = document.createElement("p");
-      meta.textContent = item.project_id ? "Projet : " + item.project_id : "Profil global";
-      const remove = document.createElement("button");
-      remove.className = "danger-button";
-      remove.type = "button";
-      remove.textContent = "Oublier";
-      remove.addEventListener("click", async () => {
-        if (!window.confirm("Supprimer ce souvenir ?")) return;
-        const scope = getMemoryScope();
-        try {
-          await api.forgetMemory(item.id, scope.user_id, scope.project_id);
-          await refreshMemories();
-        } catch (error) {
-          byId("memory-status").textContent = error.message;
-        }
-      });
-      row.append(title, meta, remove);
-      list.append(row);
+      list.append(listItem({
+        title: item.content,
+        lines: [(categoryLabels[item.category] || item.category || "Souvenir") + (item.project_id ? ", projet " + item.project_id : ", tous les projets")],
+        actions: [button("Oublier", "danger-button", async () => {
+          if (!await confirmAction({ title: "Oublier ce souvenir ?", text: item.content, action: "Oublier", danger: true })) return;
+          const scope = getMemoryScope();
+          try {
+            await api.forgetMemory(item.id, scope.user_id, scope.project_id);
+            await refreshMemories();
+          } catch (error) {
+            memoryStatus(error.message, true);
+          }
+        })]
+      }));
     }
   }
 
   async function refreshMemories() {
     const scope = getMemoryScope();
     if (!validScope(scope.user_id) || (scope.project_id && !validScope(scope.project_id))) {
-      byId("memory-status").textContent = "Renseignez des identifiants de profil et de projet valides.";
+      memoryStatus("Renseignez des identifiants de profil et de projet valides.", true);
       return;
     }
     try {
       const data = await api.memories(scope.user_id, scope.project_id);
       const items = Array.isArray(data.memories) ? data.memories : [];
       renderMemories(items);
-      byId("memory-status").textContent = items.length + " souvenir(s) chargés.";
+      memoryStatus("");
     } catch (error) {
       renderMemories([]);
-      byId("memory-status").textContent = "Mémoire indisponible : " + error.message;
+      memoryStatus("Mémoire indisponible : " + error.message, true);
     }
   }
 
@@ -112,7 +115,7 @@ export function initSettingsView() {
     const scope = getMemoryScope();
     const content = byId("memory-content").value.trim();
     if (!validScope(scope.user_id) || (scope.project_id && !validScope(scope.project_id)) || !content) {
-      byId("memory-status").textContent = "Identifiants valides et contenu non vide requis.";
+      memoryStatus("Identifiants valides et contenu non vide requis.", true);
       return;
     }
     byId("memory-save").disabled = true;
@@ -122,10 +125,10 @@ export function initSettingsView() {
         content, category: byId("memory-category").value
       });
       byId("memory-content").value = "";
-      byId("memory-status").textContent = "Souvenir enregistré explicitement.";
       await refreshMemories();
+      memoryStatus("Souvenir enregistré.");
     } catch (error) {
-      byId("memory-status").textContent = error.message;
+      memoryStatus(error.message, true);
     } finally {
       byId("memory-save").disabled = false;
     }
@@ -134,7 +137,7 @@ export function initSettingsView() {
   async function exportMemory() {
     const scope = getMemoryScope();
     if (!validScope(scope.user_id)) {
-      byId("memory-status").textContent = "Identifiant de profil invalide.";
+      memoryStatus("Identifiant de profil invalide.", true);
       return;
     }
     try {
@@ -146,47 +149,46 @@ export function initSettingsView() {
       link.download = "jarvis-memory-" + scope.user_id + ".json";
       link.click();
       URL.revokeObjectURL(url);
-      byId("memory-status").textContent = (data.memories || []).length + " souvenir(s) exporté(s).";
+      memoryStatus(plural((data.memories || []).length, "souvenir exporté", "souvenirs exportés") + ".");
     } catch (error) {
-      byId("memory-status").textContent = error.message;
+      memoryStatus(error.message, true);
     }
   }
 
   async function deleteMemories(projectOnly) {
     const scope = getMemoryScope();
     if (!validScope(scope.user_id) || (projectOnly && !validScope(scope.project_id))) {
-      byId("memory-status").textContent = "Identifiants invalides pour cette suppression.";
+      memoryStatus("Identifiants invalides pour cette suppression.", true);
       return;
     }
-    const target = projectOnly ? "les souvenirs du projet " + scope.project_id : "tout le profil " + scope.user_id;
-    if (!window.confirm("Supprimer définitivement " + target + " ? Cette action est irréversible.")) return;
+    const target = projectOnly ? "les souvenirs du projet " + scope.project_id : "tous les souvenirs du profil " + scope.user_id;
+    if (!await confirmAction({
+      title: "Effacer " + target + " ?", text: "Cette suppression est définitive.", action: "Effacer", danger: true
+    })) return;
     try {
       const result = await api.deleteMemories(scope.user_id, projectOnly ? scope.project_id : null);
-      byId("memory-status").textContent = result.deleted_count + " souvenir(s) supprimé(s).";
       await refreshMemories();
+      memoryStatus(plural(result.deleted_count, "souvenir supprimé", "souvenirs supprimés") + ".");
     } catch (error) {
-      byId("memory-status").textContent = error.message;
+      memoryStatus(error.message, true);
     }
   }
 
   async function refreshVoice() {
     try {
       const status = await api.voiceStatus();
-      const parts = [];
-      parts.push(status.transcription_available ? "Dictée locale disponible" : "Dictée locale non configurée");
-      parts.push(status.synthesis_available ? "Synthèse locale disponible" : "Synthèse locale non configurée");
-      byId("voice-status").textContent = parts.join(" · ");
-      byId("voice-local-status").textContent = status.synthesis_available ? "Tester Piper local" : "Piper local indisponible";
-      byId("voice-local-status").disabled = !status.synthesis_available;
+      byId("voice-status").textContent =
+        "Dictée locale " + (status.transcription_available ? "disponible" : "non installée") +
+        ", voix locale " + (status.synthesis_available ? "disponible" : "non installée") + ".";
+      byId("voice-local-status").hidden = !status.synthesis_available;
     } catch {
       byId("voice-status").textContent = "État vocal local indisponible.";
-      byId("voice-local-status").textContent = "Voix locale non vérifiée";
-      byId("voice-local-status").disabled = true;
+      byId("voice-local-status").hidden = true;
     }
   }
 
   function updateVoiceButton() {
-    byId("voice-toggle").textContent = "Lecture vocale navigateur : " + (speakResponses ? "activée" : "désactivée");
+    byId("voice-toggle").textContent = speakResponses ? "Lecture à voix haute activée" : "Lire les réponses à voix haute";
     byId("voice-toggle").setAttribute("aria-pressed", String(speakResponses));
     byId("voice-toggle").disabled = !("speechSynthesis" in window);
   }
@@ -212,7 +214,7 @@ export function initSettingsView() {
       player.onended = () => URL.revokeObjectURL(url);
       player.onerror = () => URL.revokeObjectURL(url);
       await player.play();
-      byId("voice-status").textContent = "Piper local a produit un fichier audio.";
+      byId("voice-status").textContent = "La voix locale fonctionne.";
     } catch (error) {
       if (url) URL.revokeObjectURL(url);
       byId("voice-status").textContent = "Synthèse locale impossible : " + error.message;
@@ -221,6 +223,7 @@ export function initSettingsView() {
     }
   });
 
+  loadTheme();
   loadPreferences();
   loadScope();
   updateVoiceButton();

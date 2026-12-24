@@ -1,17 +1,22 @@
 import { api } from "../api.js";
+import { button, byId, confirmAction, emptyNote, formatDate, listItem, make, setStatus } from "../ui.js";
 
-const byId = (id) => document.getElementById(id);
-const make = (tag, className, text) => {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = String(text);
-  return node;
+const subjectLabels = {
+  principal: "Principal", agent: "Agent", team: "Équipe", tool: "Outil", service: "Service", user: "Utilisateur"
 };
-const shortDate = (value) => {
-  if (!value) return "Date inconnue";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString();
+const outcomeLabels = {
+  allowed: ["Autorisé", "good"], success: ["Réussi", "good"], completed: ["Terminé", "good"],
+  approved: ["Approuvé", "good"], denied: ["Refusé", "bad"], failed: ["Échec", "bad"], failure: ["Échec", "bad"], error: ["Erreur", "bad"],
+  requested: ["Reçue", ""], pending: ["En attente", "warn"], running: ["En cours", "active"], paused: ["En pause", "warn"], accepted: ["Accepté", "good"], revoked: ["Révoqué", ""]
 };
+const actionLabels = {
+  "permission.grant": "Permission accordée", "permission.revoke": "Permission révoquée",
+  "permission.check": "Contrôle de permission", "permission.approval_request": "Demande d’approbation",
+  orchestrate: "Demande à JARVIS", "permission.approval_decision": "Décision d’approbation"
+};
+const status = (message, isError) => setStatus("security-status", message, isError);
+const subject = (item) => (subjectLabels[item.subject_type] || item.subject_type) + " " + item.subject_id;
+const right = (item) => item.action + " sur " + item.resource + (item.scope && item.scope !== "global" ? ", portée " + item.scope : "");
 
 export function initSecurityView() {
   let approvals = [];
@@ -36,104 +41,100 @@ export function initSecurityView() {
     const list = byId("approval-list");
     list.replaceChildren();
     byId("pending-count").textContent = String(approvals.length);
+    byId("pending-count").hidden = !approvals.length;
     showPendingCount(approvals.length);
-    if (!approvals.length) {
-      list.append(make("p", "muted small", "Aucune demande en attente."));
-      return;
-    }
+    if (!approvals.length) list.append(emptyNote("Aucune demande. JARVIS vous sollicitera ici quand une action demande votre accord."));
     for (const item of approvals) {
-      const row = make("div", "stack-item");
-      row.append(make("strong", "", item.subject_type + ":" + item.subject_id));
-      row.append(make("p", "", item.action + " → " + item.resource + " · portée " + item.scope));
-      row.append(make("p", "", (item.kind || "permission") + " · demandée par " + (item.requested_by || "inconnu") + " · expire " + shortDate(item.expires_at)));
-      if (item.reason) row.append(make("p", "", "Motif : " + item.reason));
-      const actions = make("div", "row-actions");
-      const once = make("button", "primary-button", item.kind === "action" ? "Approuver l’action (une fois)" : "Approuver une fois");
-      once.type = "button";
-      once.addEventListener("click", () => decide(item, true, "once", 900));
-      actions.append(once);
+      const actions = [button("Refuser", "danger-button", () => decide(item, false, "once", 900))];
       if (item.kind !== "action") {
-        const temporary = make("button", "secondary-button", "Approuver 1 h");
-        temporary.type = "button";
-        temporary.addEventListener("click", () => decide(item, true, "temporary", 3600));
-        const permanent = make("button", "secondary-button", "Approuver durablement");
-        permanent.type = "button";
-        permanent.addEventListener("click", () => decide(item, true, "permanent", 3600));
-        actions.append(temporary, permanent);
+        actions.push(
+          button("Toujours", "secondary-button", () => decide(item, true, "permanent", 3600)),
+          button("Pendant 1 h", "secondary-button", () => decide(item, true, "temporary", 3600))
+        );
       }
-      const deny = make("button", "danger-button", "Refuser");
-      deny.type = "button";
-      deny.addEventListener("click", () => decide(item, false, "once", 900));
-      actions.append(deny);
-      row.append(actions);
+      actions.push(button("Autoriser une fois", "primary-button", () => decide(item, true, "once", 900)));
+      const row = listItem({
+        title: right(item),
+        lines: [
+          subject(item) + (item.requested_by && item.requested_by !== item.subject_id ? ", demandé par " + item.requested_by : ""),
+          item.reason && "Motif : " + item.reason,
+          "Expire le " + formatDate(item.expires_at)
+        ],
+        actions
+      });
+      row.classList.add("approval");
       list.append(row);
     }
   }
 
   async function decide(item, approve, mode, duration) {
-    const decision = approve ? "approuver" : "refuser";
-    const grantDescription = mode === "permanent" ? "un droit permanent" : mode === "temporary" ? "un droit temporaire d’une heure" : "une autorisation ponctuelle";
-    if (!window.confirm("Confirmer : " + decision + " " + item.action + " sur " + item.resource + (approve ? " avec " + grantDescription : "") + " ? L’action initiale ne sera pas exécutée automatiquement.")) return;
-    byId("security-status").textContent = "Décision en cours…";
+    const extent = { permanent: "sans limite de durée", temporary: "pendant une heure", once: "une seule fois" }[mode];
+    if (!await confirmAction({
+      title: approve ? "Autoriser " + extent + " ?" : "Refuser cette demande ?",
+      text: subject(item) + " : " + right(item) + "." + (approve ? " L’action ne démarre pas toute seule, il faudra renvoyer la demande." : ""),
+      action: approve ? "Autoriser" : "Refuser",
+      danger: !approve
+    })) return;
     try {
       await api.decideApproval(item.request_id, {
         approve, grant_mode: mode, duration_seconds: duration,
         reason: "Décision explicite depuis l’interface locale."
       });
-      byId("security-status").textContent = "Décision enregistrée. L’action initiale devra être soumise à nouveau.";
       await refresh();
+      status(approve ? "Autorisation enregistrée. Renvoyez la demande pour lancer l’action." : "Demande refusée.");
     } catch (error) {
-      byId("security-status").textContent = error.message;
+      status(error.message, true);
     }
   }
 
   function renderGrants() {
     const list = byId("grant-list");
     list.replaceChildren();
-    if (!grants.length) {
-      list.append(make("p", "muted small", "Aucune permission active."));
-      return;
-    }
+    if (!grants.length) list.append(emptyNote("Aucune permission accordée."));
     for (const grant of grants) {
-      const row = make("div", "stack-item");
-      row.append(make("strong", "", grant.subject_type + ":" + grant.subject_id));
-      row.append(make("p", "", grant.action + " → " + grant.resource + " · portée " + grant.scope));
-      row.append(make("p", "", "Expire : " + (grant.expires_at ? shortDate(grant.expires_at) : "jamais") + " · utilisations restantes : " + (grant.remaining_uses == null ? "illimitées" : grant.remaining_uses)));
-      const revoke = make("button", "danger-button", "Révoquer");
-      revoke.type = "button";
-      revoke.addEventListener("click", async () => {
-        if (!window.confirm("Révoquer exactement ce droit ?")) return;
+      const revoke = button("Révoquer", "danger-button", async () => {
+        if (!await confirmAction({
+          title: "Révoquer cette permission ?", text: subject(grant) + " : " + right(grant) + ".", action: "Révoquer", danger: true
+        })) return;
         try {
           await api.revokeGrant(grant);
-          byId("security-status").textContent = "Permission révoquée.";
           await refresh();
+          status("Permission révoquée.");
         } catch (error) {
-          byId("security-status").textContent = error.message;
+          status(error.message, true);
         }
       });
-      row.append(revoke);
-      list.append(row);
+      list.append(listItem({
+        title: right(grant),
+        lines: [
+          subject(grant),
+          (grant.expires_at ? "Jusqu’au " + formatDate(grant.expires_at) : "Sans limite de durée") +
+            (grant.remaining_uses == null ? "" : ", utilisations restantes : " + grant.remaining_uses)
+        ],
+        actions: [revoke]
+      }));
     }
   }
 
   function renderAudit(events) {
     const list = byId("audit-list");
     list.replaceChildren();
-    if (!events.length) {
-      list.append(make("p", "muted small", "Aucun événement d’audit disponible."));
-      return;
-    }
+    if (!events.length) list.append(emptyNote("Aucun événement."));
     for (const event of events.slice().reverse()) {
+      const outcome = event.outcome || event.event_type;
+      const [label, tone] = outcomeLabels[outcome] || [outcome, ""];
       const row = make("div", "audit-row");
-      row.append(make("time", "", shortDate(event.timestamp)));
-      row.append(make("span", "", event.action + " · " + (event.component || "système")));
-      row.append(make("span", "", event.outcome || event.event_type));
+      const resource = event.metadata?.resource ? " : " + event.metadata.resource : "";
+      row.append(
+        make("time", "", formatDate(event.timestamp)),
+        make("span", "", (actionLabels[event.action] || event.action) + resource),
+        make("span", "badge " + tone, label)
+      );
       list.append(row);
     }
   }
 
   async function refresh() {
-    byId("security-status").textContent = "Chargement des informations de sécurité…";
     try {
       const [approvalData, grantData, auditData] = await Promise.all([api.approvals(), api.grants(), api.audit(100)]);
       approvals = Array.isArray(approvalData.approvals) ? approvalData.approvals : [];
@@ -141,14 +142,10 @@ export function initSecurityView() {
       renderApprovals();
       renderGrants();
       renderAudit(Array.isArray(auditData.events) ? auditData.events : []);
-      byId("security-status").textContent = "Informations locales chargées. Les approbations n’exécutent jamais automatiquement l’action d’origine.";
+      status("");
     } catch (error) {
-      approvals = [];
-      grants = [];
-      renderApprovals();
-      renderGrants();
-      byId("audit-list").replaceChildren(make("p", "muted small", "Journal indisponible."));
-      byId("security-status").textContent = "Gestion de sécurité indisponible : " + error.message + ". Vérifiez que l’API locale est utilisée.";
+      for (const id of ["approval-list", "grant-list", "audit-list"]) byId(id).replaceChildren(emptyNote("Indisponible."));
+      status("Sécurité indisponible : " + error.message, true);
     }
   }
 
@@ -158,25 +155,30 @@ export function initSecurityView() {
     const resource = byId("grant-resource").value.trim();
     const scope = byId("grant-scope").value.trim() || "global";
     if (!subject_id || !action || !resource) {
-      byId("security-status").textContent = "Identifiant, action et ressource sont obligatoires.";
+      status("Identifiant, action et ressource sont obligatoires.", true);
       return;
     }
-    if (!window.confirm("Créer explicitement ce droit ? L’autorisation sera vérifiée à chaque exécution.")) return;
     const rawExpiry = byId("grant-expiry").value;
+    const subject_type = byId("grant-subject-type").value;
+    if (!await confirmAction({
+      title: "Créer cette permission ?",
+      text: subject({ subject_type, subject_id }) + " : " + right({ action, resource, scope }) + ", " +
+        (rawExpiry ? "pendant " + byId("grant-expiry").selectedOptions[0].text : "sans limite de durée") + ".",
+      action: "Créer la permission"
+    })) return;
     try {
       await api.createGrant({
-        subject_type: byId("grant-subject-type").value,
-        subject_id, action, resource, scope,
+        subject_type, subject_id, action, resource, scope,
         expires_in_seconds: rawExpiry ? Number(rawExpiry) : null
       });
-      byId("security-status").textContent = "Permission créée.";
+      for (const id of ["grant-subject-id", "grant-action", "grant-resource"]) byId(id).value = "";
       await refresh();
+      status("Permission créée.");
     } catch (error) {
-      byId("security-status").textContent = error.message;
+      status(error.message, true);
     }
   }
 
-  byId("security-refresh").addEventListener("click", refresh);
   byId("grant-create").addEventListener("click", createGrant);
   return { refresh, refreshPendingCount };
 }
