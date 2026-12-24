@@ -13,10 +13,12 @@ import threading
 import time
 import unittest
 from contextlib import redirect_stdout
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
 
+from jarvis import __version__
 from jarvis.interfaces.api import ApiApplication, create_server
 from jarvis.interfaces.session import run_session
 from jarvis.interfaces.web import main as web_main
@@ -49,6 +51,25 @@ class IsolatedDataCase(unittest.TestCase):
         environment = patch.dict(os.environ, {"JARVIS_DATA_DIR": directory.name})
         environment.start()
         self.addCleanup(environment.stop)
+
+
+class ServerIdentityTests(IsolatedDataCase):
+    def test_port_held_by_an_older_server_is_refused(self) -> None:
+        """Older versions set SO_REUSEADDR, which Windows treats as port sharing."""
+        old = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+        self.addCleanup(old.server_close)
+        with self.assertRaises(OSError):
+            create_server("127.0.0.1", old.server_port).server_close()
+
+    def test_two_current_servers_cannot_share_a_port(self) -> None:
+        first = create_server("127.0.0.1", 0)
+        self.addCleanup(first.server_close)
+        with self.assertRaises(OSError):
+            create_server("127.0.0.1", first.server_port).server_close()
+
+    def test_declared_versions_match(self) -> None:
+        pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn(f'version = "{__version__}"', pyproject)
 
 
 class RequestOriginTests(IsolatedDataCase):

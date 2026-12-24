@@ -206,14 +206,33 @@ $env:JARVIS_PORT = "8080"
 # Avoid launching a second server when JARVIS is already healthy on the default port.
 $ExistingListener = Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue
 if ($ExistingListener) {
-    try {
-        $null = Invoke-RestMethod -Uri "$Url/health" -TimeoutSec 2
-        Write-Host "JARVIS Enterprise est déjà actif sur $Url."
+    $Health = $null
+    try { $Health = Invoke-RestMethod -Uri "$Url/health" -TimeoutSec 2 } catch { }
+    if (-not $Health -or $Health.status -ne "ok" -or $Health.interface -ne "api") {
+        throw "Le port 8080 est déjà utilisé, mais le service ne répond pas comme JARVIS. Ferme le service concerné ou configure un autre port."
+    }
+
+    $InstalledVersion = & $VenvPython -c "import jarvis; print(jarvis.__version__)"
+    # Several old servers can share the port on Windows, so one answer is not enough.
+    $Owners = @($ExistingListener | Select-Object -ExpandProperty OwningProcess -Unique)
+    if ($Health.version -eq $InstalledVersion -and $Owners.Count -eq 1) {
+        Write-Host "JARVIS Enterprise $InstalledVersion est déjà actif sur $Url."
         Start-Process $Url
         return
     }
-    catch {
-        throw "Le port 8080 est déjà utilisé, mais le service ne répond pas comme JARVIS. Ferme le service concerné ou configure un autre port."
+
+    Write-Host "Un ancien serveur JARVIS est encore ouvert. Arrêt avant de démarrer la version $InstalledVersion..."
+    foreach ($Owner in $Owners) {
+        $OldProcess = Get-Process -Id $Owner -ErrorAction SilentlyContinue
+        if (-not $OldProcess) { continue }
+        if ($OldProcess.ProcessName -notmatch "^(python|jarvis)") {
+            throw "Le port 8080 est aussi utilisé par $($OldProcess.ProcessName). Ferme ce programme puis relance."
+        }
+        Stop-Process -Id $Owner -Force
+    }
+    for ($Attempt = 0; $Attempt -lt 20; $Attempt++) {
+        if (-not (Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue)) { break }
+        Start-Sleep -Milliseconds 500
     }
 }
 

@@ -168,16 +168,23 @@ jobs:
         run: |
           # An empty .venv also covers the package repair path.
           python -m venv .venv
+          # A pre-0.2.2 server still holds the port, as after an update.
+          $legacy = "import http.server as h`nclass H(h.BaseHTTPRequestHandler):`n def do_GET(s):`n  s.send_response(200); s.send_header('Content-Type','application/json'); s.end_headers(); s.wfile.write(b'{`"status`": `"ok`", `"interface`": `"api`"}')`nh.ThreadingHTTPServer(('127.0.0.1',8080),H).serve_forever()"
+          [IO.File]::WriteAllText("$env:RUNNER_TEMP\legacy.py", $legacy)
+          $old = Start-Process python -PassThru -NoNewWindow -ArgumentList "$env:RUNNER_TEMP\legacy.py"
+          Start-Sleep -Seconds 3
+          if ($old.HasExited) { throw "The simulated old server did not start." }
+          $expected = python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
           $launcher = Start-Process powershell.exe -PassThru -NoNewWindow `
             -RedirectStandardOutput launch.log -RedirectStandardError launch.err `
             -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts\start_jarvis.ps1", "-InstallHermes"
           $ready = $false
           for ($i = 0; $i -lt 240 -and -not $launcher.HasExited; $i++) {
             try {
-              $null = Invoke-RestMethod -Uri "http://127.0.0.1:8080/health" -TimeoutSec 2
-              $ready = $true
-              break
-            } catch { Start-Sleep -Seconds 5 }
+              $health = Invoke-RestMethod -Uri "http://127.0.0.1:8080/health" -TimeoutSec 2
+              if ($health.version -eq $expected) { $ready = $true; break }
+            } catch { }
+            Start-Sleep -Seconds 5
           }
           if (-not $launcher.HasExited) { cmd /c "taskkill /PID $($launcher.Id) /T /F >nul 2>&1" }
           Get-Content launch.log, launch.err -Tail 80
