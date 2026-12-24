@@ -16,7 +16,7 @@ from uuid import uuid4
 from jarvis import __version__
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.interfaces.ui import content_bytes, legacy_content_bytes, static_asset
-from jarvis.intelligence import ModelCapability, load_model_registry, model_usage_for_selection
+from jarvis.intelligence import ModelCapability, ModelRegistry, load_model_registry, model_usage_for_selection
 from jarvis.capabilities import BUILTIN_CAPABILITIES
 from jarvis.core import (
     Agent, AgentRegistry, CapabilityRegistry, ResourceCatalog,
@@ -528,9 +528,18 @@ class ApiApplication:
             if model.supports(ModelCapability.TEXT_GENERATION)
         ]
 
-    def get_resources(self) -> list[dict[str, object]]:
-        """Build a fresh, secret-free resource snapshot from current local registries."""
-        models = load_model_registry()
+    def get_resources(self, warnings: list[str] | None = None) -> list[dict[str, object]]:
+        """Build a fresh, secret-free resource snapshot from current local registries.
+
+        An invalid model registry only hides the models when ``warnings`` is given.
+        """
+        try:
+            models = load_model_registry()
+        except ValueError:
+            if warnings is None:
+                raise
+            models = ModelRegistry()
+            warnings.append("Modèles masqués : le registre local (models.json) est invalide ou incomplet.")
         agents = AgentRegistry()
         agents.register(
             Agent(
@@ -1133,7 +1142,8 @@ def make_handler(application: ApiApplication):
                 return
             if urlparse(self.path).path == "/v1/resources":
                 try:
-                    resources = application.get_resources()
+                    warnings: list[str] = []
+                    resources = application.get_resources(warnings)
                 except Exception:
                     # Never return raw provider configuration or internal exceptions from
                     # the resource inventory endpoint.
@@ -1142,7 +1152,7 @@ def make_handler(application: ApiApplication):
                         {"error": "Resource catalog unavailable; validate the local configuration."},
                     )
                     return
-                self._send_json(HTTPStatus.OK, {"resources": resources, "count": len(resources)})
+                self._send_json(HTTPStatus.OK, {"resources": resources, "count": len(resources), "warnings": warnings})
                 return
             if urlparse(self.path).path == "/v1/voice/status":
                 if not application.local_voice_allowed():

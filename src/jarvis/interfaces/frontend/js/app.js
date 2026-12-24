@@ -1,20 +1,21 @@
 import { api } from "./api.js";
 import { renderMarkdown } from "./markdown.js";
+import { byId, make, button, plural, toast } from "./ui.js";
 import { initMissionsView } from "./views/missions.js";
 import { initOrganizationView } from "./views/organization.js";
 import { initResourcesView } from "./views/resources.js";
 import { initSecurityView } from "./views/security.js";
 import { initSettingsView } from "./views/settings.js";
 
-const byId = (id) => document.getElementById(id);
 const viewInfo = {
-  chat: ["Conversation", "Espace de travail principal"],
-  missions: ["Missions", "Suivi des tâches planifiées et de leur exécution"],
-  organization: ["Organisation", "Pôles, équipes et profils d’agents"],
-  resources: ["Ressources", "Modèles, capacités, outils et services déclarés"],
-  security: ["Sécurité", "Permissions, approbations et audit"],
-  settings: ["Paramètres", "Préférences et fonctions locales"]
+  chat: ["Conversation", ""],
+  missions: ["Missions", "Les tâches planifiées, leurs étapes et leur reprise."],
+  organization: ["Organisation", "Les pôles, les équipes et vos agents. Appartenir à une équipe ne donne aucune permission."],
+  resources: ["Ressources", "Ce que JARVIS connaît. Figurer au catalogue n’autorise pas l’exécution."],
+  security: ["Sécurité", "Tout est refusé par défaut. Vous seul accordez les droits."],
+  settings: ["Paramètres", "Vos préférences sur cet ordinateur."]
 };
+const DEFAULT_STATUS = "Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne.";
 const sessionStorageKey = "jarvis-session-id";
 let currentView = "chat";
 let sessionId = localStorage.getItem(sessionStorageKey) || newId();
@@ -32,20 +33,6 @@ function newId() {
 }
 localStorage.setItem(sessionStorageKey, sessionId);
 
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = String(text);
-  return node;
-}
-
-function toast(message, isError = false) {
-  const region = byId("toast-region");
-  const item = element("div", "toast" + (isError ? " error" : ""), message);
-  region.append(item);
-  window.setTimeout(() => item.remove(), 5000);
-}
-
 function setChatStatus(message) {
   byId("chat-status").textContent = message;
 }
@@ -54,9 +41,9 @@ function addMessage(role, content) {
   const text = String(content || "");
   if (!text) return;
   byId("chat-empty").hidden = true;
-  const message = element("article", "message " + role);
-  message.append(element("div", "message-role", role === "user" ? "Vous" : role === "error" ? "Erreur" : "JARVIS"));
-  const body = element("div", "message-content");
+  const message = make("article", "message " + role);
+  message.append(make("div", "message-role", role === "user" ? "Vous" : role === "error" ? "Erreur" : "JARVIS"));
+  const body = make("div", "message-content");
   if (role === "assistant") {
     body.classList.add("markdown");
     body.append(renderMarkdown(text));
@@ -71,18 +58,16 @@ function addMessage(role, content) {
 }
 
 function copyButton(text) {
-  const button = element("button", "text-button copy-button", "Copier");
-  button.type = "button";
-  button.addEventListener("click", async () => {
+  const node = button("Copier", "quiet-button copy-button", async () => {
     try {
       await navigator.clipboard.writeText(text);
-      button.textContent = "Copié";
+      node.textContent = "Copié";
     } catch {
-      button.textContent = "Copie impossible";
+      node.textContent = "Copie impossible";
     }
-    window.setTimeout(() => { button.textContent = "Copier"; }, 1500);
+    window.setTimeout(() => { node.textContent = "Copier"; }, 1500);
   });
-  return button;
+  return node;
 }
 
 function hidePending() {
@@ -93,9 +78,9 @@ function showPending() {
   hidePending();
   if (!pending || pending.sessionId !== sessionId) return;
   byId("chat-empty").hidden = true;
-  const message = element("article", "message assistant pending");
+  const message = make("article", "message assistant pending");
   message.id = "pending-message";
-  message.append(element("div", "message-role", "JARVIS"), element("div", "message-content", "Traitement en cours…"));
+  message.append(make("div", "message-role", "JARVIS"), make("div", "message-content", "Traitement en cours…"));
   const conversation = byId("conversation");
   conversation.append(message);
   conversation.scrollTop = conversation.scrollHeight;
@@ -116,27 +101,33 @@ function clearConversation() {
   byId("chat-empty").hidden = false;
 }
 
+function openSession(id) {
+  sessionId = id;
+  localStorage.setItem(sessionStorageKey, sessionId);
+  clearConversation();
+  renderSessions();
+  if (currentView !== "chat") switchView("chat");
+  closeMenu();
+}
+
 function renderSessions() {
   const list = byId("session-list");
   list.replaceChildren();
   if (!sessions.length) {
-    list.append(element("p", "muted small", "Aucune conversation enregistrée."));
+    list.append(make("p", "muted small", "Vos conversations apparaîtront ici."));
     return;
   }
   for (const item of sessions) {
     const id = item.session_id || item.id;
     if (!id) continue;
-    const button = element("button", "session-row" + (id === sessionId ? " active" : ""), item.title || item.name || "Conversation");
-    button.type = "button";
-    button.title = item.title || id;
-    button.addEventListener("click", async () => {
-      sessionId = id;
-      localStorage.setItem(sessionStorageKey, sessionId);
-      clearConversation();
-      renderSessions();
+    const active = id === sessionId;
+    const row = button(item.title || item.name || "Conversation", "session-row" + (active ? " active" : ""), async () => {
+      openSession(id);
       await restoreSession();
     });
-    list.append(button);
+    row.title = item.title || id;
+    if (active) row.setAttribute("aria-current", "true");
+    list.append(row);
   }
 }
 
@@ -146,7 +137,7 @@ async function refreshSessions() {
     sessions = Array.isArray(data.sessions) ? data.sessions : [];
     renderSessions();
   } catch (error) {
-    byId("session-list").replaceChildren(element("p", "muted small", "Historique indisponible : " + error.message));
+    byId("session-list").replaceChildren(make("p", "muted small", "Historique indisponible : " + error.message));
   }
 }
 
@@ -178,7 +169,7 @@ async function restoreSession() {
       setChatStatus("JARVIS traite la demande…");
       return;
     }
-    setChatStatus((data.messages || []).length ? "Conversation restaurée." : "Nouvelle conversation.");
+    setChatStatus(DEFAULT_STATUS);
   } catch (error) {
     if (ticket !== restoreTicket) return;
     setChatStatus("Historique indisponible : " + error.message);
@@ -191,7 +182,7 @@ async function loadModelsAndAgents() {
   try {
     const data = await api.models();
     models = Array.isArray(data.models) ? data.models : [];
-    modelSelect.replaceChildren(new Option("Automatique — JARVIS", ""));
+    modelSelect.replaceChildren(new Option("Modèle : auto", ""));
     const groups = new Map();
     for (const model of models) {
       const provider = model.provider || "Autre";
@@ -201,23 +192,25 @@ async function loadModelsAndAgents() {
         groups.set(provider, group);
         modelSelect.append(group);
       }
-      const option = new Option((model.name || model.id) + " · " + provider, model.id);
+      const option = new Option(model.name || model.id, model.id);
       groups.get(provider).append(option);
     }
-    byId("model-note").textContent = models.length + " modèle(s) déclarés dans le registre.";
+    byId("model-note").hidden = true;
+    modelSelect.title = models.length ? plural(models.length, "modèle déclaré", "modèles déclarés") : "Aucun modèle déclaré : JARVIS utilise celui de Hermes.";
     const saved = localStorage.getItem("jarvis-selected-model") || "";
     modelSelect.value = models.some((item) => item.id === saved) ? saved : "";
   } catch (error) {
-    byId("model-note").textContent = "Registre de modèles indisponible : " + error.message;
+    byId("model-note").textContent = error.message.replace(/^JARVIS model registry error:\s*/, "Modèles non configurés. ");
+    byId("model-note").hidden = false;
   }
 
   try {
     const data = await api.agents();
     agents = Array.isArray(data.agents) ? data.agents : [];
-    agentSelect.replaceChildren(new Option("Automatique — JARVIS Assistant", ""));
+    agentSelect.replaceChildren(new Option("Agent : auto", ""));
     for (const agent of agents) {
       if (!agent || typeof agent.id !== "string") continue;
-      agentSelect.append(new Option((agent.name || agent.id) + (agent.role ? " · " + agent.role : ""), agent.id));
+      agentSelect.append(new Option(agent.name || agent.id, agent.id));
     }
     const saved = localStorage.getItem("jarvis-selected-agent") || "";
     agentSelect.value = agents.some((item) => item.id === saved) ? saved : "";
@@ -241,6 +234,7 @@ async function sendMessage(event) {
 
   addMessage("user", text);
   input.value = "";
+  fitComposer();
   busy = true;
   // An older history response must not erase the message that was just sent.
   restoreTicket += 1;
@@ -272,7 +266,7 @@ async function sendMessage(event) {
         await restoreSession();
       }
       settingsView.speak(answer);
-      setChatStatus("Réponse reçue.");
+      setChatStatus(DEFAULT_STATUS);
     } else {
       toast("La réponse est arrivée dans la conversation précédente. Ouvrez-la depuis l’historique.");
     }
@@ -283,6 +277,7 @@ async function sendMessage(event) {
       hidePending();
       addMessage("error", error.message);
       if (!input.value) input.value = text;
+      fitComposer();
       setChatStatus("Erreur pendant le traitement. Votre message est conservé dans la zone de saisie.");
     } else {
       toast("La demande de la conversation précédente a échoué : " + error.message, true);
@@ -292,7 +287,7 @@ async function sendMessage(event) {
     busy = false;
     byId("send-button").disabled = false;
     securityView.refreshPendingCount();
-    input.focus();
+    if (currentView === "chat") input.focus();
   }
 }
 
@@ -307,16 +302,12 @@ async function refreshRuntime() {
       data = error.payload;
     }
     const ready = data.status === "ready";
-    byId("runtime-pill").title = ready ? "" : (data.runtime?.reason || "");
+    byId("runtime-label").title = ready ? "" : (data.runtime?.reason || "");
     byId("runtime-dot").className = "status-dot " + (ready ? "ready" : "error");
-    byId("runtime-label").textContent = ready ? "Runtime prêt" : "Moteur Hermes non installé";
-    byId("runtime-pill").className = "status-pill " + (ready ? "ready" : "error");
-    byId("runtime-pill").textContent = ready ? "● Runtime prêt" : "○ Moteur Hermes non installé";
+    byId("runtime-label").textContent = ready ? "Moteur prêt" : "Moteur Hermes non installé";
   } catch {
     byId("runtime-dot").className = "status-dot error";
-    byId("runtime-label").textContent = "API inaccessible";
-    byId("runtime-pill").className = "status-pill error";
-    byId("runtime-pill").textContent = "API inaccessible";
+    byId("runtime-label").textContent = "JARVIS ne répond plus";
   }
 }
 
@@ -335,8 +326,13 @@ function switchView(view) {
     panel.hidden = !active;
   });
   document.querySelectorAll("[data-view]").forEach((button) => {
-    button.classList.toggle("active", button.dataset.view === view);
+    const active = button.dataset.view === view;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
   });
+  byId("main").scrollTop = 0;
+  document.title = view === "chat" ? "JARVIS Enterprise" : viewInfo[view][0] + " · JARVIS Enterprise";
   byId("view-title").textContent = viewInfo[view][0];
   byId("view-subtitle").textContent = viewInfo[view][1];
   refreshCurrentView();
@@ -360,7 +356,10 @@ function refreshCurrentView() {
 }
 
 document.querySelectorAll("[data-view]").forEach((button) => {
-  button.addEventListener("click", () => switchView(button.dataset.view));
+  button.addEventListener("click", () => {
+    switchView(button.dataset.view);
+    closeMenu();
+  });
 });
 
 byId("request-form").addEventListener("submit", sendMessage);
@@ -373,17 +372,61 @@ byId("message-input").addEventListener("keydown", (event) => {
 byId("model-select").addEventListener("change", () => localStorage.setItem("jarvis-selected-model", byId("model-select").value));
 byId("agent-select").addEventListener("change", () => localStorage.setItem("jarvis-selected-agent", byId("agent-select").value));
 byId("new-session").addEventListener("click", () => {
-  sessionId = newId();
-  localStorage.setItem(sessionStorageKey, sessionId);
-  clearConversation();
-  setChatStatus("Nouvelle conversation.");
-  renderSessions();
+  openSession(newId());
+  setChatStatus(DEFAULT_STATUS);
   byId("message-input").focus();
 });
 byId("refresh-sessions").addEventListener("click", refreshSessions);
 byId("refresh-view").addEventListener("click", refreshCurrentView);
+
+const shell = document.querySelector(".app-shell");
+const collapsedKey = "jarvis-sidebar-collapsed";
+
+function setCollapsed(collapsed) {
+  shell.classList.toggle("sidebar-collapsed", collapsed);
+  const toggle = byId("sidebar-toggle");
+  toggle.setAttribute("aria-expanded", String(!collapsed));
+  toggle.setAttribute("aria-label", collapsed ? "Agrandir la navigation" : "Réduire la navigation");
+}
+
+function closeMenu() {
+  shell.classList.remove("menu-visible");
+}
+
+setCollapsed(localStorage.getItem(collapsedKey) === "true");
 byId("sidebar-toggle").addEventListener("click", () => {
-  document.querySelector(".app-shell").classList.toggle("sidebar-collapsed");
+  const collapsed = !shell.classList.contains("sidebar-collapsed");
+  localStorage.setItem(collapsedKey, String(collapsed));
+  setCollapsed(collapsed);
+});
+byId("menu-open").addEventListener("click", () => {
+  shell.classList.add("menu-visible");
+  byId("new-session").focus();
+});
+byId("sidebar-scrim").addEventListener("click", closeMenu);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && shell.classList.contains("menu-visible")) {
+    closeMenu();
+    byId("menu-open").focus();
+  }
+});
+
+// The message box grows with its content, up to the height set in the stylesheet.
+function fitComposer() {
+  const input = byId("message-input");
+  input.style.height = "auto";
+  input.style.height = input.scrollHeight + "px";
+}
+byId("message-input").addEventListener("input", fitComposer);
+
+document.querySelectorAll("[data-prompt]").forEach((suggestion) => {
+  suggestion.addEventListener("click", () => {
+    const input = byId("message-input");
+    input.value = suggestion.dataset.prompt;
+    fitComposer();
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  });
 });
 
 let browserRecognition = null;
@@ -395,6 +438,7 @@ function appendTranscript(transcript) {
   const input = byId("message-input");
   const prefix = input.value.trim();
   input.value = prefix ? prefix + " " + transcript : transcript;
+  fitComposer();
   input.focus();
   setChatStatus("Dictée ajoutée. Vérifiez le texte avant de l’envoyer.");
 }
@@ -403,8 +447,7 @@ function initBrowserDictation() {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const button = byId("dictation-toggle");
   if (!Recognition) {
-    button.disabled = true;
-    button.title = "La dictée du navigateur n’est pas prise en charge.";
+    button.hidden = true;
     return;
   }
   try { browserRecognition = new Recognition(); } catch { browserRecognition = null; }
@@ -579,7 +622,7 @@ async function initLocalDictation() {
   } catch {
     localDictationAvailable = false;
   }
-  button.disabled = !localDictationAvailable;
+  button.hidden = !localDictationAvailable;
   button.title = localDictationAvailable
     ? "Capture locale, transcription Whisper.cpp locale."
     : "Nécessite Whisper.cpp et son modèle local déjà installés et configurés.";

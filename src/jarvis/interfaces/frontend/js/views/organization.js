@@ -1,18 +1,30 @@
 import { api } from "../api.js";
+import { button, byId, confirmAction, emptyNote, listItem, make, plural, setStatus } from "../ui.js";
 
-const byId = (id) => document.getElementById(id);
-const make = (tag, className, text) => {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = String(text);
-  return node;
-};
+const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const ASSISTANT = { id: "jarvis-assistant", name: "JARVIS Assistant" };
 
 export function initOrganizationView() {
   const list = byId("agent-profile-list");
   let profiles = [];
   let poles = [];
   let editingId = null;
+  // Structure edits stay in this page until saved, so a refresh must not drop them.
+  let dirty = false;
+
+  const structureStatus = (message, isError) => setStatus("organization-status", message, isError);
+  const agentStatus = (message, isError) => setStatus("agent-status", message, isError);
+
+  function setDirty(value) {
+    dirty = value;
+    byId("organization-save").disabled = !value;
+  }
+
+  function showForm(visible) {
+    byId("agent-form").hidden = !visible;
+    byId("agent-new").disabled = visible && !editingId;
+    if (visible) byId("agent-name").focus();
+  }
 
   function clearForm() {
     editingId = null;
@@ -24,12 +36,13 @@ export function initOrganizationView() {
     byId("agent-description").value = "";
     byId("agent-capabilities").value = "";
     byId("agent-enabled").checked = true;
-    byId("agent-delete").disabled = true;
+    byId("agent-delete").hidden = true;
+    byId("agent-form-title").textContent = "Nouvel agent";
   }
 
   function selectProfile(id) {
     const profile = profiles.find((item) => item.id === id);
-    if (!profile) return clearForm();
+    if (!profile) return;
     editingId = profile.id;
     byId("agent-id").value = profile.id;
     byId("agent-id").disabled = true;
@@ -39,24 +52,22 @@ export function initOrganizationView() {
     byId("agent-description").value = profile.description || "";
     byId("agent-capabilities").value = Array.isArray(profile.capabilities) ? profile.capabilities.join(", ") : "";
     byId("agent-enabled").checked = profile.enabled !== false;
+    byId("agent-delete").hidden = false;
     byId("agent-delete").disabled = false;
+    byId("agent-form-title").textContent = "Modifier " + profile.name;
+    showForm(true);
   }
 
   function renderProfiles() {
     list.replaceChildren();
-    if (!profiles.length) {
-      list.append(make("p", "muted small", "Aucun agent personnalisé enregistré."));
-      return;
-    }
+    if (!profiles.length) list.append(emptyNote("Aucun agent pour l’instant. JARVIS Assistant répond par défaut."));
     for (const profile of profiles) {
-      const row = make("div", "stack-item");
-      const title = make("strong", "", profile.name + (profile.enabled === false ? " · désactivé" : ""));
-      const meta = make("p", "", profile.id + " · " + (profile.role || "rôle non défini"));
-      const edit = make("button", "secondary-button", "Modifier");
-      edit.type = "button";
-      edit.addEventListener("click", () => selectProfile(profile.id));
-      row.append(title, meta, edit);
-      list.append(row);
+      list.append(listItem({
+        title: profile.name,
+        badge: profile.enabled === false ? "Désactivé" : "",
+        lines: [profile.description, (profile.role || "rôle non défini") + " · " + profile.id],
+        actions: [button("Modifier", "secondary-button", () => selectProfile(profile.id))]
+      }));
     }
   }
 
@@ -64,140 +75,148 @@ export function initOrganizationView() {
     byId("organization-json").value = JSON.stringify({ poles }, null, 2);
   }
 
+  function agentName(id) {
+    return [ASSISTANT, ...profiles].find((item) => item.id === id)?.name || id;
+  }
+
   function renderOrganization() {
-    const list = byId("pole-list");
-    list.replaceChildren();
-    if (!poles.length) list.append(make("p", "muted small", "Aucun pôle défini."));
+    const container = byId("pole-list");
+    container.replaceChildren();
+    if (!poles.length) container.append(emptyNote("Aucun pôle. Créez-en un pour regrouper vos agents en équipes."));
     for (const pole of poles) {
-      const card = make("div", "stack-item");
-      const title = make("strong", "", pole.name + " · " + pole.id);
-      const removePole = make("button", "danger-button", "Supprimer le pôle");
-      removePole.type = "button";
-      removePole.addEventListener("click", () => {
-        if (!window.confirm("Supprimer le pôle " + pole.name + " et ses équipes ?")) return;
-        poles = poles.filter((item) => item.id !== pole.id);
-        renderOrganization();
-      });
-      card.append(title, removePole);
       const teams = Array.isArray(pole.teams) ? pole.teams : [];
+      container.append(listItem({
+        title: pole.name,
+        lines: [pole.description, teams.length ? plural(teams.length, "équipe") : "Aucune équipe"],
+        actions: [button("Supprimer", "danger-button", async () => {
+          if (teams.length && !await confirmAction({
+            title: "Supprimer le pôle " + pole.name + " ?", text: "Ses équipes seront supprimées aussi. Les agents sont conservés.",
+            action: "Supprimer", danger: true
+          })) return;
+          poles = poles.filter((item) => item !== pole);
+          structureChanged("Pôle retiré.");
+        })]
+      }));
       for (const team of teams) {
-        const row = make("div", "stack-item");
-        row.append(make("strong", "", "Équipe : " + team.name + " · " + team.id));
-        row.append(make("p", "", "Agents : " + ((team.agent_ids || []).join(", ") || "aucun")));
-        const removeTeam = make("button", "danger-button", "Retirer l’équipe");
-        removeTeam.type = "button";
-        removeTeam.addEventListener("click", () => {
-          if (!window.confirm("Retirer l’équipe " + team.name + " ?")) return;
-          pole.teams = (pole.teams || []).filter((item) => item.id !== team.id);
-          renderOrganization();
+        const row = listItem({
+          title: team.name,
+          lines: [(team.agent_ids || []).map(agentName).join(", ") || "Aucun agent"],
+          actions: [button("Retirer", "danger-button", () => {
+            pole.teams = teams.filter((item) => item !== team);
+            structureChanged("Équipe retirée.");
+          })]
         });
-        row.append(removeTeam);
-        card.append(row);
+        row.classList.add("nested");
+        container.append(row);
       }
-      list.append(card);
     }
 
     const poleSelect = byId("team-pole");
     const previous = poleSelect.value;
-    poleSelect.replaceChildren();
-    for (const pole of poles) poleSelect.append(new Option(pole.name + " · " + pole.id, pole.id));
+    poleSelect.replaceChildren(...poles.map((pole) => new Option(pole.name, pole.id)));
     if (poles.some((pole) => pole.id === previous)) poleSelect.value = previous;
+    byId("team-add").disabled = !poles.length;
 
-    const agentSelect = byId("team-agent-ids");
-    agentSelect.replaceChildren();
-    agentSelect.append(new Option("JARVIS Assistant · jarvis-assistant", "jarvis-assistant"));
-    for (const profile of profiles) {
-      agentSelect.append(new Option(profile.name + " · " + profile.id, profile.id));
-    }
+    byId("team-agent-ids").replaceChildren(...[ASSISTANT, ...profiles].map((agent) => {
+      const label = make("label", "checkbox-line");
+      const box = make("input");
+      box.type = "checkbox";
+      box.value = agent.id;
+      label.append(box, agent.name);
+      return label;
+    }));
     syncOrganizationJson();
+  }
+
+  function structureChanged(message) {
+    setDirty(true);
+    renderOrganization();
+    structureStatus(message + " Modification non enregistrée.");
   }
 
   function addPole() {
     const id = byId("pole-id").value.trim();
     const name = byId("pole-name").value.trim();
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(id) || !name) {
-      byId("organization-status").textContent = "Identifiant de pôle valide et nom obligatoires.";
+    if (!ID_PATTERN.test(id) || !name) {
+      structureStatus("Identifiant de pôle valide et nom obligatoires.", true);
       return;
     }
     if (poles.some((pole) => pole.id === id)) {
-      byId("organization-status").textContent = "Cet identifiant de pôle existe déjà.";
+      structureStatus("Cet identifiant de pôle existe déjà.", true);
       return;
     }
     poles.push({ id, name, teams: [] });
     byId("pole-id").value = "";
     byId("pole-name").value = "";
-    byId("organization-status").textContent = "Pôle ajouté. Enregistrez la structure pour appliquer le changement.";
-    renderOrganization();
+    structureChanged("Pôle ajouté.");
   }
 
   function addTeam() {
     const pole = poles.find((item) => item.id === byId("team-pole").value);
     const id = byId("team-id").value.trim();
     const name = byId("team-name").value.trim();
-    const agentIds = Array.from(byId("team-agent-ids").selectedOptions).map((option) => option.value);
+    const agentIds = Array.from(byId("team-agent-ids").querySelectorAll("input:checked"), (box) => box.value);
     if (!pole) {
-      byId("organization-status").textContent = "Créez ou sélectionnez un pôle avant d’ajouter une équipe.";
+      structureStatus("Créez ou sélectionnez un pôle avant d’ajouter une équipe.", true);
       return;
     }
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(id) || !name) {
-      byId("organization-status").textContent = "Identifiant d’équipe valide et nom obligatoires.";
+    if (!ID_PATTERN.test(id) || !name) {
+      structureStatus("Identifiant d’équipe valide et nom obligatoires.", true);
       return;
     }
     pole.teams = Array.isArray(pole.teams) ? pole.teams : [];
     if (pole.teams.some((team) => team.id === id)) {
-      byId("organization-status").textContent = "Cet identifiant d’équipe existe déjà dans ce pôle.";
+      structureStatus("Cet identifiant d’équipe existe déjà dans ce pôle.", true);
       return;
     }
     pole.teams.push({ id, name, agent_ids: agentIds });
     byId("team-id").value = "";
     byId("team-name").value = "";
-    byId("organization-status").textContent = "Équipe ajoutée. Enregistrez la structure pour appliquer le changement.";
-    renderOrganization();
+    structureChanged("Équipe ajoutée.");
   }
 
   function applyOrganizationJson() {
     try {
       const document = JSON.parse(byId("organization-json").value);
       if (!document || typeof document !== "object" || Array.isArray(document) || !Array.isArray(document.poles)) {
-        throw new Error("Le manifeste doit contenir une liste poles.");
+        throw new Error("il faut une liste « poles ».");
       }
       poles = document.poles;
-      renderOrganization();
-      byId("organization-status").textContent = "JSON appliqué à l’éditeur visuel. Enregistrez pour persister.";
+      structureChanged("JSON appliqué.");
     } catch (error) {
-      byId("organization-status").textContent = "JSON invalide : " + error.message;
+      structureStatus("JSON invalide : " + error.message, true);
     }
   }
 
   async function refresh() {
-    byId("organization-status").textContent = "Chargement…";
     try {
       const [organization, agentData] = await Promise.all([api.organization(), api.agentProfiles()]);
-      poles = Array.isArray(organization.poles) ? organization.poles : [];
       profiles = Array.isArray(agentData.agents) ? agentData.agents : [];
+      if (!dirty) {
+        poles = Array.isArray(organization.poles) ? organization.poles : [];
+        setDirty(false);
+        structureStatus("");
+      }
       renderProfiles();
       renderOrganization();
-      clearForm();
-      byId("organization-status").textContent = "Structure chargée : " + poles.length + " pôle(s).";
-      byId("agent-status").textContent = profiles.length + " profil(s). Les capacités déclarées ne confèrent aucun droit.";
+      agentStatus("");
     } catch (error) {
-      byId("organization-status").textContent = "Gestion locale indisponible : " + error.message;
-      byId("agent-status").textContent = "Vérifiez que JARVIS est démarré sur une adresse loopback.";
+      structureStatus("Organisation indisponible : " + error.message, true);
+      agentStatus("Agents indisponibles : " + error.message, true);
     }
   }
 
   async function saveOrganization() {
-    const button = byId("organization-save");
-    button.disabled = true;
+    byId("organization-save").disabled = true;
     try {
       const saved = await api.saveOrganization(poles);
       poles = Array.isArray(saved.poles) ? saved.poles : poles;
+      setDirty(false);
       renderOrganization();
-      byId("organization-status").textContent = "Structure enregistrée. Les changements sont pris en compte par les prochaines requêtes.";
+      structureStatus("Structure enregistrée. Elle s’applique dès la prochaine demande.");
     } catch (error) {
-      byId("organization-status").textContent = error.message;
-    } finally {
-      button.disabled = false;
+      setDirty(true);
+      structureStatus(error.message, true);
     }
   }
 
@@ -205,7 +224,7 @@ export function initOrganizationView() {
     const id = byId("agent-id").value.trim();
     const name = byId("agent-name").value.trim();
     if (!id || !name) {
-      byId("agent-status").textContent = "L’identifiant et le nom sont obligatoires.";
+      agentStatus("L’identifiant et le nom sont obligatoires.", true);
       return;
     }
     const profile = {
@@ -220,13 +239,13 @@ export function initOrganizationView() {
     if (editingId) {
       const index = next.findIndex((item) => item.id === editingId);
       if (index < 0) {
-        byId("agent-status").textContent = "Ce profil n’existe plus. Actualisez la liste.";
+        agentStatus("Ce profil n’existe plus. Actualisez la liste.", true);
         return;
       }
       next[index] = profile;
     } else {
       if (next.some((item) => item.id === id)) {
-        byId("agent-status").textContent = "Cet identifiant existe déjà.";
+        agentStatus("Cet identifiant existe déjà.", true);
         return;
       }
       next.push(profile);
@@ -238,9 +257,10 @@ export function initOrganizationView() {
       renderProfiles();
       renderOrganization();
       clearForm();
-      byId("agent-status").textContent = "Profil enregistré. Les capacités déclarées ne sont pas des permissions.";
+      showForm(false);
+      agentStatus("Agent enregistré.");
     } catch (error) {
-      byId("agent-status").textContent = error.message;
+      agentStatus(error.message, true);
     } finally {
       byId("agent-save").disabled = false;
     }
@@ -249,7 +269,10 @@ export function initOrganizationView() {
   async function deleteProfile() {
     if (!editingId) return;
     const profile = profiles.find((item) => item.id === editingId);
-    if (!profile || !window.confirm("Supprimer le profil " + profile.name + " ? Les sessions et souvenirs restent conservés.")) return;
+    if (!profile || !await confirmAction({
+      title: "Supprimer l’agent " + profile.name + " ?", text: "Les conversations et les souvenirs sont conservés.",
+      action: "Supprimer", danger: true
+    })) return;
     const next = profiles.filter((item) => item.id !== editingId);
     byId("agent-delete").disabled = true;
     try {
@@ -258,19 +281,29 @@ export function initOrganizationView() {
       renderProfiles();
       renderOrganization();
       clearForm();
-      byId("agent-status").textContent = "Profil supprimé.";
+      showForm(false);
+      agentStatus("Agent supprimé.");
     } catch (error) {
-      byId("agent-status").textContent = error.message;
+      agentStatus(error.message, true);
       byId("agent-delete").disabled = false;
     }
   }
 
-  byId("organization-refresh").addEventListener("click", refresh);
   byId("pole-add").addEventListener("click", addPole);
   byId("team-add").addEventListener("click", addTeam);
   byId("organization-json-apply").addEventListener("click", applyOrganizationJson);
   byId("organization-save").addEventListener("click", saveOrganization);
-  byId("agent-new").addEventListener("click", clearForm);
+  byId("agent-new").addEventListener("click", () => {
+    clearForm();
+    showForm(true);
+  });
+  byId("agent-cancel").addEventListener("click", () => {
+    clearForm();
+    showForm(false);
+  });
+  window.addEventListener("beforeunload", (event) => {
+    if (dirty) event.preventDefault();
+  });
   byId("agent-save").addEventListener("click", saveProfile);
   byId("agent-delete").addEventListener("click", deleteProfile);
   return { refresh };

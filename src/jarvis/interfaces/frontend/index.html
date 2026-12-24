@@ -3,120 +3,200 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1020">
+  <meta name="color-scheme" content="light dark">
   <meta name="description" content="Interface locale de pilotage JARVIS Enterprise">
   <title>JARVIS Enterprise</title>
+  <script src="/static/js/theme.js"></script>
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
 <body>
+  <svg class="sprite" aria-hidden="true"><symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.5h16v10.5H10l-4.5 3.5V16H4z"/></symbol><symbol id="i-missions" viewBox="0 0 24 24"><path d="M4 6.5l1.5 1.5L8 5.5M4 12.500l1.500 1.500L8 11.500M4 18.500l1.500 1.500L8 17.500M11.500 7H20M11.500 13H20M11.500 19H20"/></symbol><symbol id="i-organization" viewBox="0 0 24 24"><path d="M9 4h6v5H9zM3.500 15h6v5h-6zM14.500 15h6v5h-6zM12 9v3M6.500 15v-3h11v3"/></symbol><symbol id="i-resources" viewBox="0 0 24 24"><path d="M12 3.500l8 4.250-8 4.250-8-4.250zM4 12l8 4.250L20 12M4 16.250l8 4.250 8-4.250"/></symbol><symbol id="i-security" viewBox="0 0 24 24"><path d="M12 3.500l7.500 2.750V12c0 4.250-3 7.250-7.500 8.500C7.500 19.250 4.500 16.250 4.500 12V6.250zM9 12l2.250 2.250L15.250 10"/></symbol><symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.750v4.500M9 14.750v4.500"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.500 12a7.500 7.500 0 1 1-2.200-5.300L19.500 9M19.500 4.500V9H15"/></symbol><symbol id="i-panel" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM9.500 5v14"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5.500M6 11.500l6-6 6 6"/></symbol></svg>
+  <a class="skip-link" href="#main">Aller au contenu</a>
   <div class="app-shell">
-    <aside class="sidebar" aria-label="Navigation principale">
+    <aside id="sidebar" class="sidebar" aria-label="Navigation principale">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">J</div>
-        <div><strong>JARVIS</strong><span>ENTERPRISE</span></div>
-        <button id="sidebar-toggle" class="icon-button sidebar-toggle" type="button" aria-label="Réduire la navigation">‹</button>
+        <div class="brand-name"><strong>JARVIS</strong><span>Enterprise</span></div>
+        <button id="sidebar-toggle" class="icon-button" type="button" aria-label="Réduire la navigation" aria-expanded="true" aria-controls="sidebar"><svg class="icon" aria-hidden="true"><use href="#i-panel"/></svg></button>
       </div>
-      <button id="new-session" class="new-session" type="button"><span aria-hidden="true">＋</span> Nouvelle conversation</button>
-      <nav class="primary-nav">
-        <button class="nav-item active" type="button" data-view="chat"><span>◉</span> Conversation</button>
-        <button class="nav-item" type="button" data-view="missions"><span>▤</span> Missions</button>
-        <button class="nav-item" type="button" data-view="organization"><span>⌘</span> Organisation</button>
-        <button class="nav-item" type="button" data-view="resources"><span>◇</span> Ressources</button>
-        <button class="nav-item" type="button" data-view="security"><span>▣</span> Sécurité <span id="approval-count" class="nav-count" hidden>0</span></button>
+      <button id="new-session" class="new-session" type="button" title="Nouvelle conversation"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span>Nouvelle conversation</span></button>
+      <nav class="primary-nav" aria-label="Sections">
+          <button class="nav-item active" aria-current="page" type="button" data-view="chat" title="Conversation"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span>Conversation</span></button>
+          <button class="nav-item" type="button" data-view="missions" title="Missions"><svg class="icon" aria-hidden="true"><use href="#i-missions"/></svg><span>Missions</span></button>
+          <button class="nav-item" type="button" data-view="organization" title="Organisation"><svg class="icon" aria-hidden="true"><use href="#i-organization"/></svg><span>Organisation</span></button>
+          <button class="nav-item" type="button" data-view="resources" title="Ressources"><svg class="icon" aria-hidden="true"><use href="#i-resources"/></svg><span>Ressources</span></button>
+          <button class="nav-item" type="button" data-view="security" title="Sécurité"><svg class="icon" aria-hidden="true"><use href="#i-security"/></svg><span>Sécurité</span><span id="approval-count" class="nav-count" hidden>0</span></button>
+          <button class="nav-item" type="button" data-view="settings" title="Paramètres"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg><span>Paramètres</span></button>
       </nav>
       <div class="sidebar-section">
-        <div class="section-heading"><span>HISTORIQUE</span><button id="refresh-sessions" class="text-button" type="button">Actualiser</button></div>
+        <div class="section-heading"><span>Historique</span><button id="refresh-sessions" class="icon-button" type="button" aria-label="Actualiser l’historique" title="Actualiser l’historique"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg></button></div>
         <div id="session-list" class="session-list"><p class="muted small">Chargement…</p></div>
       </div>
-      <div class="sidebar-bottom">
-        <div class="runtime-indicator"><span id="runtime-dot" class="status-dot"></span><span id="runtime-label">Vérification du runtime…</span></div>
-        <button class="nav-item settings-link" type="button" data-view="settings"><span>⚙</span> Paramètres</button>
-      </div>
+      <div class="runtime-indicator"><span id="runtime-dot" class="status-dot"></span><span id="runtime-label" role="status">Vérification du moteur…</span></div>
     </aside>
+    <button id="sidebar-scrim" class="sidebar-scrim" type="button" aria-label="Fermer la navigation" tabindex="-1"></button>
 
-    <main class="main-area">
+    <main id="main" class="main-area" tabindex="-1">
       <header class="topbar">
-        <div><p class="eyebrow">JARVIS ENTERPRISE</p><h1 id="view-title">Conversation</h1><p id="view-subtitle" class="muted">Espace de travail principal</p></div>
-        <div class="topbar-actions"><span id="runtime-pill" class="status-pill">Vérification…</span><button id="refresh-view" class="secondary-button" type="button">Actualiser</button></div>
+        <button id="menu-open" class="icon-button menu-open" type="button" aria-label="Ouvrir la navigation" aria-controls="sidebar"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
+        <div class="topbar-title"><h1 id="view-title">Conversation</h1><p id="view-subtitle"></p></div>
+        <button id="refresh-view" class="secondary-button" type="button"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg><span>Actualiser</span></button>
       </header>
 
-      <section id="panel-chat" class="view-panel active" data-panel="chat">
-        <div class="chat-toolbar">
-          <label>Modèle <select id="model-select"><option value="">Automatique — JARVIS</option></select></label>
-          <label>Agent <select id="agent-select"><option value="">Automatique — JARVIS Assistant</option></select></label>
-          <span id="model-note" class="muted small">Sélection selon le registre configuré</span>
-        </div>
+      <section id="panel-chat" class="view-panel active" data-panel="chat" aria-label="Conversation">
         <div id="conversation" class="conversation" aria-live="polite">
           <div id="chat-empty" class="welcome">
-            <div class="welcome-mark">J</div><h2>Que souhaitez-vous accomplir ?</h2>
-            <p>Décrivez votre objectif. JARVIS déterminera les ressources nécessaires selon les capacités et permissions disponibles.</p>
+            <h2>Que souhaitez-vous accomplir ?</h2>
+            <p>Décrivez l’objectif. JARVIS choisit les agents et les ressources, dans la limite des permissions que vous avez accordées.</p>
+            <ul class="suggestions">
+              <li><button type="button" data-prompt="Résume le texte suivant en cinq points, puis liste les décisions à prendre :&#10;&#10;">Résumer un document<span>Points clés et décisions à prendre</span></button></li>
+              <li><button type="button" data-prompt="Prépare l’ordre du jour d’une réunion de 30 minutes sur ">Préparer une réunion<span>Ordre du jour et questions à trancher</span></button></li>
+              <li><button type="button" data-prompt="Compare les options suivantes dans un tableau, avec leurs avantages, leurs risques et ta recommandation :&#10;&#10;">Comparer des options<span>Tableau, risques et recommandation</span></button></li>
+              <li><button type="button" data-prompt="Découpe ce projet en étapes, avec les dépendances et les points de contrôle : ">Planifier un projet<span>Étapes, dépendances et contrôles</span></button></li>
+            </ul>
           </div>
         </div>
         <form id="request-form" class="composer">
-          <textarea id="message-input" rows="2" maxlength="20000" placeholder="Écrivez votre demande à JARVIS…" aria-label="Message à JARVIS" required></textarea>
-          <div class="composer-bottom"><div class="composer-tools"><button id="dictation-toggle" class="secondary-button" type="button" title="La dictée du navigateur peut utiliser un service vocal externe.">Dicter</button><button id="local-dictation-toggle" class="secondary-button" type="button" disabled title="Nécessite Whisper.cpp et son modèle local déjà installés.">Dictée locale</button><span id="chat-status" class="muted small">Entrée pour envoyer · Maj+Entrée pour une nouvelle ligne</span></div><button id="send-button" class="primary-button" type="submit">Envoyer <span aria-hidden="true">↑</span></button></div>
+          <p id="model-note" class="notice" hidden></p>
+          <div class="composer-box">
+            <textarea id="message-input" rows="1" maxlength="20000" placeholder="Écrivez votre demande à JARVIS" aria-label="Message à JARVIS" required></textarea>
+            <div class="composer-bottom">
+              <select id="model-select" class="composer-select" aria-label="Modèle"><option value="">Modèle : auto</option></select>
+              <select id="agent-select" class="composer-select" aria-label="Agent"><option value="">Agent : auto</option></select>
+              <span class="composer-spacer"></span>
+              <button id="dictation-toggle" class="quiet-button" type="button" aria-pressed="false" title="La dictée du navigateur peut utiliser un service vocal externe.">Dicter</button>
+              <button id="local-dictation-toggle" class="quiet-button" type="button" aria-pressed="false" hidden>Dictée locale</button>
+              <button id="send-button" class="send-button" type="submit" aria-label="Envoyer" title="Envoyer"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg></button>
+            </div>
+          </div>
+          <p id="chat-status" class="composer-status" role="status">Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne.</p>
         </form>
       </section>
 
-      <section id="panel-missions" class="view-panel" data-panel="missions" hidden>
-        <div class="section-toolbar"><div><h2>Suivi des missions</h2><p class="muted">État, étapes, événements et reprise contrôlée.</p></div><button id="missions-refresh" class="secondary-button" type="button">Actualiser</button></div>
-        <div class="mission-layout"><div id="mission-list" class="mission-list"><p class="muted">Chargement des missions…</p></div><div id="mission-detail" class="detail-panel"><div class="empty-state"><h3>Sélectionnez une mission</h3><p>Les détails et événements apparaîtront ici.</p></div></div></div>
+      <section id="panel-missions" class="view-panel" data-panel="missions" aria-label="Missions" hidden>
+        <div class="mission-layout"><div id="mission-list" class="mission-list"></div><div id="mission-detail" class="mission-detail"></div></div>
       </section>
 
-      <section id="panel-organization" class="view-panel" data-panel="organization" hidden>
-        <div class="section-toolbar"><div><h2>Organisation</h2><p class="muted">Pôles, équipes et profils d’agents. Une appartenance ne donne aucune permission.</p></div><button id="organization-refresh" class="secondary-button" type="button">Actualiser</button></div>
+      <section id="panel-organization" class="view-panel" data-panel="organization" aria-label="Organisation" hidden>
         <div class="two-column">
-          <article class="surface"><div class="surface-heading"><h3>Pôles et équipes</h3><span class="muted small">Éditeur visuel</span></div>
+          <article class="surface">
+            <header class="surface-heading"><h2>Pôles et équipes</h2><button id="organization-save" class="primary-button" type="button" disabled>Enregistrer la structure</button></header>
+            <p id="organization-status" class="status-line" role="status"></p>
             <div id="pole-list" class="stack-list"></div>
-            <div class="form-grid"><label>Identifiant du pôle<input id="pole-id" placeholder="finance" maxlength="128"></label><label>Nom du pôle<input id="pole-name" maxlength="120"></label></div>
-            <div class="form-actions"><button id="pole-add" class="secondary-button" type="button">Ajouter le pôle</button></div>
-            <div class="form-grid"><label>Pôle cible<select id="team-pole"></select></label><label>Identifiant de l’équipe<input id="team-id" placeholder="analysis" maxlength="128"></label><label>Nom de l’équipe<input id="team-name" maxlength="120"></label><label class="full">Agents membres<select id="team-agent-ids" multiple size="4" aria-label="Agents membres de l'équipe"></select></label></div>
-            <div class="form-actions"><button id="team-add" class="secondary-button" type="button">Ajouter l’équipe au pôle</button><button id="organization-save" class="primary-button" type="button">Enregistrer la structure</button></div>
-            <p id="organization-status" class="muted small" role="status"></p>
-            <details class="advanced-editor"><summary>Édition avancée du manifeste JSON</summary><textarea id="organization-json" class="code-editor" spellcheck="false" rows="14" aria-label="Manifeste JSON de l'organisation"></textarea><button id="organization-json-apply" class="secondary-button" type="button">Appliquer le JSON à l’éditeur visuel</button></details>
+            <details class="disclosure"><summary>Ajouter un pôle</summary>
+              <div class="form-grid"><label>Nom<input id="pole-name" maxlength="120" placeholder="Finance"></label><label>Identifiant<input id="pole-id" placeholder="finance" maxlength="128"></label></div>
+              <div class="form-actions"><button id="pole-add" class="secondary-button" type="button">Ajouter le pôle</button></div>
+            </details>
+            <details class="disclosure"><summary>Ajouter une équipe</summary>
+              <div class="form-grid"><label class="full">Pôle<select id="team-pole"></select></label><label>Nom<input id="team-name" maxlength="120" placeholder="Analyse"></label><label>Identifiant<input id="team-id" placeholder="analyse" maxlength="128"></label></div>
+              <fieldset class="check-list"><legend>Agents membres</legend><div id="team-agent-ids"></div></fieldset>
+              <div class="form-actions"><button id="team-add" class="secondary-button" type="button">Ajouter l’équipe</button></div>
+            </details>
+            <details class="disclosure"><summary>Modifier le JSON</summary><textarea id="organization-json" class="code-editor" spellcheck="false" rows="14" aria-label="Manifeste JSON de l’organisation"></textarea><div class="form-actions"><button id="organization-json-apply" class="secondary-button" type="button">Appliquer le JSON</button></div></details>
           </article>
-          <article class="surface"><div class="surface-heading"><h3>Agents personnalisés</h3><span class="muted small">Profils déclaratifs</span></div><div id="agent-profile-list" class="stack-list"></div><div class="form-grid"><label>Identifiant<input id="agent-id" placeholder="custom/researcher" maxlength="128"></label><label>Nom<input id="agent-name" maxlength="120"></label><label>Rôle<input id="agent-role" maxlength="120" value="general assistant"></label><label>Modèle par défaut<input id="agent-model" maxlength="200"></label><label class="full">Description<textarea id="agent-description" rows="2" maxlength="500"></textarea></label><label class="full">Capacités déclarées<input id="agent-capabilities" placeholder="analysis, research.summarize"></label><label class="checkbox-line"><input id="agent-enabled" type="checkbox" checked> Agent activé</label></div><div class="form-actions"><button id="agent-new" class="secondary-button" type="button">Nouveau</button><button id="agent-save" class="primary-button" type="button">Enregistrer le profil</button><button id="agent-delete" class="danger-button" type="button" disabled>Supprimer</button></div><p id="agent-status" class="muted small" role="status"></p></article>
+          <article class="surface">
+            <header class="surface-heading"><h2>Agents personnalisés</h2><button id="agent-new" class="secondary-button" type="button">Nouvel agent</button></header>
+            <p id="agent-status" class="status-line" role="status"></p>
+            <div id="agent-profile-list" class="stack-list"></div>
+            <div id="agent-form" class="editor" hidden>
+              <h3 id="agent-form-title">Nouvel agent</h3>
+              <div class="form-grid"><label>Nom<input id="agent-name" maxlength="120" placeholder="Analyste financier"></label><label>Identifiant<input id="agent-id" placeholder="custom/analyste" maxlength="128"></label><label>Rôle<input id="agent-role" maxlength="120" value="general assistant"></label><label>Modèle par défaut (facultatif)<input id="agent-model" maxlength="200"></label><label class="full">Description<textarea id="agent-description" rows="2" maxlength="500"></textarea></label><label class="full">Capacités déclarées, séparées par des virgules<input id="agent-capabilities" placeholder="analysis, research.summarize"></label><label class="checkbox-line full"><input id="agent-enabled" type="checkbox" checked> Agent activé</label></div>
+              <div class="form-actions"><button id="agent-save" class="primary-button" type="button">Enregistrer l’agent</button><button id="agent-cancel" class="quiet-button" type="button">Fermer</button><button id="agent-delete" class="danger-button push" type="button" hidden>Supprimer</button></div>
+            </div>
+          </article>
         </div>
       </section>
 
-      <section id="panel-resources" class="view-panel" data-panel="resources" hidden>
-        <div class="section-toolbar"><div><h2>Ressources</h2><p class="muted">Inventaire des ressources déclarées. La présence dans le catalogue ne vaut pas autorisation d’exécution.</p></div><button id="resources-refresh" class="secondary-button" type="button">Actualiser</button></div>
-        <div class="resource-controls"><input id="resource-search" type="search" placeholder="Rechercher une ressource…" aria-label="Rechercher une ressource"><select id="resource-kind"><option value="">Tous les types</option><option value="model">Modèles</option><option value="agent">Agents</option><option value="capability">Capacités</option><option value="tool">Outils</option><option value="service">Services déclarés</option><option value="other">Briques / autres</option></select></div>
-        <div id="resource-grid" class="resource-grid"><p class="muted">Chargement du catalogue…</p></div>
+      <section id="panel-resources" class="view-panel" data-panel="resources" aria-label="Ressources" hidden>
         <article class="surface">
-          <div class="surface-heading"><h3>Outils personnalisés</h3><span class="muted small">Alias vers des adaptateurs intégrés approuvés</span></div>
-          <div id="tool-profile-list" class="stack-list"></div>
-          <div class="form-grid">
-            <label>Identifiant<input id="tool-id" placeholder="custom/file-report" maxlength="128"></label>
-            <label>Nom<input id="tool-name" maxlength="120"></label>
-            <label>Adaptateur<select id="tool-adapter"><option value="file_read">Lecture de fichiers</option><option value="http_get">Requête HTTP GET</option><option value="github_read">Lecture GitHub</option><option value="system_info">Informations système</option></select></label>
-            <label>Capacités déclarées<input id="tool-capabilities" placeholder="files.read, research"></label>
-            <label class="full">Description<textarea id="tool-description" rows="2" maxlength="500"></textarea></label>
-            <label class="checkbox-line"><input id="tool-enabled" type="checkbox" checked> Outil activé dans le manifeste</label>
-          </div>
-          <div class="form-actions"><button id="tool-new" class="secondary-button" type="button">Nouveau</button><button id="tool-save" class="primary-button" type="button">Enregistrer l’outil</button><button id="tool-delete" class="danger-button" type="button" disabled>Supprimer</button><span id="tool-status" class="muted small" role="status"></span></div>
-          <p class="muted small">La modification du manifeste est validée et atomique. Le runtime actuel doit être redémarré avant que les changements puissent être exécutés. Aucun code arbitraire n’est accepté.</p>
+          <header class="surface-heading"><h2>Services</h2></header>
+          <p id="service-note" class="status-line" role="status" hidden></p>
+          <div id="service-list" class="service-list"></div>
         </article>
-        <div class="surface service-surface"><div class="surface-heading"><h3>Services du runtime</h3><span id="service-note" class="muted small">État opérationnel, sans démarrage implicite</span></div><div id="service-list" class="service-list"><p class="muted">Chargement…</p></div></div>
+        <article class="surface">
+          <header class="surface-heading"><h2>Catalogue</h2><div class="resource-controls"><input id="resource-search" type="search" placeholder="Rechercher" aria-label="Rechercher une ressource"><select id="resource-kind" aria-label="Type de ressource"><option value="">Tous les types</option><option value="model">Modèles</option><option value="agent">Agents</option><option value="capability">Capacités</option><option value="tool">Outils</option><option value="service">Services déclarés</option><option value="other">Autres</option></select></div></header>
+          <div id="resource-grid" class="resource-list"></div>
+        </article>
+        <article class="surface">
+          <header class="surface-heading"><h2>Outils personnalisés</h2><button id="tool-new" class="secondary-button" type="button">Nouvel outil</button></header>
+          <p id="tool-status" class="status-line" role="status"></p>
+          <div id="tool-profile-list" class="stack-list"></div>
+          <div id="tool-form" class="editor" hidden>
+            <h3 id="tool-form-title">Nouvel outil</h3>
+            <div class="form-grid">
+              <label>Nom<input id="tool-name" maxlength="120" placeholder="Rapports du service"></label>
+              <label>Identifiant<input id="tool-id" placeholder="custom/file-report" maxlength="128"></label>
+              <label>Adaptateur<select id="tool-adapter"><option value="file_read">Lecture de fichiers</option><option value="http_get">Requête HTTP GET</option><option value="github_read">Lecture GitHub</option><option value="system_info">Informations système</option></select></label>
+              <label>Capacités déclarées, séparées par des virgules<input id="tool-capabilities" placeholder="files.read, research"></label>
+              <label class="full">Description<textarea id="tool-description" rows="2" maxlength="500"></textarea></label>
+              <label class="checkbox-line full"><input id="tool-enabled" type="checkbox" checked> Outil activé</label>
+            </div>
+            <div class="form-actions"><button id="tool-save" class="primary-button" type="button">Enregistrer l’outil</button><button id="tool-cancel" class="quiet-button" type="button">Fermer</button><button id="tool-delete" class="danger-button push" type="button" hidden>Supprimer</button></div>
+          </div>
+        </article>
       </section>
 
-      <section id="panel-security" class="view-panel" data-panel="security" hidden>
-        <div class="section-toolbar"><div><h2>Permissions et approbations</h2><p class="muted">Refus par défaut. Les décisions restent sous l’autorité du propriétaire local.</p></div><button id="security-refresh" class="secondary-button" type="button">Actualiser</button></div>
-        <div class="security-grid"><article class="surface"><div class="surface-heading"><h3>Demandes en attente</h3><span id="pending-count" class="count-chip">0</span></div><div id="approval-list" class="stack-list"></div></article><article class="surface"><div class="surface-heading"><h3>Permissions actives</h3><span class="muted small">Droits exacts</span></div><div id="grant-list" class="stack-list"></div></article></div>
-        <article class="surface audit-surface"><div class="surface-heading"><h3>Journal d’audit</h3><span class="muted small">Événements expurgés</span></div><div id="audit-list" class="audit-list"></div></article>
-        <article class="surface"><div class="surface-heading"><h3>Créer une permission explicite</h3><span class="muted small">Action propriétaire</span></div><div class="form-grid"><label>Type de sujet<select id="grant-subject-type"><option>principal</option><option>agent</option><option>team</option><option>tool</option><option>service</option><option>user</option></select></label><label>Identifiant du sujet<input id="grant-subject-id" required></label><label>Action<input id="grant-action" required placeholder="read"></label><label>Ressource<input id="grant-resource" required placeholder="tool:custom/example"></label><label>Portée<input id="grant-scope" value="global"></label><label>Expiration<select id="grant-expiry"><option value="">Permanente</option><option value="3600">1 heure</option><option value="86400">24 heures</option><option value="604800">7 jours</option></select></label></div><div class="form-actions"><button id="grant-create" class="primary-button" type="button">Créer la permission</button><span id="security-status" class="muted small" role="status"></span></div></article>
+      <section id="panel-security" class="view-panel" data-panel="security" aria-label="Sécurité" hidden>
+        <p id="security-status" class="status-line" role="status"></p>
+        <article class="surface">
+          <header class="surface-heading"><h2>Demandes en attente</h2><span id="pending-count" class="count-chip" hidden>0</span></header>
+          <div id="approval-list" class="stack-list"></div>
+        </article>
+        <article class="surface">
+          <header class="surface-heading"><h2>Permissions actives</h2></header>
+          <div id="grant-list" class="stack-list"></div>
+          <details class="disclosure"><summary>Créer une permission</summary>
+            <div class="form-grid"><label>Type de sujet<select id="grant-subject-type"><option value="principal">Principal</option><option value="agent">Agent</option><option value="team">Équipe</option><option value="tool">Outil</option><option value="service">Service</option><option value="user">Utilisateur</option></select></label><label>Identifiant du sujet<input id="grant-subject-id" placeholder="custom/analyste"></label><label>Action<input id="grant-action" placeholder="read"></label><label>Ressource<input id="grant-resource" placeholder="tool:custom/example"></label><label>Portée<input id="grant-scope" value="global"></label><label>Durée<select id="grant-expiry"><option value="3600">1 heure</option><option value="86400">24 heures</option><option value="604800">7 jours</option><option value="">Permanente</option></select></label></div>
+            <div class="form-actions"><button id="grant-create" class="primary-button" type="button">Créer la permission</button></div>
+          </details>
+        </article>
+        <article class="surface">
+          <header class="surface-heading"><h2>Journal d’audit</h2></header>
+          <div id="audit-list" class="audit-list"></div>
+        </article>
       </section>
 
-      <section id="panel-settings" class="view-panel" data-panel="settings" hidden>
-        <div class="section-toolbar"><div><h2>Paramètres</h2><p class="muted">Préférences locales et fonctions configurées sur cette installation.</p></div></div>
-        <div class="two-column"><article class="surface"><div class="surface-heading"><h3>Préférences d’interaction</h3></div><div class="form-grid"><label>Langue<select id="pref-language"><option value="fr">Français</option><option value="en">English</option></select></label><label>Ton<select id="pref-tone"><option value="professional">Professionnel</option><option value="pedagogical">Pédagogique</option><option value="concise">Concis et orienté action</option><option value="analytical">Analytique et structuré</option></select></label><label>Niveau de détail<select id="pref-detail"><option value="concise">Court</option><option value="balanced">Équilibré</option><option value="detailed">Détaillé</option></select></label><label>Profil mémoire<input id="memory-user-id" value="local-user" maxlength="128"></label><label>Projet courant<input id="memory-project-id" value="default" maxlength="128"></label></div><p class="muted small">Ces préférences sont conservées dans ce navigateur. Elles ne modifient pas les permissions.</p></article>
-        <article class="surface"><div class="surface-heading"><h3>Mémoire utilisateur</h3><span class="muted small">Enregistrement explicite</span></div><label>Souvenir<textarea id="memory-content" rows="3" maxlength="2000" placeholder="Souvenir non sensible à conserver…"></textarea></label><label>Catégorie<select id="memory-category"><option value="preference">Préférence</option><option value="profile">Profil</option><option value="project">Projet</option><option value="conversation">Conversation</option></select></label><div class="form-actions"><button id="memory-save" class="primary-button" type="button">Enregistrer</button><button id="memory-export" class="secondary-button" type="button">Exporter JSON</button></div><div class="form-actions"><button id="memory-delete-project" class="danger-button" type="button">Effacer le projet</button><button id="memory-delete-all" class="danger-button" type="button">Effacer le profil</button></div><p id="memory-status" class="muted small" role="status"></p><div id="memory-list" class="stack-list"></div></article></div>
-        <article class="surface"><div class="surface-heading"><h3>Voix</h3><span id="voice-status" class="muted small">Vérification…</span></div><div class="form-actions"><button id="voice-toggle" class="secondary-button" type="button">Lecture vocale navigateur : désactivée</button><button id="voice-local-status" class="secondary-button" type="button" disabled>Voix locale non vérifiée</button></div><p class="muted small">La dictée locale et la synthèse locale ne sont activées que si Whisper.cpp / Piper et leurs modèles sont déjà installés et configurés. Aucun téléchargement automatique.</p></article>
+      <section id="panel-settings" class="view-panel" data-panel="settings" aria-label="Paramètres" hidden>
+        <div class="two-column">
+          <div>
+            <article class="surface">
+              <header class="surface-heading"><h2>Affichage et réponses</h2></header>
+              <div class="form-grid"><label>Thème<select id="pref-theme"><option value="auto">Comme le système</option><option value="light">Clair</option><option value="dark">Sombre</option></select></label><label>Langue des réponses<select id="pref-language"><option value="fr">Français</option><option value="en">English</option></select></label><label>Ton<select id="pref-tone"><option value="professional">Professionnel</option><option value="pedagogical">Pédagogique</option><option value="concise">Concis et orienté action</option><option value="analytical">Analytique et structuré</option></select></label><label>Niveau de détail<select id="pref-detail"><option value="concise">Court</option><option value="balanced">Équilibré</option><option value="detailed">Détaillé</option></select></label></div>
+              <p class="hint">Enregistré dans ce navigateur. Aucun effet sur les permissions.</p>
+            </article>
+            <article class="surface">
+              <header class="surface-heading"><h2>Voix</h2></header>
+              <p id="voice-status" class="status-line" role="status"></p>
+              <div class="form-actions"><button id="voice-toggle" class="secondary-button" type="button">Lire les réponses à voix haute</button><button id="voice-local-status" class="secondary-button" type="button" hidden>Tester la voix locale</button></div>
+              <p class="hint">La dictée et la voix locales demandent Whisper.cpp et Piper, installés par vos soins.</p>
+            </article>
+          </div>
+          <article class="surface">
+            <header class="surface-heading"><h2>Mémoire</h2><button id="memory-export" class="secondary-button" type="button">Exporter</button></header>
+            <p id="memory-status" class="status-line" role="status"></p>
+            <div id="memory-list" class="stack-list"></div>
+            <div class="editor">
+              <h3>Ajouter un souvenir</h3>
+              <div class="form-grid"><label class="full">Contenu<textarea id="memory-content" rows="3" maxlength="2000" placeholder="Je préfère les réponses courtes, avec un tableau."></textarea></label><label>Catégorie<select id="memory-category"><option value="preference">Préférence</option><option value="profile">Profil</option><option value="project">Projet</option><option value="conversation">Conversation</option></select></label></div>
+              <p class="hint">N’y mettez ni mot de passe ni donnée sensible.</p>
+              <div class="form-actions"><button id="memory-save" class="primary-button" type="button">Enregistrer</button></div>
+            </div>
+            <details class="disclosure"><summary>Portée et suppression</summary>
+              <div class="form-grid"><label>Profil<input id="memory-user-id" value="local-user" maxlength="128"></label><label>Projet<input id="memory-project-id" value="default" maxlength="128"></label></div>
+              <div class="form-actions"><button id="memory-delete-project" class="danger-button" type="button">Effacer le projet</button><button id="memory-delete-all" class="danger-button" type="button">Effacer tout le profil</button></div>
+            </details>
+          </article>
+        </div>
       </section>
-
-      <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
     </main>
   </div>
+  <dialog id="confirm-dialog" class="dialog" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2><p id="confirm-text"></p>
+      <div class="form-actions"><button id="confirm-cancel" class="secondary-button" value="cancel">Retour</button><button id="confirm-ok" class="primary-button" value="ok">Confirmer</button></div>
+    </form>
+  </dialog>
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
   <script type="module" src="/static/js/app.js"></script>
 </body>
 </html>

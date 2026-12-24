@@ -80,6 +80,13 @@ from .planning import ExecutionPlan, ResourceResolver, RuntimePlanner
 from .verification import OrchestrationVerifier
 
 
+class UnknownAgentError(KeyError):
+    """The requested agent is not registered; unlike KeyError, str() stays readable."""
+
+    def __str__(self) -> str:
+        return str(self.args[0])
+
+
 @dataclass(frozen=True)
 class OrchestrationRequest:
     """Input passed through the JARVIS orchestration boundary."""
@@ -350,7 +357,12 @@ class JarvisOrchestrator:
     def resolve_agent(self, request: OrchestrationRequest) -> Agent:
         """Resolve exactly one active agent for an orchestration request."""
         if request.agent_id is not None:
-            agent = self.registry.get(request.agent_id)
+            try:
+                agent = self.registry.get(request.agent_id)
+            except KeyError as exc:
+                raise UnknownAgentError(
+                    f"L'agent '{request.agent_id}' n'existe pas ou est désactivé. Choisissez-en un autre."
+                ) from exc
             if not self.lifecycle.is_active(agent.id):
                 raise ValueError(f"L'agent '{agent.id}' n'est pas actif.")
             return agent

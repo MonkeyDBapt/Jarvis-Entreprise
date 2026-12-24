@@ -1,12 +1,5 @@
 import { api } from "../api.js";
-
-const byId = (id) => document.getElementById(id);
-const make = (tag, className, text) => {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = String(text);
-  return node;
-};
+import { button, byId, confirmAction, emptyNote, formatDate, listItem, make, toast } from "../ui.js";
 
 export function initMissionsView() {
   const list = byId("mission-list");
@@ -21,134 +14,144 @@ export function initMissionsView() {
     cancelled: "Annulée", waiting_approval: "Approbation requise", needs_revision: "À réviser",
     needs_reconciliation: "Réconciliation requise"
   };
-  const shortDate = (value) => {
-    const parsed = new Date(value || "");
-    return Number.isNaN(parsed.getTime()) ? String(value || "") : parsed.toLocaleString();
+  const eventLabels = {
+    "mission.created": "Mission créée", "mission.claimed": "Mission prise en charge",
+    "mission.completed": "Mission terminée", "mission.failed": "Mission en échec",
+    "mission.cancelled": "Mission annulée", "mission.plan_revised": "Plan révisé",
+    "mission.ready_to_resume": "Prête à reprendre", "mission.recovered_pending": "Remise en attente après interruption",
+    "mission.metadata_updated": "Informations mises à jour", "mission.resume_attempt_released": "Reprise abandonnée",
+    "mission.waiting_reconciliation": "Vérification manuelle requise", "mission.reconciliation_pending": "Vérification manuelle requise",
+    "mission.failed_requires_reconciliation": "Échec à vérifier", "mission.recovery_requires_reconciliation": "Interruption à vérifier",
+    "step.started": "Étape démarrée", "step.completed": "Étape terminée", "step.failed": "Étape en échec",
+    "step.needs_revision": "Étape à réviser", "step.outcome_unknown": "Résultat d’étape inconnu",
+    "step.reconciled": "Étape vérifiée", "step.recovered_replay_safe": "Étape à relancer après interruption",
+    "step.removed_by_revision": "Étape retirée du plan", "step.requeued_after_resume_error": "Étape remise en attente"
+  };
+  const tones = {
+    running: "active", completed: "good", failed: "bad", timed_out: "bad",
+    waiting_approval: "warn", waiting_reconciliation: "warn", needs_revision: "warn", needs_reconciliation: "warn"
   };
   let selectedId = null;
   let missions = [];
 
-  function showEmpty(message) {
-    detail.replaceChildren();
+  function showEmpty(title, message) {
     const empty = make("div", "empty-state");
-    empty.append(make("h3", "", "Aucune mission sélectionnée"), make("p", "", message));
-    detail.append(empty);
+    empty.append(make("h2", "", title), make("p", "", message));
+    detail.replaceChildren(empty);
+  }
+
+  function badge(labels, status) {
+    return make("span", "badge " + (tones[status] || ""), labels[status] || status || "État inconnu");
   }
 
   function renderList() {
     list.replaceChildren();
-    if (!missions.length) {
-      list.append(make("p", "muted small", "Aucune mission enregistrée."));
-      return;
-    }
     for (const mission of missions) {
-      const button = make("button", "mission-row" + (mission.id === selectedId ? " selected" : ""));
-      button.type = "button";
-      const title = make("strong", "", mission.goal || "Mission sans titre");
-      const meta = make("small", "", (statusLabels[mission.status] || mission.status || "État inconnu") + " · " + shortDate(mission.updated_at));
-      button.append(title, meta);
-      button.addEventListener("click", () => loadDetail(mission.id));
-      list.append(button);
+      const row = button("", "mission-row" + (mission.id === selectedId ? " selected" : ""), () => loadDetail(mission.id));
+      if (mission.id === selectedId) row.setAttribute("aria-current", "true");
+      const meta = make("small");
+      meta.append(badge(statusLabels, mission.status), formatDate(mission.updated_at));
+      row.append(make("strong", "", mission.goal || "Mission sans titre"), meta);
+      list.append(row);
     }
+  }
+
+  async function runAction(control, action, id) {
+    control.disabled = true;
+    try {
+      await action(id);
+    } catch (error) {
+      toast(error.message, true);
+    }
+    await refresh();
   }
 
   async function loadDetail(id) {
     selectedId = id;
     renderList();
-    detail.replaceChildren(make("p", "muted small", "Chargement des détails…"));
     try {
       const [raw, eventData] = await Promise.all([api.mission(id), api.missionEvents(id)]);
       if (selectedId !== id) return;
       const mission = raw.mission || raw;
-      detail.replaceChildren();
-      detail.append(make("h3", "detail-title", mission.goal || "Mission"));
-      detail.append(make("p", "detail-meta", "ID : " + mission.id + " · Statut : " + (statusLabels[mission.status] || mission.status) + " · Mise à jour : " + (shortDate(mission.updated_at) || "inconnue")));
-      if (mission.error) detail.append(make("p", "message error", mission.error));
+      const steps = mission.steps || [];
+      const objectives = new Map(steps.map((step) => [step.id, step.objective || step.id]));
+      const meta = make("div", "detail-meta");
+      meta.append(badge(statusLabels, mission.status), "Mise à jour le " + formatDate(mission.updated_at));
+      meta.title = "Identifiant : " + mission.id;
+      detail.replaceChildren(make("h2", "", mission.goal || "Mission"), meta);
+      if (mission.error) detail.append(make("p", "mission-error", mission.error));
 
-      const stepsTitle = make("h4", "detail-subheading", "Étapes");
-      detail.append(stepsTitle);
-      const steps = make("div", "step-list");
-      for (const step of (mission.steps || [])) {
-        const row = make("div", "step-row");
-        row.append(make("strong", "", step.objective || step.id || "Étape"));
-        row.append(make("span", "badge", stepLabels[step.status] || step.status || "inconnu"));
-        if (step.agent_id) row.append(make("p", "", "Agent : " + step.agent_id));
-        if (step.error) row.append(make("p", "", "Erreur : " + step.error));
-        if (step.depends_on?.length) row.append(make("p", "", "Dépendances : " + step.depends_on.join(", ")));
-        steps.append(row);
-      }
-      if (!steps.childElementCount) steps.append(make("p", "muted small", "Aucune étape détaillée."));
-      detail.append(steps);
-
-      const eventsTitle = make("h4", "detail-subheading", "Chronologie des événements");
-      detail.append(eventsTitle);
-      const events = make("div", "event-list");
-      for (const event of (eventData.events || [])) {
-        const row = make("div", "event-row");
-        row.append(make("strong", "", event.event_type || event.type || "Événement"));
-        row.append(make("p", "", [shortDate(event.created_at || event.timestamp), event.step_id || "", event.from_status && event.to_status ? event.from_status + " → " + event.to_status : "", event.actor_id ? "Acteur : " + event.actor_id : ""].filter(Boolean).join(" · ")));
-        events.append(row);
-      }
-      if (!events.childElementCount) events.append(make("p", "muted small", "Aucun événement disponible."));
-      detail.append(events);
-
-      const actions = make("div", "detail-actions");
+      const actions = make("div", "form-actions");
       if (mission.status === "pending" && mission.can_resume === true) {
-        const resume = make("button", "primary-button", "Reprendre la mission");
-        resume.type = "button";
-        resume.addEventListener("click", async () => {
-          if (!window.confirm("Reprendre les étapes explicitement sûres de cette mission ? Un nouvel appel au modèle peut entraîner une consommation ou facturation.")) return;
-          resume.disabled = true;
-          try {
-            await api.resumeMission(id);
-            await refresh();
-            await loadDetail(id);
-          } catch (error) {
-            window.alert(error.message);
-            resume.disabled = false;
-          }
+        const resume = button("Reprendre la mission", "primary-button", async () => {
+          if (!await confirmAction({
+            title: "Reprendre cette mission ?",
+            text: "Seules les étapes déclarées sûres seront relancées. L’appel au modèle peut être facturé.",
+            action: "Reprendre"
+          })) return;
+          resume.textContent = "Reprise en cours…";
+          await runAction(resume, api.resumeMission, id);
         });
         actions.append(resume);
       }
       if (mission.status === "pending") {
-        const cancel = make("button", "danger-button", "Annuler la mission");
-        cancel.type = "button";
-        cancel.addEventListener("click", async () => {
-          if (!window.confirm("Annuler cette mission en attente ?")) return;
-          cancel.disabled = true;
-          try {
-            await api.cancelMission(id);
-            await refresh();
-            await loadDetail(id);
-          } catch (error) {
-            window.alert(error.message);
-            cancel.disabled = false;
-          }
+        const cancel = button("Annuler la mission", "danger-button", async () => {
+          if (!await confirmAction({
+            title: "Annuler cette mission ?", text: mission.goal, action: "Annuler la mission", danger: true
+          })) return;
+          await runAction(cancel, api.cancelMission, id);
         });
         actions.append(cancel);
       }
-      detail.append(actions);
+      if (actions.childElementCount) detail.append(actions);
+
+      detail.append(make("h3", "", "Étapes"));
+      if (!steps.length) detail.append(emptyNote("Aucune étape détaillée."));
+      for (const step of steps) {
+        detail.append(listItem({
+          title: step.objective || step.id || "Étape",
+          badge: stepLabels[step.status] || step.status || "État inconnu",
+          tone: tones[step.status],
+          lines: [
+            step.agent_id && "Agent : " + step.agent_id,
+            step.depends_on?.length && "Après : " + step.depends_on.map((item) => objectives.get(item) || item).join(", "),
+            step.error && "Erreur : " + step.error
+          ]
+        }));
+      }
+
+      detail.append(make("h3", "", "Chronologie"));
+      const events = (eventData.events || []).filter((event) => event.event_type !== "mission.heartbeat");
+      if (!events.length) detail.append(emptyNote("Aucun événement."));
+      for (const event of events) {
+        const type = event.event_type || event.type;
+        const row = make("div", "event-row");
+        const step = event.step_id ? " : " + (objectives.get(event.step_id) || event.step_id) : "";
+        row.append(make("time", "", formatDate(event.created_at || event.timestamp)), make("span", "", (eventLabels[type] || type || "Événement") + step));
+        detail.append(row);
+      }
     } catch (error) {
       if (selectedId !== id) return;
-      showEmpty("Impossible de charger la mission : " + error.message);
+      showEmpty("Mission indisponible", error.message);
     }
   }
 
   async function refresh() {
-    list.replaceChildren(make("p", "muted small", "Chargement des missions…"));
     try {
       const data = await api.missions();
       missions = Array.isArray(data.missions) ? data.missions : [];
-      renderList();
-      if (selectedId && missions.some((item) => item.id === selectedId)) await loadDetail(selectedId);
-      else if (missions.length) await loadDetail(missions[0].id);
-      else showEmpty("Les missions créées par JARVIS apparaîtront ici.");
+      list.hidden = !missions.length;
+      if (!missions.length) {
+        selectedId = null;
+        showEmpty("Aucune mission", "Quand une demande est découpée en étapes, elle apparaît ici.");
+        return;
+      }
+      await loadDetail(missions.some((item) => item.id === selectedId) ? selectedId : missions[0].id);
     } catch (error) {
-      list.replaceChildren(make("p", "muted small", "Suivi des missions indisponible : " + error.message));
-      showEmpty("L’API des missions n’est pas disponible.");
+      list.hidden = true;
+      showEmpty("Missions indisponibles", error.message);
     }
   }
 
-  byId("missions-refresh").addEventListener("click", refresh);
   return { refresh };
 }

@@ -18,6 +18,8 @@ class FrontendAssetTests(unittest.TestCase):
             "js/api.js",
             "js/app.js",
             "js/markdown.js",
+            "js/theme.js",
+            "js/ui.js",
             "js/views/missions.js",
             "js/views/organization.js",
             "js/views/resources.js",

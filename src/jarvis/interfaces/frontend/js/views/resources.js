@@ -1,12 +1,33 @@
 import { api } from "../api.js";
+import { button, byId, confirmAction, emptyNote, listItem, make, plural, setStatus } from "../ui.js";
 
-const byId = (id) => document.getElementById(id);
-const make = (tag, className, text) => {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = String(text);
-  return node;
+const kindLabels = { model: "Modèle", agent: "Agent", capability: "Capacité", tool: "Outil", service: "Service", other: "Autre" };
+const riskLabels = { low: "faible", medium: "moyen", high: "élevé", critical: "critique" };
+const serviceLabels = {
+  available: ["Disponible", "good"], running: ["En marche", "good"], ready: ["Prêt", "good"], healthy: ["Disponible", "good"],
+  registered: ["Déclaré", ""], stopped: ["Arrêté", ""], starting: ["Démarrage", "active"],
+  unavailable: ["Indisponible", "bad"], failed: ["En échec", "bad"], degraded: ["Dégradé", "warn"]
 };
+const serviceNames = {
+  audit_recorder: "Journal d’audit", hermes_runtime: "Moteur Hermes", mission_manager: "Missions",
+  security_store: "Permissions", tool_environment: "Environnement des outils"
+};
+const adapterLabels = {
+  file_read: "Lecture de fichiers", http_get: "Requête HTTP GET", github_read: "Lecture GitHub", system_info: "Informations système"
+};
+// The built-in registry is described in English; the interface is in French.
+const builtins = {
+  "agent/jarvis-assistant": ["JARVIS Assistant", "Répond par défaut quand aucun agent n’est choisi."],
+  "capability/calculator": ["Calculatrice", "Évalue un calcul sans exécuter de code."],
+  "capability/response": ["Réponse", "Renvoie une réponse déjà produite par JARVIS."],
+  "capability/time_now": ["Heure actuelle", "Donne l’heure UTC."],
+  "capability/unit_convert": ["Conversion d’unités", "Convertit longueurs, masses et températures."],
+  "tool/file_read": ["Lecture de fichiers", "Lit du texte dans le dossier autorisé."],
+  "tool/github_read": ["Lecture GitHub", "Lit les informations et les fichiers des dépôts publics."],
+  "tool/http_get": ["Requête HTTP GET", "Lit une adresse HTTPS parmi les hôtes autorisés."],
+  "tool/system_info": ["Informations système", "Lit des informations sur la machine, sans rien modifier."]
+};
+const toolStatus = (message, isError) => setStatus("tool-status", message, isError);
 
 export function initResourcesView() {
   let resources = [];
@@ -24,45 +45,46 @@ export function initResourcesView() {
       const haystack = [item.name, item.id, item.description, item.kind, item.metadata?.provider].filter(Boolean).join(" ").toLowerCase();
       return matchesKind && (!query || haystack.includes(query));
     });
-    if (!selected.length) {
-      grid.append(make("p", "muted small", "Aucune ressource ne correspond au filtre."));
-      return;
-    }
+    if (!selected.length) grid.append(emptyNote(resources.length ? "Aucun résultat." : "Catalogue vide."));
     for (const resource of selected) {
-      const card = make("article", "resource-card");
-      card.append(make("span", "badge", resource.kind || "ressource"));
-      card.append(make("h3", "", resource.name || resource.id));
-      card.append(make("p", "resource-id", resource.id));
-      if (resource.description) card.append(make("p", "", resource.description));
-      const details = [];
-      if (resource.metadata?.provider) details.push("Fournisseur : " + resource.metadata.provider);
-      if (resource.enabled === false) details.push("Désactivée");
-      else details.push("Déclarée");
-      if (resource.constraints?.risk_level) details.push("Risque : " + resource.constraints.risk_level);
-      if (resource.metadata?.permission_action) details.push("Action : " + resource.metadata.permission_action);
-      if (Array.isArray(resource.capabilities) && resource.capabilities.length) details.push("Capacités : " + resource.capabilities.join(", "));
-      card.append(make("p", "", details.join(" · ")));
-      grid.append(card);
+      const risk = resource.constraints?.risk_level;
+      const item = listItem({
+        title: resource.name || resource.id,
+        badge: resource.enabled === false ? "Désactivée" : kindLabels[resource.kind] || resource.kind,
+        lines: [
+          resource.description,
+          [
+            resource.metadata?.provider && "Fournisseur : " + resource.metadata.provider,
+            risk && "Risque : " + (riskLabels[risk] || risk),
+            resource.metadata?.permission_action && "Action : " + resource.metadata.permission_action,
+            resource.capabilities?.length && "Capacités : " + resource.capabilities.join(", ")
+          ].filter(Boolean).join(" · ")
+        ]
+      });
+      item.title = resource.id;
+      grid.append(item);
     }
   }
 
   function renderServices() {
     const list = byId("service-list");
     list.replaceChildren();
-    if (!services.length) {
-      list.append(make("p", "muted small", "Aucun service n’est exposé par le registre."));
-      return;
-    }
+    if (!services.length) list.append(emptyNote("Aucun service déclaré."));
     for (const service of services) {
-      const row = make("div", "service-row");
-      const info = make("div");
-      info.append(make("strong", "", service.id));
-      info.append(make("small", "", (service.managed_externally ? "Géré à l’extérieur" : "Géré par JARVIS") + (service.dependencies?.length ? " · Dépendances : " + service.dependencies.join(", ") : "")));
-      const state = make("span", "badge", service.status || "inconnu");
-      if (service.error) info.append(make("small", "", "Diagnostic : " + service.error));
-      row.append(info, state);
-      list.append(row);
+      const [badge, tone] = serviceLabels[service.status] || [service.status || "État inconnu", ""];
+      const item = listItem({
+        title: serviceNames[service.id] || service.id, badge, tone,
+        lines: [service.dependencies?.length && "Dépend de : " + service.dependencies.join(", "), service.error]
+      });
+      item.title = service.id;
+      list.append(item);
     }
+  }
+
+  function showForm(visible) {
+    byId("tool-form").hidden = !visible;
+    byId("tool-new").disabled = visible && !editingToolId;
+    if (visible) byId("tool-name").focus();
   }
 
   function clearToolForm() {
@@ -74,36 +96,37 @@ export function initResourcesView() {
     byId("tool-capabilities").value = "";
     byId("tool-description").value = "";
     byId("tool-enabled").checked = true;
-    byId("tool-delete").disabled = true;
+    byId("tool-delete").hidden = true;
+    byId("tool-form-title").textContent = "Nouvel outil";
   }
 
   function renderToolProfiles() {
     const list = byId("tool-profile-list");
     list.replaceChildren();
-    if (!toolProfiles.length) {
-      list.append(make("p", "muted small", "Aucun alias d’outil personnalisé."));
-      return;
-    }
+    if (!toolProfiles.length) list.append(emptyNote("Aucun outil personnalisé. Un outil donne un nom et un périmètre à un adaptateur intégré."));
     for (const profile of toolProfiles) {
-      const row = make("div", "stack-item");
-      row.append(make("strong", "", profile.name + (profile.enabled === false ? " · désactivé" : "")));
-      row.append(make("p", "", profile.id + " · adaptateur " + profile.adapter));
-      const edit = make("button", "secondary-button", "Modifier");
-      edit.type = "button";
-      edit.addEventListener("click", () => {
-        editingToolId = profile.id;
-        byId("tool-id").value = profile.id;
-        byId("tool-id").disabled = true;
-        byId("tool-name").value = profile.name || "";
-        byId("tool-adapter").value = profile.adapter || "file_read";
-        byId("tool-capabilities").value = Array.isArray(profile.capabilities) ? profile.capabilities.join(", ") : "";
-        byId("tool-description").value = profile.description || "";
-        byId("tool-enabled").checked = profile.enabled !== false;
-        byId("tool-delete").disabled = false;
-      });
-      row.append(edit);
-      list.append(row);
+      list.append(listItem({
+        title: profile.name,
+        badge: profile.enabled === false ? "Désactivé" : "",
+        lines: [profile.description, (adapterLabels[profile.adapter] || profile.adapter) + " · " + profile.id],
+        actions: [button("Modifier", "secondary-button", () => selectTool(profile))]
+      }));
     }
+  }
+
+  function selectTool(profile) {
+    editingToolId = profile.id;
+    byId("tool-id").value = profile.id;
+    byId("tool-id").disabled = true;
+    byId("tool-name").value = profile.name || "";
+    byId("tool-adapter").value = profile.adapter || "file_read";
+    byId("tool-capabilities").value = Array.isArray(profile.capabilities) ? profile.capabilities.join(", ") : "";
+    byId("tool-description").value = profile.description || "";
+    byId("tool-enabled").checked = profile.enabled !== false;
+    byId("tool-delete").hidden = false;
+    byId("tool-delete").disabled = false;
+    byId("tool-form-title").textContent = "Modifier " + profile.name;
+    showForm(true);
   }
 
   async function refreshToolProfiles() {
@@ -111,11 +134,10 @@ export function initResourcesView() {
       const data = await api.toolProfiles();
       toolProfiles = Array.isArray(data.tools) ? data.tools : [];
       renderToolProfiles();
-      byId("tool-status").textContent = toolProfiles.length + " outil(s) configuré(s). Les modifications exigent un redémarrage du runtime.";
+      toolStatus("");
     } catch (error) {
-      toolProfiles = [];
-      renderToolProfiles();
-      byId("tool-status").textContent = "Gestion des outils indisponible : " + error.message;
+      byId("tool-profile-list").replaceChildren();
+      toolStatus("Outils indisponibles : " + error.message, true);
     }
   }
 
@@ -123,7 +145,7 @@ export function initResourcesView() {
     const id = byId("tool-id").value.trim();
     const name = byId("tool-name").value.trim();
     if (!id || !name) {
-      byId("tool-status").textContent = "Identifiant et nom obligatoires.";
+      toolStatus("Identifiant et nom obligatoires.", true);
       return;
     }
     const profile = {
@@ -137,13 +159,13 @@ export function initResourcesView() {
     if (editingToolId) {
       const index = next.findIndex((item) => item.id === editingToolId);
       if (index < 0) {
-        byId("tool-status").textContent = "Cet outil n’existe plus. Actualisez la liste.";
+        toolStatus("Cet outil n’existe plus. Actualisez la liste.", true);
         return;
       }
       next[index] = profile;
     } else {
       if (next.some((item) => item.id === id)) {
-        byId("tool-status").textContent = "Cet identifiant existe déjà.";
+        toolStatus("Cet identifiant existe déjà.", true);
         return;
       }
       next.push(profile);
@@ -154,12 +176,11 @@ export function initResourcesView() {
       toolProfiles = Array.isArray(result.tools) ? result.tools : next;
       renderToolProfiles();
       clearToolForm();
-      byId("tool-status").textContent = result.restart_required
-        ? "Manifeste enregistré et validé. Redémarrage de JARVIS requis avant exécution."
-        : "Manifeste enregistré.";
+      showForm(false);
       await refresh();
+      toolStatus("Outil enregistré." + (result.restart_required ? " Redémarrez JARVIS pour l’utiliser." : ""));
     } catch (error) {
-      byId("tool-status").textContent = error.message;
+      toolStatus(error.message, true);
     } finally {
       byId("tool-save").disabled = false;
     }
@@ -168,7 +189,9 @@ export function initResourcesView() {
   async function deleteToolProfile() {
     if (!editingToolId) return;
     const profile = toolProfiles.find((item) => item.id === editingToolId);
-    if (!profile || !window.confirm("Supprimer l’alias " + profile.name + " ?")) return;
+    if (!profile || !await confirmAction({
+      title: "Supprimer l’outil " + profile.name + " ?", action: "Supprimer", danger: true
+    })) return;
     const next = toolProfiles.filter((item) => item.id !== editingToolId);
     byId("tool-delete").disabled = true;
     try {
@@ -176,39 +199,49 @@ export function initResourcesView() {
       toolProfiles = Array.isArray(result.tools) ? result.tools : next;
       renderToolProfiles();
       clearToolForm();
-      byId("tool-status").textContent = "Outil supprimé du manifeste. Redémarrage de JARVIS requis.";
+      showForm(false);
       await refresh();
+      toolStatus("Outil supprimé. Redémarrez JARVIS pour appliquer le changement.");
     } catch (error) {
-      byId("tool-status").textContent = error.message;
+      toolStatus(error.message, true);
       byId("tool-delete").disabled = false;
     }
   }
 
   async function refresh() {
-    byId("resource-grid").replaceChildren(make("p", "muted small", "Chargement du catalogue…"));
-    try {
-      const result = await api.resources();
-      resources = Array.isArray(result.resources) ? result.resources : [];
+    const [catalog, runtime] = await Promise.allSettled([api.resources(), api.services(), refreshToolProfiles()]);
+    if (catalog.status === "fulfilled") {
+      resources = (Array.isArray(catalog.value.resources) ? catalog.value.resources : []).map((item) => {
+        const [name, description] = builtins[item.id] || [item.name, item.description];
+        return { ...item, name, description };
+      });
       render();
-    } catch (error) {
+      byId("resource-search").placeholder = "Rechercher parmi " + plural(resources.length, "ressource");
+      for (const warning of catalog.value.warnings || []) {
+        byId("resource-grid").prepend(make("p", "notice", warning));
+      }
+    } else {
       resources = [];
-      byId("resource-grid").replaceChildren(make("p", "muted small", "Catalogue indisponible : " + error.message));
+      byId("resource-grid").replaceChildren(emptyNote("Catalogue indisponible : " + catalog.reason.message));
     }
-    await refreshToolProfiles();
-    try {
-      const result = await api.services();
-      services = Array.isArray(result.services) ? result.services : [];
+    if (runtime.status === "fulfilled") {
+      services = Array.isArray(runtime.value.services) ? runtime.value.services : [];
       renderServices();
-      byId("service-note").textContent = "État vérifié sans initialiser ni démarrer de service.";
-    } catch (error) {
-      services = [];
-      renderServices();
-      byId("service-note").textContent = "État des services indisponible : " + error.message;
+      setStatus("service-note", "");
+    } else {
+      byId("service-list").replaceChildren();
+      setStatus("service-note", "Services indisponibles : " + runtime.reason.message, true);
     }
   }
 
-  byId("resources-refresh").addEventListener("click", refresh);
-  byId("tool-new").addEventListener("click", clearToolForm);
+  byId("tool-new").addEventListener("click", () => {
+    clearToolForm();
+    showForm(true);
+  });
+  byId("tool-cancel").addEventListener("click", () => {
+    clearToolForm();
+    showForm(false);
+  });
   byId("tool-save").addEventListener("click", saveToolProfile);
   byId("tool-delete").addEventListener("click", deleteToolProfile);
   byId("resource-search").addEventListener("input", render);

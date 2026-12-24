@@ -1,5 +1,25 @@
 # Journal des versions
 
+## 0.3.0
+
+### Interface
+
+- Nouvelle interface pour les six écrans : conversation centrée, icônes homogènes, listes lisibles, formulaires affichés seulement quand on en a besoin.
+- Thème clair et thème sombre, selon le système ou au choix dans les paramètres.
+- Sur téléphone, la navigation et l'historique s'ouvrent dans un menu. L'historique y était inaccessible.
+- États, événements et ressources intégrées en français, dates au format français.
+- Confirmations intégrées à la page à la place des fenêtres du navigateur.
+- Idées de demandes sur une conversation vide, zone de saisie qui s'agrandit avec le texte.
+
+### Corrections
+
+- Les pôles et équipes modifiés ne sont plus perdus en changeant d'écran avant l'enregistrement.
+- Ouvrir une conversation de l'historique depuis un autre écran affiche bien la conversation.
+- Un registre de modèles invalide ne vide plus tout le catalogue de ressources, et l'erreur est expliquée au-dessus de la zone de saisie.
+- Une réponse reçue pendant la consultation d'un autre écran ne déplace plus le curseur.
+- Choisir un agent supprimé ou désactivé affiche une explication au lieu de son seul identifiant.
+- Une nouvelle permission dure 1 heure par défaut au lieu d'être permanente.
+
 ## 0.2.2
 
 - Sous Windows, un ancien serveur JARVIS resté ouvert ne peut plus répondre à la place du nouveau : le port n'est plus partagé entre deux serveurs.
