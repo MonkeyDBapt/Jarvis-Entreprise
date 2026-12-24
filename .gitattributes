@@ -1,0 +1,2 @@
+# Git Bash refuse les scripts shell en CRLF.
+*.sh text eol=lf
