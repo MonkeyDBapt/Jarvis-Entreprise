@@ -93,6 +93,8 @@ Cette option télécharge le runtime Hermes épinglé par `scripts/setup_hermes.
 Le serveur reste dans la fenêtre PowerShell ; `Ctrl+C` l'arrête. Le lancement local se lie par défaut à `127.0.0.1`, pas à toutes les interfaces réseau.
 
 
+Si JARVIS est publié derrière un proxy inverse ou un port redirigé (Codespaces, par exemple), déclarer l'adresse exacte utilisée dans le navigateur : `JARVIS_TRUSTED_ORIGINS=https://jarvis.example.com`. Sans cela, l'API refuse les requêtes dont l'origine n'est pas locale. L'historique des versions est dans [CHANGELOG.md](CHANGELOG.md).
+
 ## État actuel et prochaines étapes
 
 Le suivi des fonctions présentes, des limites connues et des actions restantes est centralisé dans [docs/etat-actuel-et-reste-a-faire.md](docs/etat-actuel-et-reste-a-faire.md). Ce document distingue la validation CI des tests réels sur le PC cible.

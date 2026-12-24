@@ -10,6 +10,18 @@ from jarvis.interfaces.memory_retriever import MemoryRetriever
 from jarvis.interfaces.memory_store import MemoryStore
 
 
+# Follow-up questions rarely repeat the words of the previous turn ("et pourquoi ?"),
+# so the latest exchanges are always supplied in addition to lexical matches.
+RECENT_EXCHANGES = 3
+MAX_EXCHANGE_CHARACTERS = 4000
+
+
+def _bounded(content: str) -> str:
+    if len(content) <= MAX_EXCHANGE_CHARACTERS:
+        return content
+    return content[:MAX_EXCHANGE_CHARACTERS].rstrip() + " […]"
+
+
 class OperationalMemory:
     """Persist conversation exchanges and build bounded session context."""
 
@@ -24,9 +36,20 @@ class OperationalMemory:
             raise ValueError("La limite de mémoire doit être supérieure à zéro.")
         if session_id is None or not session_id.strip():
             return ""
-        results = self.retriever.search(query, limit=limit, scope=session_id.strip())
-        lines = [f"[conversation] {result.memory.content}" for result in results]
-        return "\n".join(lines)
+        scope = session_id.strip()
+        list_scope = getattr(self.store, "list_scope", None)
+        recent = list_scope(scope, limit=min(RECENT_EXCHANGES, limit)) if callable(list_scope) else []
+        recent_ids = {memory.id for memory in recent}
+        relevant = [
+            result.memory
+            for result in self.retriever.search(query, limit=limit, scope=scope)
+            if result.memory.id not in recent_ids
+        ][: limit - len(recent)]
+        relevant.sort(key=lambda memory: str(memory.metadata.get("created_at", "")))
+        # Chronological order keeps the latest exchange next to the new request.
+        return "\n".join(
+            f"[conversation] {_bounded(memory.content)}" for memory in (*relevant, *recent)
+        )
 
     def remember_exchange(
         self,

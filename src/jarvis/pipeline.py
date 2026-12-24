@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Callable
 
-from jarvis.agents import create_first_operational_agent
+from jarvis.agents import OperationalAgent, create_first_operational_agent
 from jarvis.core import (
     build_organization,
     load_custom_agent_definitions,
@@ -19,6 +19,27 @@ from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
 from jarvis.runtime import data_dir
 from jarvis.personality import profile_from_preferences
 from jarvis.intelligence import model_usage_for_selection
+
+
+def register_declared_agents(
+    orchestrator: JarvisOrchestrator,
+    *,
+    model: str = "",
+    activate_custom: bool = False,
+) -> OperationalAgent:
+    """Register the built-in agent and every enabled custom profile.
+
+    Orchestrators are request-scoped, so each entry point that executes work must
+    declare the agents again. This never grants a permission.
+    """
+    operational_agent = create_first_operational_agent(orchestrator, model=model)
+    operational_agent.prepare()
+    for custom_agent in load_custom_agent_definitions():
+        if not orchestrator.registry.contains(custom_agent.id):
+            orchestrator.register_agent(custom_agent)
+        if activate_custom and not orchestrator.lifecycle.is_active(custom_agent.id):
+            orchestrator.lifecycle.activate(custom_agent.id)
+    return operational_agent
 
 
 @dataclass(slots=True)
@@ -127,15 +148,13 @@ class ProcessingPipeline:
                 )
             combined_context = "\n".join(part for part in (user_context, memory_context) if part)
 
-            operational_agent = create_first_operational_agent(orchestrator, model=request.model)
-            if isinstance(orchestrator, JarvisOrchestrator):
+            if not isinstance(orchestrator, JarvisOrchestrator):
+                operational_agent = create_first_operational_agent(orchestrator, model=request.model)
+            else:
                 # Prepare the built-in agent first so organization membership can
                 # safely reference it. Custom profiles are registered as agent
                 # definitions only; this does not grant capability permissions.
-                operational_agent.prepare()
-                for custom_agent in load_custom_agent_definitions():
-                    if not orchestrator.registry.contains(custom_agent.id):
-                        orchestrator.register_agent(custom_agent)
+                operational_agent = register_declared_agents(orchestrator, model=request.model)
                 manifest = load_organization_manifest()
                 orchestrator.organization.organization = build_organization(manifest)
                 for pole_data in manifest["poles"]:
@@ -240,4 +259,4 @@ class _StaticMemoryContextInjector:
         return MemoryContext(query=query, memories=(), text=self.text)
 
 
-__all__ = ["ProcessingPipeline"]
+__all__ = ["ProcessingPipeline", "register_declared_agents"]

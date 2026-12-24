@@ -1,7 +1,7 @@
 """Goal analysis, planning and resource-resolution contracts for JARVIS."""
 from __future__ import annotations
 import json, re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
@@ -99,6 +99,12 @@ class RuntimePlanner:
             available_context = f"\nAvailable executable capability IDs (use only these): {list(available)}"
         else:
             available_context = ""
+        agents = task.metadata.get("available_agents", ()) if task is not None else ()
+        if isinstance(agents, (list, tuple)) and agents:
+            available_context += (
+                "\nAvailable agents (role and required_capabilities must match one of them exactly, "
+                f"otherwise use null and []): {json.dumps(list(agents), ensure_ascii=False)}"
+            )
         prompt = (
             "Return ONLY valid JSON. Schema: {analysis:string,strategy:string,steps:[{id,objective,prompt,required_capabilities:[string],preferred_capabilities:[string],capability_id:string|null,capability_payload:any JSON value|null,action:string,resource:string,verification_contains:[string],role:string|null,pole_id:string|null,team_id:string|null}]}. "
             "Only set capability_id when one of the listed executable capability IDs is appropriate; otherwise set it to null and use an agent step. "
@@ -152,6 +158,59 @@ class RuntimePlanner:
 
 class ResourceResolver:
     def __init__(self, coordinator: AgentCoordinator) -> None: self.coordinator = coordinator
+
+    def relax_unmatched(
+        self,
+        plan: ExecutionPlan,
+        *,
+        required_capabilities: tuple[str, ...] = (),
+        default_agent_id: str | None = None,
+    ) -> tuple[ExecutionPlan, tuple[str, ...]]:
+        """Drop model-invented agent criteria that no active agent satisfies.
+
+        Only plain agent steps are relaxed. Capability steps and requirements set
+        by the caller stay strict, and no permission is ever granted here.
+        """
+        from jarvis.core import AgentSelectionCriteria
+
+        assignment, lifecycle = self.coordinator.assignment, self.coordinator.lifecycle
+        steps, relaxed = [], []
+        for step in plan.steps:
+            wanted_agent = step.agent_id or default_agent_id
+            try:
+                matches = any(
+                    lifecycle.is_active(agent.id) and wanted_agent in (None, agent.id)
+                    for agent in assignment.select(AgentSelectionCriteria(
+                        role=step.role,
+                        capabilities=step.required_capabilities,
+                        pole_id=step.pole_id,
+                        team_id=step.team_id,
+                    ))
+                )
+            except (KeyError, LookupError, ValueError):
+                matches = False
+            if step.capability_id is None and not matches:
+                known_agent = (
+                    step.agent_id is not None
+                    and assignment.registry.contains(step.agent_id)
+                    and lifecycle.is_active(step.agent_id)
+                )
+                step = replace(
+                    step,
+                    agent_id=step.agent_id if known_agent else None,
+                    role=None,
+                    pole_id=None,
+                    team_id=None,
+                    required_capabilities=tuple(
+                        item for item in step.required_capabilities if item in required_capabilities
+                    ),
+                )
+                relaxed.append(step.id)
+            steps.append(step)
+        if not relaxed:
+            return plan, ()
+        return replace(plan, steps=tuple(steps)), tuple(relaxed)
+
     def resolve(self, plan: ExecutionPlan, *, default_agent_id: str | None = None) -> tuple[PlanStep, ...]:
         from jarvis.agents import AgentTask
         from jarvis.core import AgentSelectionCriteria

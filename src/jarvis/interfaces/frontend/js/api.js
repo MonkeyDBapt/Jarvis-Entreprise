@@ -17,6 +17,7 @@ async function request(path, options = {}) {
       : "La requête a échoué (HTTP " + response.status + ").";
     const error = new Error(message);
     error.status = response.status;
+    error.payload = payload;
     throw error;
   }
   return payload;

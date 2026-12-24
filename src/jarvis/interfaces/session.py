@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
+import sys
 from collections.abc import Awaitable, Callable, Sequence
 from uuid import uuid4
 
@@ -58,6 +60,17 @@ class UserSession:
         return message.strip().lower() in EXIT_COMMANDS
 
 
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="jarvis-session", description="Conversation interactive avec JARVIS Enterprise."
+    )
+    parser.add_argument("--session-id", default=None, help="Reprendre une session existante.")
+    parser.add_argument("--model", default="", help="Identifiant du modèle à utiliser.")
+    parser.add_argument("--user-id", default=None, help="Identifiant utilisateur pour le contexte mémorisé.")
+    parser.add_argument("--project-id", default=None, help="Identifiant de projet pour le contexte mémorisé.")
+    return parser
+
+
 def run_session(
     argv: Sequence[str] | None = None,
     *,
@@ -65,8 +78,10 @@ def run_session(
     output_fn=print,
 ) -> int:
     """Run a minimal interactive CLI session while preserving one session id."""
-    del argv  # Reserved for future interface options.
-    session = UserSession()
+    options = _build_parser().parse_args([] if argv is None else list(argv))
+    session = UserSession(
+        session_id=options.session_id, user_id=options.user_id, project_id=options.project_id
+    )
     output_fn(f"JARVIS session: {session.session_id}")
     output_fn("Tapez /exit pour quitter.")
 
@@ -82,11 +97,24 @@ def run_session(
         if not message.strip():
             continue
 
-        result = asyncio.run(session.send(message))
+        try:
+            result = asyncio.run(session.send(message, model=options.model))
+        except KeyboardInterrupt:
+            output_fn("Requête interrompue.")
+            continue
+        except Exception as exc:
+            # One failed request must not end the whole conversation.
+            output_fn(f"JARVIS error: {exc}")
+            continue
         if result.success:
             output_fn(f"JARVIS > {result.payload['response']}")
         else:
             output_fn(f"JARVIS error: {result.error}")
 
 
-__all__ = ["EXIT_COMMANDS", "INTERFACE_ID", "UserSession", "run_session"]
+def main() -> int:
+    """Console entry point reading the process arguments."""
+    return run_session(sys.argv[1:])
+
+
+__all__ = ["EXIT_COMMANDS", "INTERFACE_ID", "UserSession", "main", "run_session"]

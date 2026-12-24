@@ -1,4 +1,5 @@
 import { api } from "./api.js";
+import { renderMarkdown } from "./markdown.js";
 import { initMissionsView } from "./views/missions.js";
 import { initOrganizationView } from "./views/organization.js";
 import { initResourcesView } from "./views/resources.js";
@@ -21,6 +22,8 @@ let sessions = [];
 let models = [];
 let agents = [];
 let busy = false;
+let pending = null;
+let restoreTicket = 0;
 
 function newId() {
   return globalThis.crypto?.randomUUID
@@ -53,12 +56,62 @@ function addMessage(role, content) {
   byId("chat-empty").hidden = true;
   const message = element("article", "message " + role);
   message.append(element("div", "message-role", role === "user" ? "Vous" : role === "error" ? "Erreur" : "JARVIS"));
-  message.append(element("div", "message-content", text));
-  byId("conversation").append(message);
-  message.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  const body = element("div", "message-content");
+  if (role === "assistant") {
+    body.classList.add("markdown");
+    body.append(renderMarkdown(text));
+    message.append(body, copyButton(text));
+  } else {
+    body.textContent = text;
+    message.append(body);
+  }
+  const conversation = byId("conversation");
+  conversation.insertBefore(message, byId("pending-message"));
+  conversation.scrollTop = conversation.scrollHeight;
+}
+
+function copyButton(text) {
+  const button = element("button", "text-button copy-button", "Copier");
+  button.type = "button";
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      button.textContent = "Copié";
+    } catch {
+      button.textContent = "Copie impossible";
+    }
+    window.setTimeout(() => { button.textContent = "Copier"; }, 1500);
+  });
+  return button;
+}
+
+function hidePending() {
+  byId("pending-message")?.remove();
+}
+
+function showPending() {
+  hidePending();
+  if (!pending || pending.sessionId !== sessionId) return;
+  byId("chat-empty").hidden = true;
+  const message = element("article", "message assistant pending");
+  message.id = "pending-message";
+  message.append(element("div", "message-role", "JARVIS"), element("div", "message-content", "Traitement en cours…"));
+  const conversation = byId("conversation");
+  conversation.append(message);
+  conversation.scrollTop = conversation.scrollHeight;
+  updatePending();
+}
+
+function updatePending() {
+  const node = byId("pending-message");
+  if (!node || !pending) return;
+  const seconds = Math.floor((Date.now() - pending.startedAt) / 1000);
+  node.querySelector(".message-content").textContent = "Traitement en cours… " + seconds + " s";
 }
 
 function clearConversation() {
+  // The ticket invalidates any history request still in flight for another session.
+  restoreTicket += 1;
   byId("conversation").querySelectorAll(".message").forEach((node) => node.remove());
   byId("chat-empty").hidden = false;
 }
@@ -98,8 +151,10 @@ async function refreshSessions() {
 }
 
 async function restoreSession() {
+  const ticket = ++restoreTicket;
   try {
     const data = await api.sessionMessages(sessionId);
+    if (ticket !== restoreTicket) return;
     clearConversation();
     for (const item of (data.messages || [])) {
       if (typeof item.user === "string") {
@@ -116,8 +171,16 @@ async function restoreSession() {
         addMessage(item.role === "user" ? "user" : "assistant", content);
       }
     }
+    if (pending && pending.sessionId === sessionId) {
+      // This exchange is persisted only once answered, so redraw it from memory.
+      addMessage("user", pending.text);
+      showPending();
+      setChatStatus("JARVIS traite la demande…");
+      return;
+    }
     setChatStatus((data.messages || []).length ? "Conversation restaurée." : "Nouvelle conversation.");
   } catch (error) {
+    if (ticket !== restoreTicket) return;
     setChatStatus("Historique indisponible : " + error.message);
   }
 }
@@ -179,6 +242,12 @@ async function sendMessage(event) {
   addMessage("user", text);
   input.value = "";
   busy = true;
+  // An older history response must not erase the message that was just sent.
+  restoreTicket += 1;
+  const request = { sessionId, text, startedAt: Date.now(), ticket: restoreTicket };
+  pending = request;
+  showPending();
+  const timer = window.setInterval(updatePending, 1000);
   byId("send-button").disabled = true;
   setChatStatus("JARVIS traite la demande…");
   try {
@@ -193,28 +262,56 @@ async function sendMessage(event) {
     });
     if (!result.success) throw new Error(result.error || "La requête n’a pas abouti.");
     const answer = result.payload?.response ?? result.payload?.text ?? "";
-    addMessage("assistant", answer || "JARVIS a terminé la requête sans texte de réponse.");
-    settingsView.speak(answer);
-    setChatStatus("Réponse reçue.");
+    pending = null;
+    if (sessionId === request.sessionId) {
+      hidePending();
+      if (restoreTicket === request.ticket) {
+        addMessage("assistant", answer || "JARVIS a terminé la requête sans texte de réponse.");
+      } else {
+        // The user left and came back meanwhile: the saved history is the reference.
+        await restoreSession();
+      }
+      settingsView.speak(answer);
+      setChatStatus("Réponse reçue.");
+    } else {
+      toast("La réponse est arrivée dans la conversation précédente. Ouvrez-la depuis l’historique.");
+    }
     await refreshSessions();
   } catch (error) {
-    addMessage("error", error.message);
-    setChatStatus("Erreur pendant le traitement.");
+    pending = null;
+    if (sessionId === request.sessionId) {
+      hidePending();
+      addMessage("error", error.message);
+      if (!input.value) input.value = text;
+      setChatStatus("Erreur pendant le traitement. Votre message est conservé dans la zone de saisie.");
+    } else {
+      toast("La demande de la conversation précédente a échoué : " + error.message, true);
+    }
   } finally {
+    window.clearInterval(timer);
     busy = false;
     byId("send-button").disabled = false;
+    securityView.refreshPendingCount();
     input.focus();
   }
 }
 
 async function refreshRuntime() {
   try {
-    const data = await api.ready();
+    let data;
+    try {
+      data = await api.ready();
+    } catch (error) {
+      // /ready answers 503 with a diagnostic when only the Hermes engine is missing.
+      if (error.payload?.status !== "not_ready") throw error;
+      data = error.payload;
+    }
     const ready = data.status === "ready";
+    byId("runtime-pill").title = ready ? "" : (data.runtime?.reason || "");
     byId("runtime-dot").className = "status-dot " + (ready ? "ready" : "error");
-    byId("runtime-label").textContent = ready ? "Runtime prêt" : "Runtime indisponible";
+    byId("runtime-label").textContent = ready ? "Runtime prêt" : "Moteur Hermes non installé";
     byId("runtime-pill").className = "status-pill " + (ready ? "ready" : "error");
-    byId("runtime-pill").textContent = ready ? "● Runtime prêt" : "○ Runtime indisponible";
+    byId("runtime-pill").textContent = ready ? "● Runtime prêt" : "○ Moteur Hermes non installé";
   } catch {
     byId("runtime-dot").className = "status-dot error";
     byId("runtime-label").textContent = "API inaccessible";
@@ -268,7 +365,7 @@ document.querySelectorAll("[data-view]").forEach((button) => {
 
 byId("request-form").addEventListener("submit", sendMessage);
 byId("message-input").addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.shiftKey) {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
     byId("request-form").requestSubmit();
   }
@@ -498,4 +595,8 @@ refreshRuntime();
 refreshSessions();
 loadModelsAndAgents();
 restoreSession();
-window.setInterval(refreshRuntime, 15000);
+securityView.refreshPendingCount();
+window.setInterval(() => {
+  refreshRuntime();
+  securityView.refreshPendingCount();
+}, 15000);

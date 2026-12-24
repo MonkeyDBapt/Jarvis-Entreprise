@@ -17,12 +17,26 @@ export function initSecurityView() {
   let approvals = [];
   let grants = [];
 
+  function showPendingCount(count) {
+    byId("approval-count").textContent = String(count);
+    byId("approval-count").hidden = count === 0;
+  }
+
+  async function refreshPendingCount() {
+    // Keep the navigation badge visible without opening the security view.
+    try {
+      const data = await api.approvals();
+      showPendingCount(Array.isArray(data.approvals) ? data.approvals.length : 0);
+    } catch {
+      showPendingCount(0);
+    }
+  }
+
   function renderApprovals() {
     const list = byId("approval-list");
     list.replaceChildren();
     byId("pending-count").textContent = String(approvals.length);
-    byId("approval-count").textContent = String(approvals.length);
-    byId("approval-count").hidden = approvals.length === 0;
+    showPendingCount(approvals.length);
     if (!approvals.length) {
       list.append(make("p", "muted small", "Aucune demande en attente."));
       return;
@@ -164,5 +178,5 @@ export function initSecurityView() {
 
   byId("security-refresh").addEventListener("click", refresh);
   byId("grant-create").addEventListener("click", createGrant);
-  return { refresh };
+  return { refresh, refreshPendingCount };
 }

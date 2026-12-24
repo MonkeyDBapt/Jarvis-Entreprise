@@ -26,7 +26,8 @@ __all__ = [
     "bind_port",
     "data_dir",
     "hermes_dir",
+    "trusted_origins",
     "uv_executable",
 ]
 
-from .config import bind_host, bind_port, data_dir, hermes_dir, uv_executable
+from .config import bind_host, bind_port, data_dir, hermes_dir, trusted_origins, uv_executable

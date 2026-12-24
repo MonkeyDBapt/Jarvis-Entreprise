@@ -5,12 +5,28 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import sys
+import threading
 
 from run_agent import AIAgent
 
 
+def _start_deadline_watchdog() -> None:
+    """Exit with the caller's deadline even when only the launcher was killed."""
+    try:
+        seconds = float(os.environ.get("JARVIS_BRIDGE_DEADLINE_SECONDS", ""))
+    except ValueError:
+        return
+    if not 0 < seconds < threading.TIMEOUT_MAX:
+        return
+    watchdog = threading.Timer(seconds, os._exit, args=(124,))
+    watchdog.daemon = True
+    watchdog.start()
+
+
 def main() -> int:
+    _start_deadline_watchdog()
     request = json.load(sys.stdin)
     from hermes_cli.config import load_config_readonly
 

@@ -20,7 +20,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    server = create_server(args.host, args.port)
+    try:
+        server = create_server(args.host, args.port)
+    except OSError as exc:
+        print(f"JARVIS error: impossible d'écouter sur {args.host}:{args.port} ({exc.strerror or exc}).")
+        return 1
     print(f"JARVIS Enterprise UI: http://{args.host}:{server.server_port}")
     try:
         server.serve_forever()

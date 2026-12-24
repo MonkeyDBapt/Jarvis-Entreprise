@@ -29,7 +29,25 @@ def bind_host(default: str = "127.0.0.1") -> str:
 
 def bind_port(default: int = 8080) -> int:
     value = os.environ.get("JARVIS_PORT")
-    return int(value) if value else default
+    if not value:
+        return default
+    try:
+        port = int(value)
+    except ValueError:
+        port = -1
+    if not 0 <= port <= 65535:
+        raise SystemExit("JARVIS_PORT doit être un nombre entier entre 0 et 65535.")
+    return port
 
 
-__all__ = ["data_dir", "hermes_dir", "uv_executable", "bind_host", "bind_port"]
+def trusted_origins() -> frozenset[str]:
+    """Return the exact extra browser origins allowed by the owner.
+
+    Needed only when JARVIS is published through a reverse proxy or a forwarded
+    port, for example ``JARVIS_TRUSTED_ORIGINS=https://jarvis.example.com``.
+    """
+    raw = os.environ.get("JARVIS_TRUSTED_ORIGINS", "")
+    return frozenset(item.strip().rstrip("/").lower() for item in raw.split(",") if item.strip())
+
+
+__all__ = ["data_dir", "hermes_dir", "uv_executable", "bind_host", "bind_port", "trusted_origins"]

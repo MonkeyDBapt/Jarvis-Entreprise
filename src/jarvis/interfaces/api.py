@@ -26,8 +26,9 @@ from jarvis.core import (
     save_organization_manifest,
 )
 from jarvis.integrations.tool_boundary import build_default_tool_registry
-from jarvis.pipeline import ProcessingPipeline
+from jarvis.pipeline import ProcessingPipeline, register_declared_agents
 from jarvis.missions import MissionStatus
+from jarvis.orchestrator import JarvisOrchestrator
 from jarvis.voice import (
     LocalVoiceExecutionError,
     LocalVoiceInputError,
@@ -37,7 +38,9 @@ from jarvis.voice import (
 from jarvis.voice.local_voice import MAX_AUDIO_BYTES
 from jarvis.memory import SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextCategory, UserContextItem, UserContextMemory
 from jarvis.personality import profile_from_preferences
-from jarvis.runtime import HermesAdapter, RuntimeServiceContainer, bind_host, bind_port, data_dir
+from jarvis.runtime import (
+    HermesAdapter, RuntimeServiceContainer, bind_host, bind_port, data_dir, trusted_origins,
+)
 
 INTERFACE_ID = "api"
 MAX_CUSTOM_AGENT_MANIFEST_BYTES = 1_048_576
@@ -131,13 +134,17 @@ def build_input(payload: dict[str, Any]) -> InterfaceInput:
         except ValueError as exc:
             raise ApiValidationError(str(exc)) from exc
 
+    task_id = payload.get("task_id")
+    if task_id is not None and not isinstance(task_id, str):
+        raise ApiValidationError("task_id must be a string or null")
+
     user_id = _optional_scope_id(payload, "user_id")
     project_id = _optional_scope_id(payload, "project_id")
     agent_id = _optional_agent_id(payload)
     request_payload: dict[str, Any] = {
         "message": message,
         "model": model,
-        "task_id": payload.get("task_id"),
+        "task_id": task_id,
     }
     if agent_id:
         request_payload["agent_id"] = agent_id
@@ -344,6 +351,10 @@ class ApiApplication:
         if not self.mission_management_allowed():
             raise PermissionError("Mission management is available only on a local runtime API.")
         orchestrator = self._runtime_services.create_orchestrator()
+        # Agents live in request-scoped registries: without this step every
+        # persisted agent looks missing and no mission can ever be resumed.
+        if isinstance(orchestrator, JarvisOrchestrator):
+            register_declared_agents(orchestrator, activate_custom=True)
         result = await orchestrator.resume_mission(mission_id)
         mission = self._runtime_services.mission_manager.get_mission(mission_id)
         return {"mission": self._mission_payload(mission), "result": result}
@@ -835,6 +846,9 @@ def make_handler(application: ApiApplication):
         def _trusted_loopback_request(self) -> bool:
             """Reject DNS-rebinding and cross-origin access to local mission controls."""
             host_header = self.headers.get("Host", "").strip()
+            origin = self.headers.get("Origin")
+            if origin and origin.rstrip("/").lower() in trusted_origins():
+                return True
             try:
                 parsed_host = urlparse("//" + host_header)
                 hostname = parsed_host.hostname
@@ -846,7 +860,6 @@ def make_handler(application: ApiApplication):
             if not is_loopback:
                 return False
 
-            origin = self.headers.get("Origin")
             if origin:
                 parsed_origin = urlparse(origin)
                 if (
@@ -859,6 +872,39 @@ def make_handler(application: ApiApplication):
             if self.headers.get("Sec-Fetch-Site", "").lower() == "cross-site":
                 return False
             return True
+
+        def _reject_untrusted_request(self) -> bool:
+            """Refuse browser-driven access to /v1 endpoints from another website.
+
+            A web page can submit a ``text/plain`` POST to 127.0.0.1 without any
+            CORS preflight, or reach it through DNS rebinding. On a loopback bind
+            the whole versioned API therefore requires a loopback Host and a
+            same-origin caller. On other binds only cross-site writes are refused.
+            """
+            if not urlparse(self.path).path.startswith("/v1/"):
+                return False
+            if application.memory_management_allowed():
+                trusted = self._trusted_loopback_request()
+            elif self.command in {"POST", "PUT", "DELETE"}:
+                trusted = self._same_origin_request()
+            else:
+                trusted = True
+            if not trusted:
+                self._send_json(
+                    HTTPStatus.FORBIDDEN,
+                    {"error": "The JARVIS API accepts only same-origin requests."},
+                )
+            return not trusted
+
+        def _same_origin_request(self) -> bool:
+            origin = self.headers.get("Origin")
+            if origin and origin.rstrip("/").lower() in trusted_origins():
+                return True
+            if self.headers.get("Sec-Fetch-Site", "").lower() == "cross-site":
+                return False
+            return not origin or (
+                urlparse(origin).netloc.lower() == self.headers.get("Host", "").strip().lower()
+            )
 
         def _send_json(self, status: HTTPStatus, body: dict[str, Any]) -> None:
             data = _json_bytes(body)
@@ -880,6 +926,8 @@ def make_handler(application: ApiApplication):
             self.wfile.write(audio)
 
         def do_GET(self) -> None:  # noqa: N802
+            if self._reject_untrusted_request():
+                return
             request_path = urlparse(self.path).path
             if request_path == "/legacy":
                 data = legacy_content_bytes()
@@ -906,7 +954,7 @@ def make_handler(application: ApiApplication):
                 self.end_headers()
                 self.wfile.write(data)
                 return
-            if self.path == "/":
+            if request_path == "/":
                 data = content_bytes()
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -917,10 +965,10 @@ def make_handler(application: ApiApplication):
                 self.end_headers()
                 self.wfile.write(data)
                 return
-            if self.path == "/health":
+            if request_path == "/health":
                 self._send_json(HTTPStatus.OK, {"status": "ok", "interface": INTERFACE_ID})
                 return
-            if self.path == "/ready":
+            if request_path == "/ready":
                 readiness = HermesAdapter().readiness()
                 status = HTTPStatus.OK if readiness["ready"] else HTTPStatus.SERVICE_UNAVAILABLE
                 self._send_json(status, {
@@ -1014,7 +1062,7 @@ def make_handler(application: ApiApplication):
                     return
                 self._send_json(HTTPStatus.OK, mission)
                 return
-            if self.path == "/v1/organization":
+            if request_path == "/v1/organization":
                 if not application.organization_management_allowed():
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "Organization management is available only on loopback."})
                     return
@@ -1025,7 +1073,7 @@ def make_handler(application: ApiApplication):
                     return
                 self._send_json(HTTPStatus.OK, organization)
                 return
-            if self.path == "/v1/tools/manage":
+            if request_path == "/v1/tools/manage":
                 if not self._trusted_loopback_request() or not application.custom_tools_allowed():
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "Custom tool management is available only to same-origin loopback requests."})
                     return
@@ -1036,7 +1084,7 @@ def make_handler(application: ApiApplication):
                     return
                 self._send_json(HTTPStatus.OK, {"tools": tools, "restart_required": True})
                 return
-            if self.path == "/v1/agents/manage":
+            if request_path == "/v1/agents/manage":
                 if not application.custom_agents_allowed():
                     self._send_json(
                         HTTPStatus.FORBIDDEN,
@@ -1053,7 +1101,7 @@ def make_handler(application: ApiApplication):
                     return
                 self._send_json(HTTPStatus.OK, {"agents": profiles})
                 return
-            if self.path == "/v1/agents":
+            if request_path == "/v1/agents":
                 if not application.custom_agents_allowed():
                     self._send_json(
                         HTTPStatus.FORBIDDEN,
@@ -1070,7 +1118,7 @@ def make_handler(application: ApiApplication):
                     return
                 self._send_json(HTTPStatus.OK, {"agents": agents})
                 return
-            if self.path == "/v1/models":
+            if request_path == "/v1/models":
                 try:
                     models = application.get_models()
                 except Exception as exc:
@@ -1143,7 +1191,7 @@ def make_handler(application: ApiApplication):
                     return
                 self._send_json(HTTPStatus.OK, {"memories": memories})
                 return
-            if self.path == "/v1/sessions":
+            if request_path == "/v1/sessions":
                 try:
                     sessions = asyncio.run(application.get_sessions())
                 except Exception as exc:
@@ -1157,8 +1205,9 @@ def make_handler(application: ApiApplication):
 
             prefix = "/v1/sessions/"
             suffix = "/messages"
-            if self.path.startswith(prefix) and self.path.endswith(suffix):
-                session_id = self.path[len(prefix):-len(suffix)].strip("/")
+            if request_path.startswith(prefix) and request_path.endswith(suffix):
+                # The browser percent-encodes identifiers containing spaces or accents.
+                session_id = unquote(request_path[len(prefix):-len(suffix)].strip("/"))
                 if not session_id:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": "session_id must be a non-empty identifier"})
                     return
@@ -1175,6 +1224,8 @@ def make_handler(application: ApiApplication):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
         def do_POST(self) -> None:  # noqa: N802
+            if self._reject_untrusted_request():
+                return
             route = urlparse(self.path).path
             mission_cancel_match = re.fullmatch(r"/v1/missions/([^/]+)/cancel", route)
             mission_resume_match = re.fullmatch(r"/v1/missions/([^/]+)/resume", route)
@@ -1439,6 +1490,8 @@ def make_handler(application: ApiApplication):
             self._send_json(status, _output_dict(output))
 
         def do_PUT(self) -> None:  # noqa: N802
+            if self._reject_untrusted_request():
+                return
             route = urlparse(self.path).path
             if route not in {"/v1/agents/manage", "/v1/tools/manage"}:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
@@ -1503,6 +1556,8 @@ def make_handler(application: ApiApplication):
                 self._send_json(HTTPStatus.OK, {"agents": profiles})
 
         def do_DELETE(self) -> None:  # noqa: N802
+            if self._reject_untrusted_request():
+                return
             parsed = urlparse(self.path)
             if parsed.path == "/v1/security/grants":
                 if not self._trusted_loopback_request() or not application.security_management_allowed():
@@ -1634,8 +1689,12 @@ def create_server(
     resolved_port = bind_port() if port is None else port
     app = application or ApiApplication(memory_api_host=resolved_host)
     app.configure_memory_api_host(resolved_host)
-    app.start()
-    return _JarvisHTTPServer((resolved_host, resolved_port), make_handler(app), app)
+    try:
+        app.start()
+        return _JarvisHTTPServer((resolved_host, resolved_port), make_handler(app), app)
+    except BaseException:
+        app.close()
+        raise
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1647,8 +1706,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=bind_port(), help="TCP port (default: 8080).")
     args = parser.parse_args(argv)
 
-    server = create_server(args.host, args.port)
-    print(f"JARVIS API listening on http://{args.host}:{args.port}")
+    try:
+        server = create_server(args.host, args.port)
+    except OSError as exc:
+        print(f"JARVIS error: impossible d'écouter sur {args.host}:{args.port} ({exc.strerror or exc}).")
+        return 1
+    print(f"JARVIS API listening on http://{args.host}:{server.server_port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
