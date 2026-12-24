@@ -17,6 +17,7 @@
 - Ouvrir une conversation de l'historique depuis un autre écran affiche bien la conversation.
 - Un registre de modèles invalide ne vide plus tout le catalogue de ressources, et l'erreur est expliquée au-dessus de la zone de saisie.
 - Une réponse reçue pendant la consultation d'un autre écran ne déplace plus le curseur.
+- Choisir un agent supprimé ou désactivé affiche une explication au lieu de son seul identifiant.
 - Une nouvelle permission dure 1 heure par défaut au lieu d'être permanente.
 
 ## 0.2.2

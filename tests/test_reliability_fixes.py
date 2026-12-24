@@ -76,6 +76,11 @@ class ServerIdentityTests(IsolatedDataCase):
         self.assertTrue({"agent", "tool", "capability"} <= kinds)
         self.assertEqual(len(warnings), 1)
 
+    def test_unknown_agent_error_is_readable(self) -> None:
+        orchestrator = JarvisOrchestrator(FakeRuntime())
+        with self.assertRaisesRegex(KeyError, "n'existe pas ou est désactivé"):
+            orchestrator.resolve_agent(OrchestrationRequest(message="ok", agent_id="absent"))
+
     def test_declared_versions_match(self) -> None:
         pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn(f'version = "{__version__}"', pyproject)
