@@ -19,6 +19,39 @@ MAX_CONFIGURED_CHAT_TIMEOUT_SECONDS = 3600.0
 BRIDGE_DEADLINE_GRACE_SECONDS = 2.0
 
 
+# The bridge only sends a code: provider text may contain keys, endpoints or prompts.
+_FAILURE_MESSAGES = {
+    "context": (
+        "La demande dépasse la mémoire de travail (contexte) du modèle. Raccourcis le message, "
+        "démarre une nouvelle conversation ou augmente « Context length » dans les réglages d'Ollama."
+    ),
+    "credentials": "Le fournisseur du modèle refuse l'accès. Vérifie la clé avec « hermes model ».",
+    "model_missing": (
+        "Le modèle demandé n'est pas installé. Avec Ollama, « ollama list » affiche les modèles "
+        "présents et « ollama pull » en installe un."
+    ),
+    "not_configured": "Aucun modèle n'est configuré pour Hermes. Lance « hermes model » pour en choisir un.",
+    "profile": "JARVIS_HERMES_PROFILE doit valoir auto, light ou full.",
+    "quota": "Le fournisseur du modèle a atteint sa limite d'utilisation. Réessaie plus tard ou change de modèle.",
+    "timeout": "Le modèle n'a pas répondu à temps. Réessaie avec un message plus court ou un modèle plus léger.",
+    "unreachable": "Le serveur du modèle ne répond pas. Avec Ollama, vérifie que l'application est ouverte.",
+}
+
+
+class HermesChatError(RuntimeError):
+    """Chat failure whose message is safe to display."""
+
+
+def _reported_failure(stdout: str) -> str | None:
+    """Return the message of a failure code sent by the bridge, if it is a known one."""
+    try:
+        payload = json.loads(stdout)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    code = payload.get("failure") if isinstance(payload, dict) else None
+    return _FAILURE_MESSAGES.get(code) if isinstance(code, str) else None
+
+
 def _configured_chat_timeout() -> float:
     """Resolve a bounded default timeout for chat calls that do not supply one."""
     raw = os.environ.get("JARVIS_HERMES_TIMEOUT_SECONDS", str(int(DEFAULT_CHAT_TIMEOUT_SECONDS)))
@@ -206,7 +239,7 @@ class HermesAdapter:
                     "python",
                     str(self.bridge),
                 ],
-                input=json.dumps(request, ensure_ascii=False),
+                input=json.dumps(request),
                 text=True,
                 encoding="utf-8",
                 errors="strict",
@@ -229,6 +262,9 @@ class HermesAdapter:
         if completed.returncode != 0:
             # Provider stderr/stdout can contain API keys, private endpoints, or prompt data.
             # Do not forward raw runtime output through the chat/API error channel.
+            reported = _reported_failure(completed.stdout)
+            if reported is not None:
+                raise HermesChatError(reported)
             raise RuntimeError(
                 f"Hermes a échoué ({completed.returncode}). "
                 "Consulte les journaux locaux Hermes et masque les secrets avant tout partage."

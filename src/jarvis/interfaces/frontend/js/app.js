@@ -91,7 +91,8 @@ function updatePending() {
   const node = byId("pending-message");
   if (!node || !pending) return;
   const seconds = Math.floor((Date.now() - pending.startedAt) / 1000);
-  node.querySelector(".message-content").textContent = "Traitement en cours… " + seconds + " s";
+  const hint = seconds < 30 ? "" : ". Un modèle local sans carte graphique peut demander plusieurs minutes.";
+  node.querySelector(".message-content").textContent = "Traitement en cours… " + seconds + " s" + hint;
 }
 
 function clearConversation() {
@@ -310,6 +311,8 @@ async function refreshRuntime() {
     byId("runtime-label").textContent = "JARVIS ne répond plus";
   }
 }
+
+byId("boot-error").remove();
 
 const missionsView = initMissionsView();
 const organizationView = initOrganizationView();

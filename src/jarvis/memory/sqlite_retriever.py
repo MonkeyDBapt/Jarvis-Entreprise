@@ -13,6 +13,7 @@ from jarvis.core.memory import Memory, MemoryType
 from jarvis.interfaces.memory_retriever import MemoryRetriever, MemorySearchResult
 from jarvis.interfaces.memory_lifecycle import MemoryLifecycleState
 from jarvis.memory.lifecycle import is_expired
+from jarvis.memory.text_repair import repair_mojibake
 
 _TOKEN_RE = re.compile(r"[\wÀ-ÿ]+", re.UNICODE)
 
@@ -65,18 +66,19 @@ class SQLiteMemoryRetriever(MemoryRetriever):
             if state != MemoryLifecycleState.ACTIVE.value or is_expired(metadata, now=now):
                 continue
 
-            content_tokens = [token.casefold() for token in _TOKEN_RE.findall(row["content"])]
+            content = repair_mojibake(row["content"])
+            content_tokens = [token.casefold() for token in _TOKEN_RE.findall(content)]
             content_set = set(content_tokens)
             matched = sum(content_tokens.count(token) for token in tokens)
             unique_matches = sum(token in content_set for token in tokens)
-            phrase_bonus = 1.0 if query.strip().casefold() in row["content"].casefold() else 0.0
+            phrase_bonus = 1.0 if query.strip().casefold() in content.casefold() else 0.0
             score = float(matched) + (0.5 * unique_matches) + phrase_bonus
             if score <= 0:
                 continue
 
             memory = Memory(
                 id=row["id"],
-                content=row["content"],
+                content=content,
                 memory_type=MemoryType(row["memory_type"]),
                 scope=row["scope"],
                 metadata=metadata,

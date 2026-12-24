@@ -1,6 +1,6 @@
 """JARVIS Enterprise runtime integrations."""
 
-from .hermes_adapter import HermesAdapter
+from .hermes_adapter import HermesAdapter, HermesChatError
 from .registry import (
     ServiceDependencyError,
     ServiceInitializationError,
@@ -14,6 +14,7 @@ from .services import RuntimeServiceContainer
 
 __all__ = [
     "HermesAdapter",
+    "HermesChatError",
     "RuntimeServiceContainer",
     "ServiceDependencyError",
     "ServiceInitializationError",

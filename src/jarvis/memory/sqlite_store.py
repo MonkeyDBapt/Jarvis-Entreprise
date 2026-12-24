@@ -11,6 +11,7 @@ from typing import Optional, Union
 from jarvis.core.memory import Memory, MemoryType
 from jarvis.interfaces.memory_store import MemoryStore
 from jarvis.memory.lifecycle import MemoryLifecycleState, is_expired
+from jarvis.memory.text_repair import repair_mojibake
 
 
 class SQLiteMemoryStore(MemoryStore):
@@ -71,7 +72,7 @@ class SQLiteMemoryStore(MemoryStore):
             return None
         return Memory(
             id=row["id"],
-            content=row["content"],
+            content=repair_mojibake(row["content"]),
             memory_type=MemoryType(row["memory_type"]),
             scope=row["scope"],
             metadata=json.loads(row["metadata"]),
@@ -98,7 +99,7 @@ class SQLiteMemoryStore(MemoryStore):
             memories.append(
                 Memory(
                     id=row["id"],
-                    content=row["content"],
+                    content=repair_mojibake(row["content"]),
                     memory_type=MemoryType(row["memory_type"]),
                     scope=row["scope"],
                     metadata=metadata,
@@ -139,7 +140,7 @@ class SQLiteMemoryStore(MemoryStore):
             memories.append(
                 Memory(
                     id=row["id"],
-                    content=row["content"],
+                    content=repair_mojibake(row["content"]),
                     memory_type=MemoryType(row["memory_type"]),
                     scope=row["scope"],
                     metadata=metadata,
@@ -180,7 +181,7 @@ class SQLiteMemoryStore(MemoryStore):
             created_at = str(metadata.get("created_at", ""))
             entry = sessions.get(scope)
             if entry is None:
-                first_line = str(row["content"]).splitlines()[0] if row["content"] else ""
+                first_line = repair_mojibake(row["content"]).splitlines()[0] if row["content"] else ""
                 title = str(metadata.get("user_message") or first_line.removeprefix("Utilisateur: ")).strip()
                 sessions[scope] = {
                     "session_id": scope,

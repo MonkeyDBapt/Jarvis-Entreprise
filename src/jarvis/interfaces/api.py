@@ -15,7 +15,7 @@ from uuid import uuid4
 
 from jarvis import __version__
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
-from jarvis.interfaces.ui import content_bytes, legacy_content_bytes, static_asset
+from jarvis.interfaces.ui import content_bytes, legacy_content_bytes, preload, static_asset
 from jarvis.intelligence import ModelCapability, ModelRegistry, load_model_registry, model_usage_for_selection
 from jarvis.capabilities import BUILTIN_CAPABILITIES
 from jarvis.core import (
@@ -1707,6 +1707,7 @@ def create_server(
     app = application or ApiApplication(memory_api_host=resolved_host)
     app.configure_memory_api_host(resolved_host)
     try:
+        preload()
         app.start()
         return _JarvisHTTPServer((resolved_host, resolved_port), make_handler(app), app)
     except BaseException:

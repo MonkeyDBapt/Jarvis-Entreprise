@@ -188,6 +188,9 @@ select.composer-select:hover { background: var(--hover); }
 .send-button { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); }
 .send-button:hover:not(:disabled) { background: var(--accent-hover); }
 .composer-status { min-height: 1.5em; margin-top: 6px; font-size: .8125rem; color: var(--muted); }
+/* Visible seulement si le script, qui retire ce message, ne démarre pas. */
+.boot-error { animation: boot-error 0s 5s both; }
+@keyframes boot-error { from { display: none; } to { display: block; } }
 .notice { margin-bottom: 10px; padding: 10px 14px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-size: .875rem; overflow-wrap: anywhere; }
 
 /* Listes et panneaux */
