@@ -35,7 +35,7 @@ class TextRepairTests(unittest.TestCase):
             path = Path(directory, "memory.db")
             store, retriever = SQLiteMemoryStore(path), SQLiteMemoryRetriever(path)
             try:
-                store.save(Memory("1", broken("Le système est prêt"), MemoryType.EPISODIC, scope="s"))
+                store.save(Memory("1", broken("Le système est prêt"), MemoryType.SHORT_TERM, scope="s"))
                 self.assertEqual(store.list_scope("s")[0].content, "Le système est prêt")
                 self.assertEqual(retriever.search("système")[0].memory.content, "Le système est prêt")
             finally:
