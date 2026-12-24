@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 0.2.2
+
+- Sous Windows, un ancien serveur JARVIS resté ouvert ne peut plus répondre à la place du nouveau : le port n'est plus partagé entre deux serveurs.
+- `scripts/start_jarvis.ps1` arrête un serveur JARVIS d'une autre version avant de démarrer, au lieu de rouvrir l'ancienne page.
+- `/health` indique la version en cours d'exécution.
+
 ## 0.2.1
 
 - `scripts/start_jarvis.ps1` se lance de nouveau avec Windows PowerShell 5.1, la version fournie avec Windows. Le fichier était lu avec le mauvais encodage, ce qui provoquait une erreur d'analyse (`ParserError`).

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import ipaddress
+import os
 import re
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,6 +13,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from typing import Any, Callable
 from uuid import uuid4
 
+from jarvis import __version__
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.interfaces.ui import content_bytes, legacy_content_bytes, static_asset
 from jarvis.intelligence import ModelCapability, load_model_registry, model_usage_for_selection
@@ -966,7 +968,7 @@ def make_handler(application: ApiApplication):
                 self.wfile.write(data)
                 return
             if request_path == "/health":
-                self._send_json(HTTPStatus.OK, {"status": "ok", "interface": INTERFACE_ID})
+                self._send_json(HTTPStatus.OK, {"status": "ok", "interface": INTERFACE_ID, "version": __version__})
                 return
             if request_path == "/ready":
                 readiness = HermesAdapter().readiness()
@@ -1666,6 +1668,11 @@ def make_handler(application: ApiApplication):
 
 class _JarvisHTTPServer(ThreadingHTTPServer):
     """HTTP server that closes its process-scoped application services."""
+
+    # On Windows, SO_REUSEADDR lets two servers listen on the same port: an old
+    # JARVIS would keep answering while the new one starts without any error.
+    allow_reuse_address = os.name != "nt"
+    allow_reuse_port = False
 
     def __init__(self, address, handler, application: ApiApplication) -> None:
         self.application = application
