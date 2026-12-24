@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [switch]$InstallHermes,
     [switch]$CheckPythonOnly,
@@ -65,7 +65,7 @@ function Resolve-SupportedPython {
 if ($CheckPythonOnly) {
     if (Test-Path $VenvPython) {
         if (-not (Test-SupportedPython -Executable $VenvPython)) {
-            throw "La version Python existante dans .venv n'est pas prise en charge (3.10–3.14)."
+            throw "La version Python existante dans .venv n'est pas prise en charge (3.10 à 3.14)."
         }
         $CheckVersion = & $VenvPython -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>$null
         if ($LASTEXITCODE -ne 0) { throw "Impossible de déterminer la version Python de .venv." }
@@ -75,7 +75,7 @@ if ($CheckPythonOnly) {
 
     $Python = Resolve-SupportedPython
     if (-not $Python) {
-        throw "Python 3.10–3.14 introuvable. Installe une version prise en charge ; aucun environnement n'a été créé."
+        throw "Python 3.10 à 3.14 introuvable. Installe une version prise en charge ; aucun environnement n'a été créé."
     }
     Write-Host "Prévalidation Python OK : version $($Python.Version) disponible via $($Python.Executable)."
     return
@@ -109,14 +109,22 @@ if (-not (Test-Path $VenvPython)) {
     throw "L'environnement .venv ne contient pas python.exe. Vérifie l'installation avant de relancer."
 }
 if (-not (Test-SupportedPython -Executable $VenvPython)) {
-    throw "La version Python existante dans .venv n'est pas prise en charge (3.10–3.14). L'environnement n'a pas été supprimé ; sauvegarde-le puis recrée-le avec une version compatible."
+    throw "La version Python existante dans .venv n'est pas prise en charge (3.10 à 3.14). L'environnement n'a pas été supprimé ; sauvegarde-le puis recrée-le avec une version compatible."
 }
 $VenvVersion = & $VenvPython -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>$null
 if ($LASTEXITCODE -ne 0) { throw "Impossible de déterminer la version Python de .venv." }
 Write-Host "Python JARVIS : $VenvVersion"
 
-& $VenvPython -c "import jarvis, agent_framework" 2>$null
-if ($LASTEXITCODE -ne 0) {
+# Windows PowerShell 5.1 turns redirected native stderr into a terminating error.
+$PackageReady = $false
+try {
+    & $VenvPython -c "import jarvis, agent_framework" 2>$null
+    $PackageReady = ($LASTEXITCODE -eq 0)
+}
+catch {
+    $PackageReady = $false
+}
+if (-not $PackageReady) {
     Write-Host "Installation ou réparation du paquet JARVIS Enterprise..."
     & $VenvPython -m pip install -e $Root
     if ($LASTEXITCODE -ne 0) { throw "L'installation de JARVIS Enterprise a échoué." }
@@ -138,11 +146,23 @@ Cette option télécharge et installe Hermes dans .runtime.
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
         throw "uv est requis pour installer Hermes. Installe uv, puis relance cette commande."
     }
-    $Bash = Get-Command bash -ErrorAction SilentlyContinue
-    if (-not $Bash) {
+    # Prefer Git Bash: a bare "bash" on Windows is often the WSL launcher.
+    $BashPath = $null
+    $GitRoot = Split-Path -Parent (Split-Path -Parent (Get-Command git).Source)
+    foreach ($Candidate in @(
+        (Join-Path $GitRoot "bin\bash.exe"),
+        (Join-Path $env:ProgramFiles "Git\bin\bash.exe")
+    )) {
+        if (Test-Path $Candidate) { $BashPath = $Candidate; break }
+    }
+    if (-not $BashPath) {
+        $Bash = Get-Command bash -ErrorAction SilentlyContinue
+        if ($Bash) { $BashPath = $Bash.Source }
+    }
+    if (-not $BashPath) {
         throw "Bash est requis pour scripts/setup_hermes.sh. Installe Git for Windows avec Git Bash, puis relance."
     }
-    & $Bash.Source (Join-Path $Root "scripts\setup_hermes.sh")
+    & $BashPath "scripts/setup_hermes.sh"
     if ($LASTEXITCODE -ne 0) { throw "L'installation Hermes a échoué. Consulte les messages ci-dessus." }
 }
 

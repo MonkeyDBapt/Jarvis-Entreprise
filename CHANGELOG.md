@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 0.2.1
+
+- `scripts/start_jarvis.ps1` se lance de nouveau avec Windows PowerShell 5.1, la version fournie avec Windows. Le fichier était lu avec le mauvais encodage, ce qui provoquait une erreur d'analyse (`ParserError`).
+- Le lanceur répare un environnement `.venv` incomplet au lieu de s'arrêter sur une erreur Python.
+- L'installation de Hermes utilise Git Bash même si WSL est présent sur le PC.
+
 ## 0.2.0
 
 ### Sécurité

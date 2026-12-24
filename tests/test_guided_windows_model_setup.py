@@ -11,7 +11,14 @@ SCRIPT = ROOT / "scripts" / "start_jarvis.ps1"
 class GuidedWindowsModelSetupTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.source = SCRIPT.read_text(encoding="utf-8")
+        cls.source = SCRIPT.read_text(encoding="utf-8-sig")
+
+    def test_powershell_scripts_are_readable_by_windows_powershell_5(self) -> None:
+        """Without a BOM, PowerShell 5.1 reads UTF-8 as ANSI and breaks strings."""
+        for script in ROOT.glob("scripts/**/*.ps1"):
+            with self.subTest(script=script.name):
+                raw = script.read_bytes()
+                self.assertTrue(raw.isascii() or raw.startswith(b"\xef\xbb\xbf"))
 
     def test_setup_actions_are_opt_in_switches(self) -> None:
         self.assertIn("[switch]$ConfigureModel", self.source)

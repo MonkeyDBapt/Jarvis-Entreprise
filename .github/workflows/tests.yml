@@ -98,13 +98,39 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e .
 
-      - name: Validate PowerShell installer syntax
+      # "powershell" is Windows PowerShell 5.1, the version shipped with Windows.
+      # It reads files differently from "pwsh", so both are checked.
+      - name: Validate PowerShell scripts (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $failed = $false
+          Get-ChildItem scripts -Recurse -Filter *.ps1 | ForEach-Object {
+            $tokens = $null; $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors) { $failed = $true; $errors | ForEach-Object { Write-Host "$($_.Extent.File):$($_.Extent.StartLineNumber) $($_.Message)" } }
+          }
+          if ($failed) { throw "PowerShell syntax errors." }
+          Write-Host "PowerShell $($PSVersionTable.PSVersion): syntax OK"
+
+      - name: Validate PowerShell scripts (PowerShell 7)
         shell: pwsh
         run: |
-          $scriptText = Get-Content scripts/start_jarvis.ps1 -Raw
-          [void][scriptblock]::Create($scriptText)
+          $failed = $false
+          Get-ChildItem scripts -Recurse -Filter *.ps1 | ForEach-Object {
+            $tokens = $null; $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors) { $failed = $true; $errors | ForEach-Object { Write-Host "$($_.Extent.File):$($_.Extent.StartLineNumber) $($_.Message)" } }
+          }
+          if ($failed) { throw "PowerShell syntax errors." }
+          Write-Host "PowerShell $($PSVersionTable.PSVersion): syntax OK"
 
-      - name: Execute non-mutating Python preflight
+      - name: Execute non-mutating Python preflight (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          .\scripts\start_jarvis.ps1 -CheckPythonOnly
+          if (Test-Path .venv) { throw "Python preflight must not create .venv." }
+
+      - name: Execute non-mutating Python preflight (PowerShell 7)
         shell: pwsh
         run: |
           .\scripts\start_jarvis.ps1 -CheckPythonOnly
@@ -120,3 +146,41 @@ jobs:
 
       - name: Run tests
         run: python -m unittest discover -s ./tests -p "test_*.py" -v
+
+  windows-launch:
+    name: Windows launcher end to end (PowerShell 5.1)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install and start JARVIS with an incomplete .venv
+        shell: powershell
+        run: |
+          # An empty .venv also covers the package repair path.
+          python -m venv .venv
+          $launcher = Start-Process powershell.exe -PassThru -NoNewWindow `
+            -RedirectStandardOutput launch.log -RedirectStandardError launch.err `
+            -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts\start_jarvis.ps1", "-InstallHermes"
+          $ready = $false
+          for ($i = 0; $i -lt 240 -and -not $launcher.HasExited; $i++) {
+            try {
+              $null = Invoke-RestMethod -Uri "http://127.0.0.1:8080/health" -TimeoutSec 2
+              $ready = $true
+              break
+            } catch { Start-Sleep -Seconds 5 }
+          }
+          if (-not $launcher.HasExited) { cmd /c "taskkill /PID $($launcher.Id) /T /F >nul 2>&1" }
+          Get-Content launch.log, launch.err -Tail 80
+          if (-not $ready) { throw "JARVIS did not become ready." }
+          Write-Host "JARVIS answered on /health."
+          exit 0
