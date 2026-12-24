@@ -999,6 +999,26 @@ class JarvisOrchestrator:
             except asyncio.CancelledError:
                 pass
 
+    def _relax_generated_plan(
+        self, plan: ExecutionPlan, task: AgentTask, request: OrchestrationRequest
+    ) -> ExecutionPlan:
+        """Keep a generated plan executable when it names agents that do not exist."""
+        plan, relaxed = self.resource_resolver.relax_unmatched(
+            plan,
+            required_capabilities=tuple(task.required_capabilities),
+            default_agent_id=request.agent_id,
+        )
+        if relaxed:
+            self.logger.log(
+                LogLevel.WARNING,
+                "Generated plan requested unavailable agents; using the available ones",
+                event="orchestration.plan_requirements_relaxed",
+                correlation_id=request.correlation_id,
+                task_id=request.task_id,
+                metadata={"step_ids": list(relaxed)},
+            )
+        return plan
+
     async def run(self, request: OrchestrationRequest) -> str:
         """Resolve control, agent and model, inject memory context, execute through MAF, and observe the operation."""
         started = datetime.now(timezone.utc)
@@ -1096,9 +1116,20 @@ class JarvisOrchestrator:
                     metadata={
                         **task.metadata,
                         "available_capabilities": available_capability_ids,
+                        "available_agents": [
+                            {
+                                "role": candidate.role,
+                                "capabilities": list(candidate.capabilities),
+                            }
+                            for candidate in candidate_agents
+                            if self.lifecycle.is_active(candidate.id)
+                        ],
                     },
                 )
+                declared_steps = bool(task.metadata.get("steps"))
                 plan = self.planner.plan(request.message, task=task)
+                if not declared_steps:
+                    plan = self._relax_generated_plan(plan, task, request)
                 if request.agent_id is None:
                     # For capability steps without an explicit agent, choose only
                     # an active agent already assigned and authorized for that capability.
@@ -1412,6 +1443,8 @@ class JarvisOrchestrator:
                             ) or "verification failed",
                             completed_results=tuple(completed),
                         )
+                        if not declared_steps:
+                            plan = self._relax_generated_plan(plan, task, request)
                         resolved_steps = {
                             item.id: item
                             for item in self.resource_resolver.resolve(
@@ -1454,7 +1487,11 @@ class JarvisOrchestrator:
                             )
                 if agent is None:
                     raise RuntimeError("Le plan ne contient aucune étape exécutable.")
-                result = "\n\n".join(f"[{step_id}]\n{output}" for step_id, output in completed)
+                if len(plan.steps) == 1 and plan.steps[0].prompt == plan.goal and plan.steps[0].capability_id is None:
+                    # No real plan was produced: the internal "[step-1]" label is noise.
+                    result = completed[0][1]
+                else:
+                    result = "\n\n".join(f"[{step_id}]\n{output}" for step_id, output in completed)
             else:
                 agent = self.resolve_agent(effective_request)
                 context = self.build_memory_context(effective_request)

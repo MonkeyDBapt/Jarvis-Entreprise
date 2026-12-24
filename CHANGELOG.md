@@ -1,0 +1,28 @@
+# Journal des versions
+
+## 0.2.0
+
+### Sécurité
+
+- L'API `/v1/*` refuse les requêtes venant d'un autre site web. Auparavant, une page ouverte dans le navigateur pouvait envoyer une demande à JARVIS sur `127.0.0.1` ou lire les conversations par DNS rebinding.
+- Nouvelle variable `JARVIS_TRUSTED_ORIGINS` pour autoriser explicitement l'adresse d'un proxy inverse ou d'un port redirigé.
+
+### Corrections
+
+- « Reprendre la mission » fonctionne : les agents déclarés sont enregistrés avant la reprise.
+- Un plan généré par le modèle ne fait plus échouer la demande lorsqu'il nomme un rôle, un pôle ou un agent inexistant. Les étapes de capacité restent soumises aux permissions.
+- Les derniers échanges de la session sont toujours fournis au modèle : une question de suivi comme « et pourquoi ? » conserve son contexte.
+- Après un délai dépassé, le processus Hermes s'arrête au lieu de continuer à consommer le fournisseur.
+- Messages clairs lorsque `uv` est absent, que le port est occupé ou que `JARVIS_PORT` est invalide.
+- Une réponse vide de Hermes n'affiche plus « None » ; une réponse sans plan n'affiche plus `[step-1]`.
+- L'historique des sessions dont l'identifiant contient des espaces ou des accents est de nouveau lisible.
+- `jarvis-session` propose `--help`, `--session-id`, `--model`, `--user-id` et `--project-id`, et survit à une requête en échec.
+
+### Interface
+
+- Une réponse n'apparaît plus dans la mauvaise conversation si l'on en change pendant le traitement.
+- Mise en forme Markdown sûre des réponses, bouton « Copier » et durée du traitement en cours.
+- Le message est conservé dans la zone de saisie en cas d'erreur.
+- L'absence du moteur Hermes est distinguée d'une API inaccessible.
+- Le nombre d'approbations en attente est visible depuis toutes les vues.
+- La zone de saisie reste à l'écran pendant les longues conversations ; dates et états des missions en français.

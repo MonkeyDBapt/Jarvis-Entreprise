@@ -14,6 +14,9 @@ from .config import hermes_dir as configured_hermes_dir, uv_executable as config
 
 DEFAULT_CHAT_TIMEOUT_SECONDS = 300.0
 MAX_CONFIGURED_CHAT_TIMEOUT_SECONDS = 3600.0
+# On timeout only the ``uv`` launcher is killed. The bridge therefore stops itself
+# shortly after the same deadline instead of continuing to consume the provider.
+BRIDGE_DEADLINE_GRACE_SECONDS = 2.0
 
 
 def _configured_chat_timeout() -> float:
@@ -85,6 +88,7 @@ class HermesAdapter:
         # Windows active code page so accented text and multiline prompts survive.
         env["PYTHONUTF8"] = "1"
         env["PYTHONIOENCODING"] = "utf-8"
+        env["JARVIS_BRIDGE_DEADLINE_SECONDS"] = str(timeout + BRIDGE_DEADLINE_GRACE_SECONDS)
         try:
             completed = subprocess.run(
                 [
@@ -105,6 +109,11 @@ class HermesAdapter:
                 timeout=timeout,
                 check=False,
             )
+        except FileNotFoundError as exc:
+            raise RuntimeError(
+                f"L'exécutable uv est introuvable ({self.uv_executable}). Installez uv "
+                "ou définissez JARVIS_UV avec son chemin complet."
+            ) from exc
         except subprocess.TimeoutExpired as exc:
             raise TimeoutError("La découverte du catalogue Hermes a dépassé le délai imparti.") from exc
         if completed.returncode != 0:
@@ -185,6 +194,7 @@ class HermesAdapter:
         # Windows active code page so accented text and multiline prompts survive.
         env["PYTHONUTF8"] = "1"
         env["PYTHONIOENCODING"] = "utf-8"
+        env["JARVIS_BRIDGE_DEADLINE_SECONDS"] = str(effective_timeout + BRIDGE_DEADLINE_GRACE_SECONDS)
 
         try:
             completed = subprocess.run(
@@ -206,6 +216,11 @@ class HermesAdapter:
                 timeout=effective_timeout,
                 check=False,
             )
+        except FileNotFoundError as exc:
+            raise RuntimeError(
+                f"L'exécutable uv est introuvable ({self.uv_executable}). Installez uv "
+                "ou définissez JARVIS_UV avec son chemin complet."
+            ) from exc
         except subprocess.TimeoutExpired as exc:
             raise TimeoutError(
                 f"Le runtime Hermes n'a pas répondu après {effective_timeout:g} secondes. "
@@ -223,4 +238,7 @@ class HermesAdapter:
             result = json.loads(completed.stdout)
         except json.JSONDecodeError as exc:
             raise RuntimeError("Réponse Hermes invalide: sortie non JSON") from exc
-        return str(result.get("final_response", ""))
+        if not isinstance(result, dict):
+            raise RuntimeError("Réponse Hermes invalide: objet JSON attendu")
+        response = result.get("final_response")
+        return "" if response is None else str(response)

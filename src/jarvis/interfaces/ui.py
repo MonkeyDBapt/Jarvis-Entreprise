@@ -1469,6 +1469,7 @@ _STATIC_ASSETS = {
     "css/app.css": "text/css; charset=utf-8",
     "js/api.js": "text/javascript; charset=utf-8",
     "js/app.js": "text/javascript; charset=utf-8",
+    "js/markdown.js": "text/javascript; charset=utf-8",
     "js/views/missions.js": "text/javascript; charset=utf-8",
     "js/views/organization.js": "text/javascript; charset=utf-8",
     "js/views/resources.js": "text/javascript; charset=utf-8",

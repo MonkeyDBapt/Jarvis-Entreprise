@@ -19,6 +19,7 @@ class UiJavaScriptSyntaxTests(unittest.TestCase):
         assets = (
             "js/api.js",
             "js/app.js",
+            "js/markdown.js",
             "js/views/missions.js",
             "js/views/organization.js",
             "js/views/resources.js",

@@ -16,6 +16,15 @@ export function initMissionsView() {
     waiting_reconciliation: "Réconciliation requise", completed: "Terminée",
     failed: "Échec", cancelled: "Annulée", timed_out: "Délai dépassé"
   };
+  const stepLabels = {
+    pending: "En attente", running: "En cours", completed: "Terminée", failed: "Échec",
+    cancelled: "Annulée", waiting_approval: "Approbation requise", needs_revision: "À réviser",
+    needs_reconciliation: "Réconciliation requise"
+  };
+  const shortDate = (value) => {
+    const parsed = new Date(value || "");
+    return Number.isNaN(parsed.getTime()) ? String(value || "") : parsed.toLocaleString();
+  };
   let selectedId = null;
   let missions = [];
 
@@ -36,7 +45,7 @@ export function initMissionsView() {
       const button = make("button", "mission-row" + (mission.id === selectedId ? " selected" : ""));
       button.type = "button";
       const title = make("strong", "", mission.goal || "Mission sans titre");
-      const meta = make("small", "", (statusLabels[mission.status] || mission.status || "État inconnu") + " · " + (mission.updated_at || ""));
+      const meta = make("small", "", (statusLabels[mission.status] || mission.status || "État inconnu") + " · " + shortDate(mission.updated_at));
       button.append(title, meta);
       button.addEventListener("click", () => loadDetail(mission.id));
       list.append(button);
@@ -49,10 +58,11 @@ export function initMissionsView() {
     detail.replaceChildren(make("p", "muted small", "Chargement des détails…"));
     try {
       const [raw, eventData] = await Promise.all([api.mission(id), api.missionEvents(id)]);
+      if (selectedId !== id) return;
       const mission = raw.mission || raw;
       detail.replaceChildren();
       detail.append(make("h3", "detail-title", mission.goal || "Mission"));
-      detail.append(make("p", "detail-meta", "ID : " + mission.id + " · Statut : " + (statusLabels[mission.status] || mission.status) + " · Mise à jour : " + (mission.updated_at || "inconnue")));
+      detail.append(make("p", "detail-meta", "ID : " + mission.id + " · Statut : " + (statusLabels[mission.status] || mission.status) + " · Mise à jour : " + (shortDate(mission.updated_at) || "inconnue")));
       if (mission.error) detail.append(make("p", "message error", mission.error));
 
       const stepsTitle = make("h4", "detail-subheading", "Étapes");
@@ -61,7 +71,7 @@ export function initMissionsView() {
       for (const step of (mission.steps || [])) {
         const row = make("div", "step-row");
         row.append(make("strong", "", step.objective || step.id || "Étape"));
-        row.append(make("span", "badge", step.status || "inconnu"));
+        row.append(make("span", "badge", stepLabels[step.status] || step.status || "inconnu"));
         if (step.agent_id) row.append(make("p", "", "Agent : " + step.agent_id));
         if (step.error) row.append(make("p", "", "Erreur : " + step.error));
         if (step.depends_on?.length) row.append(make("p", "", "Dépendances : " + step.depends_on.join(", ")));
@@ -76,7 +86,7 @@ export function initMissionsView() {
       for (const event of (eventData.events || [])) {
         const row = make("div", "event-row");
         row.append(make("strong", "", event.event_type || event.type || "Événement"));
-        row.append(make("p", "", [event.created_at || event.timestamp || "", event.step_id || "", event.from_status && event.to_status ? event.from_status + " → " + event.to_status : "", event.actor_id ? "Acteur : " + event.actor_id : ""].filter(Boolean).join(" · ")));
+        row.append(make("p", "", [shortDate(event.created_at || event.timestamp), event.step_id || "", event.from_status && event.to_status ? event.from_status + " → " + event.to_status : "", event.actor_id ? "Acteur : " + event.actor_id : ""].filter(Boolean).join(" · ")));
         events.append(row);
       }
       if (!events.childElementCount) events.append(make("p", "muted small", "Aucun événement disponible."));
@@ -119,6 +129,7 @@ export function initMissionsView() {
       }
       detail.append(actions);
     } catch (error) {
+      if (selectedId !== id) return;
       showEmpty("Impossible de charger la mission : " + error.message);
     }
   }
