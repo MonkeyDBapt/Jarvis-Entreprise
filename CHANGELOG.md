@@ -1,5 +1,16 @@
 # Journal des versions
 
+## 0.3.1
+
+- JARVIS répond avec un petit modèle Ollama sur un PC sans carte graphique. Hermes envoyait environ 12 000 tokens d'instructions et d'outils à chaque message, alors qu'Ollama n'en accepte souvent que 4 096. Quand le contexte servi est inférieur à 32 768 tokens, JARVIS passe en profil allégé : sans les outils de Hermes et sans réflexion préalable du modèle.
+- Nouvelle variable `JARVIS_HERMES_PROFILE` (`auto`, `light` ou `full`) pour forcer un profil.
+- Une erreur de Hermes n'est plus affichée comme une réponse, et `jarvis.doctor --live` ne la compte plus comme un succès.
+- Messages précis quand Ollama est fermé, que le modèle est absent, que le contexte est trop petit ou qu'aucun modèle n'est configuré.
+- Les modèles ajoutés par `discover-ollama` fonctionnent même si Hermes n'a pas de configuration globale.
+- Les accents cassés (« systÃ¨me ») des anciennes conversations sont réparés à la lecture, sans modifier la base. Ils n'influencent plus les nouvelles réponses. Les échanges avec Hermes ne dépendent plus de l'encodage de Windows.
+- Un serveur resté ouvert pendant une mise à jour garde son interface complète, au lieu de mélanger deux versions.
+- Si l'interface ne démarre pas, la page l'explique au lieu de se recharger sans envoyer le message.
+
 ## 0.3.0
 
 ### Interface

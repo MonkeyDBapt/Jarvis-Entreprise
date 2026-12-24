@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 from importlib.resources import files
 
 INTERFACE_ID = "ui"
@@ -1485,6 +1486,7 @@ def render() -> str:
     return content_bytes().decode("utf-8")
 
 
+@lru_cache(maxsize=None)
 def content_bytes() -> bytes:
     """Return the packaged UI document encoded for HTTP transport."""
     try:
@@ -1498,6 +1500,7 @@ def legacy_content_bytes() -> bytes:
     return _HTML.encode("utf-8")
 
 
+@lru_cache(maxsize=None)
 def static_asset(asset_path: str) -> tuple[str, bytes]:
     """Read one allow-listed packaged frontend asset; never resolve arbitrary paths."""
     content_type = _STATIC_ASSETS.get(asset_path)
@@ -1507,7 +1510,14 @@ def static_asset(asset_path: str) -> tuple[str, bytes]:
     return content_type, data
 
 
+def preload() -> None:
+    """Keep the whole UI in memory, so updating the files never mixes two versions."""
+    content_bytes()
+    for asset_path in _STATIC_ASSETS:
+        static_asset(asset_path)
+
+
 __all__ = [
     "CONTENT_TYPE", "INTERFACE_ID", "content_bytes", "legacy_content_bytes",
-    "render", "static_asset",
+    "preload", "render", "static_asset",
 ]

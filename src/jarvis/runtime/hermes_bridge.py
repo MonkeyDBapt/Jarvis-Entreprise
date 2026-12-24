@@ -4,12 +4,136 @@
 from __future__ import annotations
 
 import contextlib
+import ipaddress
 import json
 import os
+import re
 import sys
 import threading
+import traceback
+from typing import Any
+from urllib.error import HTTPError
+from urllib.parse import urlsplit
+from urllib.request import ProxyHandler, Request, build_opener
 
 from run_agent import AIAgent
+
+
+# Hermes sends about 12,000 tokens of instructions and tools with every request.
+# Below this served context, only the light profile leaves room for an answer.
+FULL_PROFILE_MIN_CONTEXT = 32_768
+# Tokens kept free in the light profile for Hermes instructions and the answer.
+LIGHT_PROFILE_RESERVED_TOKENS = 1_600
+CHARACTERS_PER_TOKEN = 3
+MODEL_LOAD_TIMEOUT_SECONDS = 240
+PROFILES = {"auto", "light", "full"}
+_MEMORY_BLOCK = re.compile(
+    r"(<jarvis_memory_context>\n)(.*?)(\n</jarvis_memory_context>\n\n)", re.DOTALL
+)
+
+
+class BridgeFailure(Exception):
+    """Failure described by a code that is safe to show outside this process."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def _is_local_endpoint(base_url: str | None) -> bool:
+    try:
+        host = urlsplit(base_url or "").hostname or ""
+    except ValueError:
+        return False
+    if host == "localhost":
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_private
+
+
+def _ollama_call(url: str, body: dict[str, Any] | None, timeout: float) -> dict[str, Any]:
+    data = None if body is None else json.dumps(body).encode("utf-8")
+    request = Request(url, data=data, headers={"Content-Type": "application/json"})
+    # A system proxy must never receive requests meant for a local server.
+    with build_opener(ProxyHandler({})).open(request, timeout=timeout) as response:
+        payload = json.load(response)
+    return payload if isinstance(payload, dict) else {}
+
+
+def _loaded_context(root: str, model: str) -> int | None:
+    names = {model, model if ":" in model else f"{model}:latest"}
+    for item in _ollama_call(f"{root}/api/ps", None, 5).get("models") or []:
+        if isinstance(item, dict) and names & {item.get("name"), item.get("model")}:
+            context = item.get("context_length")
+            return context if isinstance(context, int) and context > 0 else None
+    return None
+
+
+def _served_ollama_context(base_url: str, model: str) -> int | None:
+    """Return the context Ollama really serves, or None when it cannot be known.
+
+    Ollama ignores ``num_ctx`` on its OpenAI-compatible route, so the size announced
+    by the model says nothing about the size in use. Only a loaded model reports it.
+    """
+    parsed = urlsplit(base_url)
+    root = f"{parsed.scheme}://{parsed.netloc}"
+    try:
+        if not isinstance(_ollama_call(f"{root}/api/tags", None, 5).get("models"), list):
+            return None
+    except HTTPError:
+        return None  # Another local server (LM Studio, llama.cpp, vLLM).
+    except ValueError:
+        return None
+    except OSError as exc:
+        raise BridgeFailure("unreachable") from exc
+    try:
+        context = _loaded_context(root, model)
+        if context is None:
+            # An empty request only loads the model, with the settings chat will use.
+            _ollama_call(f"{root}/api/generate", {"model": model}, MODEL_LOAD_TIMEOUT_SECONDS)
+            context = _loaded_context(root, model)
+        return context
+    except HTTPError as exc:
+        if exc.code == 404:
+            raise BridgeFailure("model_missing") from exc
+        return None
+    except (OSError, ValueError):
+        return None
+
+
+def _fit_light_message(message: str, context: int | None) -> str:
+    """Shorten recalled memories, never the user's own words, to fit a small context."""
+    match = _MEMORY_BLOCK.search(message)
+    if match is None or context is None:
+        return message
+    budget = max(0, context - LIGHT_PROFILE_RESERVED_TOKENS) * CHARACTERS_PER_TOKEN
+    excess = len(message) - budget
+    if excess <= 0:
+        return message
+    kept = match.group(2)[: max(0, len(match.group(2)) - excess)]
+    block = f"{match.group(1)}{kept}{match.group(3)}" if kept.strip() else ""
+    return message[: match.start()] + block + message[match.end() :]
+
+
+def _failure_code(text: str) -> str:
+    """Classify provider text without ever forwarding it."""
+    lowered = text.lower()
+    for code, markers in (
+        ("context", ("context length", "context size", "context window", "runtime context", "context_length")),
+        ("not_configured", ("no llm provider configured", "no api key was found")),
+        ("credentials", ("http 401", "http 403", "invalid api key", "unauthorized")),
+        ("quota", ("http 402", "http 429", "rate limit", "credits exhausted")),
+        ("model_missing", ("http 404", "model not found")),
+        ("timeout", ("timed out", "timeout")),
+        ("unreachable", ("connection error", "connection refused", "connecterror")),
+    ):
+        if any(marker in lowered for marker in markers):
+            return code
+    return "unknown"
+
 
 
 def _start_deadline_watchdog() -> None:
@@ -23,6 +147,41 @@ def _start_deadline_watchdog() -> None:
     watchdog = threading.Timer(seconds, os._exit, args=(124,))
     watchdog.daemon = True
     watchdog.start()
+
+
+def _chat(request: dict[str, Any], agent_kwargs: dict[str, Any]) -> dict[str, Any]:
+    message = request["message"]
+    base_url = agent_kwargs["base_url"]
+    profile = os.environ.get("JARVIS_HERMES_PROFILE", "auto").strip().lower() or "auto"
+    if profile not in PROFILES:
+        raise BridgeFailure("profile")
+    context = None
+    if profile != "full" and agent_kwargs["model"] and _is_local_endpoint(base_url):
+        context = _served_ollama_context(base_url, agent_kwargs["model"])
+    if profile == "light" or (
+        profile == "auto" and context is not None and context < FULL_PROFILE_MIN_CONTEXT
+    ):
+        agent_kwargs |= {
+            "enabled_toolsets": [],
+            "skip_context_files": True,
+            "skip_memory": True,
+            # Reasoning can fill a small context before the answer starts.
+            "reasoning_config": {"enabled": False},
+        }
+        message = _fit_light_message(message, context)
+    with contextlib.redirect_stdout(sys.stderr):
+        result = AIAgent(**agent_kwargs).run_conversation(
+            user_message=message,
+            task_id=request.get("task_id"),
+        )
+    if result.get("failed") is True:
+        # Hermes puts its own error text in final_response: it is not an answer.
+        print(result.get("error"), file=sys.stderr)
+        raise BridgeFailure(_failure_code(f"{result.get('error')} {result.get('final_response')}"))
+    return {
+        "final_response": result.get("final_response", ""),
+        "messages": result.get("messages", []),
+    }
 
 
 def main() -> int:
@@ -127,17 +286,18 @@ def main() -> int:
         "base_url": base_url,
         "api_mode": api_mode,
     }
-    agent = AIAgent(**agent_kwargs)
-    with contextlib.redirect_stdout(sys.stderr):
-        result = agent.run_conversation(
-            user_message=request["message"],
-            task_id=request.get("task_id"),
-        )
-    json.dump(
-        {"final_response": result.get("final_response", ""), "messages": result.get("messages", [])},
-        sys.stdout,
-        ensure_ascii=False,
-    )
+    if base_url_override and _is_local_endpoint(base_url) and base_url != model_config.get("base_url"):
+        # Hermes ignores an explicit endpoint without a key, even a local one that needs none.
+        agent_kwargs["api_key"] = "no-key-required"
+    try:
+        response = _chat(request, agent_kwargs)
+    except Exception as exc:
+        traceback.print_exc(file=sys.stderr)
+        code = exc.code if isinstance(exc, BridgeFailure) else _failure_code(str(exc))
+        json.dump({"failure": code}, sys.stdout)
+        return 1
+    # Escaped JSON is pure ASCII: no Windows code page can alter accents on the way.
+    json.dump(response, sys.stdout)
     return 0
 
 

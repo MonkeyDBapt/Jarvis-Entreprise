@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from jarvis.runtime import HermesAdapter, data_dir
+from jarvis.runtime import HermesAdapter, HermesChatError, data_dir
 from jarvis.intelligence import ModelCapability, load_model_registry, model_config_path
 
 
@@ -87,6 +87,8 @@ def check_hermes(
             f"live provider probe timed out after {timeout:g}s; check the provider availability "
             "or increase --timeout"
         )
+    except HermesChatError as exc:
+        return False, f"live provider probe failed: {exc}"
     except Exception as exc:
         # Hermes/provider stderr can contain credentials or private endpoint details.
         # Keep diagnostics actionable without copying raw provider output to the terminal.

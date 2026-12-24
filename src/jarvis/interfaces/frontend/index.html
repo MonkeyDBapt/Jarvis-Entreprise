@@ -56,7 +56,8 @@
             </ul>
           </div>
         </div>
-        <form id="request-form" class="composer">
+        <form id="request-form" class="composer" method="dialog">
+          <p id="boot-error" class="notice boot-error" role="alert">L’interface n’a pas pu démarrer. Fermez toutes les fenêtres JARVIS, relancez-le, puis rechargez cette page.</p>
           <p id="model-note" class="notice" hidden></p>
           <div class="composer-box">
             <textarea id="message-input" rows="1" maxlength="20000" placeholder="Écrivez votre demande à JARVIS" aria-label="Message à JARVIS" required></textarea>

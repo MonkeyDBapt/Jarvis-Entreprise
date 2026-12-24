@@ -62,6 +62,8 @@ class HermesBridgeConfigTests(unittest.TestCase):
                 "hermes_cli.auth": hermes_auth,
                 "hermes_cli.models": hermes_models,
             }),
+            # These cases only cover configuration: no local model server is probed.
+            patch.dict("os.environ", {"JARVIS_HERMES_PROFILE": "full"}),
             patch("sys.stdin", stdin),
             patch("sys.stdout", stdout),
             patch("sys.stderr", io.StringIO()),
