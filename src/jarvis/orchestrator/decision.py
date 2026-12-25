@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING
@@ -53,13 +54,22 @@ class Decision:
 class DecisionEngine:
     """Infer task requirements and select direct execution or planning."""
 
-    _PLAN_MARKERS = (
-        "étapes", "etapes", "étape", "etape", "puis", "ensuite",
-        "d'abord", "dabord", "premièrement", "premierement",
-        "deuxièmement", "deuxiemement", "planifie", "planifier",
-        "organise", "organiser", "workflow", "processus",
-        "steps", "then", "after that", "first", "second", "plan",
-    )
+    # A plan costs at least one more model call, so a word such as "plan" or
+    # "processus" is not enough: the message must order several actions.
+    _PLAN_ORDERS = frozenset((
+        "planifie", "organise", "decoupe", "decompose", "plan", "organize", "schedule",
+    ))
+    _SEQUENCE_WORDS = frozenset(("puis", "ensuite", "enfin", "then", "finally"))
+    _ACTIONS = frozenset((
+        "ajoute", "analyse", "calcule", "cherche", "choisis", "classe", "compare", "construis",
+        "convertis", "corrige", "cree", "developpe", "donne", "ecris", "enregistre", "envoie",
+        "evalue", "explique", "extrais", "fais", "genere", "identifie", "lis", "liste", "mets",
+        "prepare", "propose", "publie", "recherche", "redige", "resume", "synthetise", "teste",
+        "traduis", "trie", "trouve", "verifie",
+        "ecrive", "choisisse", "construise", "convertisse", "extraye", "lise", "mette", "traduise",
+        "add", "analyze", "check", "create", "fix", "list", "prepare", "review", "send",
+        "summarize", "test", "translate", "verify", "write",
+    ))
     _REASONING_MARKERS = (
         "raisonne", "raisonnement", "en profondeur", "preuve",
         "démonstration", "demonstration", "mathématique", "mathematique",
@@ -79,6 +89,29 @@ class DecisionEngine:
     def _contains_marker(cls, text: str, markers: tuple[str, ...]) -> bool:
         normalized = f" {cls._tokens(text)} "
         return any(f" {cls._tokens(marker)} " in normalized for marker in markers)
+
+    @classmethod
+    def _orders_several_actions(cls, text: str) -> bool:
+        """Whether the message asks to plan, or chains actions ("analyse…, puis vérifie…")."""
+        if text.rstrip().endswith("?"):
+            return False
+        plain = "".join(
+            character for character in unicodedata.normalize("NFD", text.casefold())
+            if not unicodedata.combining(character)
+        )
+        # "Vérifiez" and "vérifie" are the same order.
+        words = [
+            word[:-1] if word.endswith("ez") else word
+            for word in re.findall(r"[^\W\d_]+", plain)
+        ]
+        return bool(words) and (
+            words[0] in cls._PLAN_ORDERS
+            or any(phrase in " ".join(words) for phrase in ("etape par etape", "step by step"))
+            or any(
+                word in cls._SEQUENCE_WORDS and following in cls._ACTIONS
+                for word, following in zip(words, words[1:])
+            )
+        )
 
     def decide(
         self,
@@ -112,9 +145,9 @@ class DecisionEngine:
             mode = DecisionMode.PLAN
             reason = "task contains structured execution requirements"
             planning_required = True
-        elif self._contains_marker(objective, self._PLAN_MARKERS):
+        elif self._orders_several_actions(objective):
             mode = DecisionMode.PLAN
-            reason = "request contains explicit multi-step or planning intent"
+            reason = "request orders several actions or a plan"
             planning_required = True
         else:
             mode = DecisionMode.DIRECT
