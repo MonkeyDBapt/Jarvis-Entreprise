@@ -38,7 +38,13 @@ function setChatStatus(message) {
   byId("chat-status").textContent = message;
 }
 
-function addMessage(role, content) {
+function modelNote(model) {
+  if (!model?.name) return "";
+  const place = model.name + (model.online ? ", en ligne" : ", en local");
+  return model.replaces ? place + ". " + model.replaces + " n’a pas répondu." : place;
+}
+
+function addMessage(role, content, note) {
   const text = String(content || "");
   if (!text) return;
   byId("chat-empty").hidden = true;
@@ -49,6 +55,7 @@ function addMessage(role, content) {
     body.classList.add("markdown");
     body.append(renderMarkdown(text));
     message.append(body, copyButton(text));
+    if (note) message.append(make("span", "message-model", note));
   } else {
     body.textContent = text;
     message.append(body);
@@ -246,7 +253,7 @@ async function loadModelsAndAgents() {
         groups.set(provider, group);
         modelSelect.append(group);
       }
-      const option = new Option(model.name || model.id, model.id);
+      const option = new Option((model.name || model.id) + (model.online ? " (en ligne)" : ""), model.id);
       groups.get(provider).append(option);
     }
     byId("model-note").hidden = true;
@@ -334,7 +341,7 @@ async function sendMessage(event) {
     if (sessionId === request.sessionId) {
       hidePending();
       if (restoreTicket === request.ticket) {
-        addMessage("assistant", answer || "JARVIS a terminé la requête sans texte de réponse.");
+        addMessage("assistant", answer || "JARVIS a terminé la requête sans texte de réponse.", modelNote(result.payload?.model));
       } else {
         // The user left and came back meanwhile: the saved history is the reference.
         await restoreSession();

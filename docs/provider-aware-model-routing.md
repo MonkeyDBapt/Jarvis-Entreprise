@@ -18,6 +18,17 @@ Pour chaque modèle, le questionnaire accepte :
 
 Laisser les trois champs vides préserve les valeurs par défaut de Hermes. Ces paramètres ne doivent jamais contenir de clé API ou de mot de passe. Les identifiants et secrets restent gérés par la configuration sécurisée de Hermes ou par son environnement.
 
+## Modèle local et modèle en ligne
+
+Un modèle est « en ligne » quand sa `base_url` ne désigne ni ce PC ni le réseau privé, ou, sans `base_url`, quand son `hermes_provider` est un service distant. Un modèle sans aucun de ces champs utilise le réglage global de Hermes et n'est pas signalé comme en ligne dans la liste ; la mention sous la réponse, elle, vient de l'endpoint réellement utilisé.
+
+- **Modèle : auto** ne choisit jamais un modèle en ligne tant qu'un autre modèle est déclaré, y compris après un échec.
+- **Modèle en ligne choisi dans la liste** : s'il échoue, un modèle non signalé en ligne prend le relais.
+- Aucun relais n'a lieu si un outil autorisé a pu agir avant l'échec.
+- Sans clé configurée pour le service en ligne, Hermes peut ignorer sa `base_url` et appeler l'endpoint global. La mention sous la réponse le montre : elle affiche alors « en local » si cet endpoint est local.
+
+Pour deux niveaux, importe le modèle local avec `discover-ollama`, puis ajoute le modèle en ligne avec `configure`.
+
 ## Schéma JSON
 
 ```json

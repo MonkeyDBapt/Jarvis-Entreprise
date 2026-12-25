@@ -12,7 +12,7 @@ from jarvis.core import (
     load_custom_agent_definitions,
     load_organization_manifest,
 )
-from jarvis.core.run_control import RunCancelled
+from jarvis.core.run_control import RunCancelled, current_run
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.integrations import ToolEnvironment, build_tool_environment
 from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextMemory
@@ -223,7 +223,7 @@ class ProcessingPipeline:
 
         return InterfaceOutput(
             interface_id=value.interface_id,
-            payload={"response": response},
+            payload={"response": response, **_model_used()},
             request_id=value.request_id,
             correlation_id=value.correlation_id,
             session_id=value.session_id,
@@ -247,6 +247,15 @@ class ProcessingPipeline:
                 close = getattr(self.user_context, "close", None)
                 if callable(close):
                     close()
+
+
+def _model_used() -> dict[str, object]:
+    """Describe the model that answered, when the runtime reported it."""
+    run = current_run()
+    if run is None or run.answered_by is None:
+        return {}
+    replaced = {"replaces": run.replaced_model} if run.replaced_model else {}
+    return {"model": run.answered_by | replaced}
 
 
 class _StaticMemoryContextInjector:

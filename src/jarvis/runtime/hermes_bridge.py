@@ -302,6 +302,9 @@ def _chat(request: dict[str, Any], agent_kwargs: dict[str, Any]) -> dict[str, An
         "messages": result.get("messages", []),
         "tool_calls": tool_calls,
         "light": light,
+        # Read on the agent: Hermes may itself have switched to another model.
+        "model": str(getattr(agent, "model", None) or agent_kwargs["model"] or ""),
+        "online": not _is_local_endpoint(str(getattr(agent, "base_url", None) or base_url or "")),
     }
 
 

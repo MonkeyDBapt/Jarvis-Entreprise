@@ -53,7 +53,11 @@ class ModelRouter:
         request: ModelSelectionRequest,
         controls: ModelControlConstraints | None = None,
     ) -> ModelSelectionResult:
-        """Select the first non-excluded model satisfying routing and controls."""
+        """Select the first non-excluded model satisfying routing and controls.
+
+        An online model is never picked by itself while the registry holds another one:
+        messages leave the local network only when the owner chooses that model.
+        """
         if controls is not None:
             controls.validate_selection(request)
 
@@ -65,16 +69,22 @@ class ModelRouter:
                 controls.validate(model)
             return ModelSelectionResult(model=model, reason="explicit_model_id")
 
+        models = self._registry.list()
+        offline = [model for model in models if not model.online]
         candidates = [
             model
-            for model in self._registry.list()
+            for model in offline or models
             if self._matches(model, request) and not self._is_excluded(model, request)
         ]
         if controls is not None:
             candidates = [model for model in candidates if self._satisfies_controls(model, controls)]
 
         if not candidates:
-            raise LookupError("Aucun modèle enregistré ne satisfait les contraintes de sélection.")
+            hint = (
+                " Vous pouvez choisir vous-même un modèle en ligne dans la liste."
+                if offline and len(offline) < len(models) else ""
+            )
+            raise LookupError("Aucun modèle enregistré ne satisfait les contraintes de sélection." + hint)
 
         reason = "fallback_constraint_match" if request.has_exclusions else "constraint_match"
         return ModelSelectionResult(model=candidates[0], reason=reason)
