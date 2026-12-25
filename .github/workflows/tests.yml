@@ -80,6 +80,9 @@ jobs:
           print("Hermes runtime readiness OK")
           PY
 
+      - name: Check that Hermes tools follow JARVIS permissions
+        run: python tests/hermes_tools_check.py
+
   windows:
     name: Windows compatibility (Python 3.12)
     runs-on: windows-latest
@@ -196,4 +199,10 @@ jobs:
         shell: powershell
         run: |
           .\.venv\Scripts\python.exe tests\hermes_accents_check.py
+          exit $LASTEXITCODE
+
+      - name: Check that Hermes tools follow JARVIS permissions
+        shell: powershell
+        run: |
+          .\.venv\Scripts\python.exe tests\hermes_tools_check.py
           exit $LASTEXITCODE

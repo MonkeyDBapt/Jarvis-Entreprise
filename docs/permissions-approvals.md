@@ -60,6 +60,30 @@ Deux types sont distingués :
 
 L'approbation est liée à la combinaison exacte sujet/action/ressource/périmètre. Une approbation d'action ne peut être que ponctuelle. Une demande approuvée ne relance jamais automatiquement l'opération : l'appelant doit la soumettre à nouveau. Les agents peuvent demander une approbation, mais ne peuvent pas la décider ; la décision requiert la preuve locale du propriétaire et une confirmation interactive. Les mutations persistantes `allow` et `revoke` exigent elles aussi cette preuve propriétaire. Le runtime ne conserve que l'empreinte du jeton dans le contrôleur et ne publie pas le jeton dans l'orchestrateur. L'agent opérationnel prépare et affecte les capacités, mais ne crée aucun droit.
 
+## Outils de Hermes
+
+Hermes possède ses propres outils. Sans permission, JARVIS ne lui laisse que la recherche web. Quatre groupes s'ouvrent par agent, avec l'action `execute` :
+
+| Ressource | Effet |
+|---|---|
+| `hermes:terminal` | Commandes sur le PC. Celles que Hermes classe dangereuses restent refusées. |
+| `hermes:file` | Lecture et modification de tous les fichiers accessibles au compte. |
+| `hermes:browser` | Navigation et actions dans des pages web. |
+| `hermes:code_execution` | Exécution de programmes. Lève aussi le refus des commandes dangereuses. |
+
+L'écran Sécurité les ouvre pour `jarvis-assistant`. Pour un agent personnalisé, crée la permission avec son identifiant :
+
+```bash
+jarvis-permissions grant custom/analyste execute hermes:file --subject-type principal
+```
+
+Limites à connaître :
+
+- ces outils agissent avec les droits du compte Windows, sans bac à sable. Le terminal, les fichiers et l'exécution de code donnent aussi accès au dossier `.data/`, donc au jeton propriétaire. Ne les ouvre que pour une tâche précise ;
+- une configuration Hermes avec `approvals.mode: off` ou `approvals.single_query_mode: approve` supprime le refus des commandes dangereuses ;
+- l'audit est écrit à la fin de la réponse. Si le délai est dépassé, il garde les permissions utilisées mais pas la liste des outils appelés ;
+- un modèle servi par un agent externe (Codex app-server, Copilot ACP) utilise ses propres outils : JARVIS le refuse tant que `hermes:terminal` n'est pas accordé.
+
 ## Commandes locales
 
 Après installation du paquet :

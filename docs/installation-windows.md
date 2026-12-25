@@ -53,9 +53,9 @@ La valeur configurée doit être comprise entre 1 et 3 600 secondes. Si une requ
 
 ### Petit modèle Ollama sans carte graphique
 
-Hermes envoie environ 12 000 tokens d'instructions et d'outils avec chaque message. Sur un PC sans carte graphique, Ollama n'accepte souvent que 4 096 tokens. JARVIS lit le contexte réellement servi par Ollama et passe en **profil allégé** sous 32 768 tokens : les réponses arrivent, mais Hermes n'utilise plus ses outils (web, fichiers, terminal).
+Hermes envoie environ 12 000 tokens d'instructions et d'outils avec chaque message. Sur un PC sans carte graphique, Ollama n'accepte souvent que 4 096 tokens. JARVIS lit le contexte réellement servi par Ollama et passe en **profil allégé** sous 32 768 tokens : les réponses arrivent, mais Hermes n'utilise plus aucun outil, même ceux ouverts dans l'écran Sécurité.
 
-Pour retrouver les outils, augmente « Context length » dans les réglages d'Ollama (32 768 ou plus) si le PC a assez de mémoire. La variable `JARVIS_HERMES_PROFILE` force un profil : `auto` (par défaut), `light` ou `full`.
+Pour retrouver la recherche web et les outils que tu as ouverts, augmente « Context length » dans les réglages d'Ollama (32 768 ou plus) si le PC a assez de mémoire. La variable `JARVIS_HERMES_PROFILE` force un profil : `auto` (par défaut), `light` ou `full`.
 
 ### Combinaison possible
 

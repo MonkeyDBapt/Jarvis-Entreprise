@@ -136,12 +136,57 @@ class ResolvedAgentRequest:
     resolved_api_mode: str | None = None
 
 
+# Hermes tool groups the owner can grant to an agent, as "execute" on "hermes:<group>".
+HERMES_TOOL_GROUPS = ("terminal", "file", "browser", "code_execution")
+
+
 class HermesExecutor(Executor):
     """MAF executor that delegates execution to a JARVIS runtime interface."""
 
-    def __init__(self, runtime: AgentRuntime | None = None, *, id: str = "hermes") -> None:
+    def __init__(
+        self,
+        runtime: AgentRuntime | None = None,
+        *,
+        id: str = "hermes",
+        security_controller: SecurityController | None = None,
+        audit_recorder: AuditRecorder | None = None,
+    ) -> None:
         super().__init__(id=id)
         self.runtime = runtime or HermesAdapter()
+        self.security_controller = security_controller
+        self.audit_recorder = audit_recorder
+
+    def _granted_tool_groups(self, agent_id: str) -> list[str]:
+        """Return the Hermes tool groups the owner granted to this agent, and log their use."""
+        controller = self.security_controller
+        granted: list[str] = []
+        for group in HERMES_TOOL_GROUPS if controller is not None else ():
+            resource = f"hermes:{group}"
+            if not controller.is_allowed(agent_id, "execute", resource):
+                continue
+            try:
+                controller.authorize(agent_id, "execute", resource)
+            except PermissionError:
+                continue  # Revoked, expired or consumed since the check.
+            granted.append(group)
+        return granted
+
+    def _record_tool_call(self, request: ResolvedAgentRequest, name: str, allowed: bool) -> None:
+        if self.audit_recorder is None:
+            return
+        self.audit_recorder.record(
+            AuditEvent.new(
+                AuditEventType.COMPLETED if allowed else AuditEventType.DENIED,
+                "hermes.tool",
+                "hermes",
+                agent_id=request.agent.id,
+                task_id=request.request.task_id,
+                correlation_id=request.request.correlation_id,
+                trace_id=request.request.trace_id,
+                outcome="executed" if allowed else "denied",
+                metadata={"resource": name},
+            )
+        )
 
     @handler
     async def execute_request(
@@ -187,7 +232,15 @@ class HermesExecutor(Executor):
             runtime_kwargs["base_url"] = request.resolved_base_url
         if request.resolved_api_mode is not None:
             runtime_kwargs["api_mode"] = request.resolved_api_mode
-        response = await asyncio.to_thread(self.runtime.chat, message, **runtime_kwargs)
+        tool_calls: list[tuple[str, bool]] = []
+        if getattr(self.runtime, "controls_tools", False) is True:
+            runtime_kwargs["toolsets"] = self._granted_tool_groups(request.agent.id)
+            runtime_kwargs["on_tool_call"] = lambda name, allowed: tool_calls.append((name, allowed))
+        try:
+            response = await asyncio.to_thread(self.runtime.chat, message, **runtime_kwargs)
+        finally:
+            for name, allowed in tool_calls:
+                self._record_tool_call(request, name, allowed)
         await ctx.yield_output(response)
 
 
@@ -292,7 +345,11 @@ class JarvisOrchestrator:
         self._register_observability_metrics()
         self._register_health_checks()
 
-        self.hermes_executor = HermesExecutor(runtime)
+        self.hermes_executor = HermesExecutor(
+            runtime,
+            security_controller=self.security_controller,
+            audit_recorder=self.audit_recorder,
+        )
         self.planner = planner or RuntimePlanner(self.hermes_executor.runtime)
         self.decision_engine = DecisionEngine()
         self.resource_resolver = ResourceResolver(self.coordinator)
@@ -447,7 +504,11 @@ class JarvisOrchestrator:
                 # workflow/executor per invocation so independent agent steps can
                 # run concurrently without sharing mutable workflow state.
                 workflow = WorkflowBuilder(
-                    start_executor=HermesExecutor(self.hermes_executor.runtime)
+                    start_executor=HermesExecutor(
+                        self.hermes_executor.runtime,
+                        security_controller=self.security_controller,
+                        audit_recorder=self.audit_recorder,
+                    )
                 ).build()
                 return await workflow.run(
                     ResolvedAgentRequest(

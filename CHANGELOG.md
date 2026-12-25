@@ -1,5 +1,15 @@
 # Journal des versions
 
+## 0.3.2
+
+### Sécurité
+
+- Les outils de Hermes passent sous le contrôle des permissions de JARVIS. Auparavant, avec un fournisseur en ligne ou un grand contexte, le modèle pouvait lancer des commandes, modifier des fichiers ou exécuter du code sans autorisation ni trace.
+- Seule la recherche web reste disponible par défaut. Le terminal, les fichiers, le navigateur et l'exécution de code s'ouvrent dans l'écran Sécurité, pour une heure ou sans limite, et se referment à tout moment.
+- Même avec le terminal ouvert, les commandes que Hermes juge dangereuses sont refusées. Seule l'ouverture de l'exécution de code lève ce refus.
+- Le journal d'audit indique chaque outil appelé par le modèle, exécuté ou refusé. Les arguments n'y figurent pas.
+- Les autres outils de Hermes (mémoire et compétences de Hermes, sous-agents, serveurs MCP configurés dans Hermes) ne sont plus accessibles depuis JARVIS.
+
 ## 0.3.1
 
 - JARVIS répond avec un petit modèle Ollama sur un PC sans carte graphique. Hermes envoyait environ 12 000 tokens d'instructions et d'outils à chaque message, alors qu'Ollama n'en accepte souvent que 4 096. Quand le contexte servi est inférieur à 32 768 tokens, JARVIS passe en profil allégé : sans les outils de Hermes et sans réflexion préalable du modèle.
