@@ -14,7 +14,7 @@ Le runtime utilise le répertoire défini par `JARVIS_DATA_DIR` (par défaut `.d
 - `audit.sqlite3` : événements d'audit persistants ;
 - `owner-approval.token` : preuve locale de l'autorité propriétaire.
 
-Les bases SQLite utilisent des transactions, un délai d'attente de verrouillage et le mode WAL. Le schéma de permissions est versionné et migré. Les fichiers `.data/` sont ignorés par Git. Le jeton est créé une fois, hors du dépôt ; le mode POSIX est limité à `0600`. Sous Windows, il dépend des ACL héritées du compte qui exécute JARVIS.
+Les bases SQLite utilisent des transactions, un délai d'attente de verrouillage et le mode WAL. Le schéma de permissions est versionné et migré. Les fichiers `.data/` sont ignorés par Git. Les bases de permissions, d'audit et de missions ainsi que leurs fichiers WAL/SHM sont restreints à `0600` sous POSIX ; la base de mémoire applique également cette restriction. Le jeton propriétaire est créé avec un mode restrictif et sa permission est réappliquée lorsqu'il est relu. Sous Windows, la protection dépend des ACL héritées du compte qui exécute JARVIS.
 
 Les bases ne sont pas chiffrées par l'application : leur confidentialité repose sur les permissions du système d'exploitation et la protection du compte local.
 
@@ -106,4 +106,4 @@ La CI doit confirmer :
 - persistance et expurgation de l'audit ;
 - compatibilité Python 3.10 à 3.14 et Windows.
 
-Aucune validation CI n'est revendiquée avant l'exécution effective des workflows de la branche.
+**Validation CI vérifiée le 20 novembre 2026 :** le commit `dca60c1ac54bcfe7c07f3f508d81d976d85165cb` a passé le workflow `Validation` (run `44667029867`) sur Python 3.10 à 3.14, Windows Python 3.12 et le smoke test Hermes. La suite inclut les tests de persistance, d'expiration/révocation, d'approbation, de contrôle propriétaire, de permissions et d'intégration API. Cette CI ne vérifie pas les ACL réelles du compte Windows de l'utilisateur ni la protection physique de ses fichiers sur le PC cible.

@@ -198,7 +198,7 @@ Un test CI ne sera pas présenté comme une validation réelle du PC cible.
 - Fonctionnalités vocales temps réel non prises en charge par les contrats actuels.
 
 
-## 8. État d’implémentation sur `feature/interface-complete`
+## 8. État d’implémentation sur `main` — actualisation du 20 novembre 2026
 
 Les premiers éléments de cette architecture sont maintenant intégrés dans la branche de travail :
 
@@ -216,4 +216,4 @@ Les premiers éléments de cette architecture sont maintenant intégrés dans la
 - ressources statiques incluses dans le package Python ;
 - premiers tests de ressources statiques, API locale, permissions et manifeste d’outils.
 
-**Non validé à ce stade :** exécution de la suite CI sur le commit final, test navigateur sur le PC cible, tests de non-régression complets et audit de sécurité final. La branche ne doit pas être fusionnée avant ces validations.
+**État de fusion :** cette interface a été intégrée à `main` via la PR #109. Le run `Validation` du commit actuel `dca60c1` (run GitHub Actions `44667029867`) est terminé avec succès, avec les suites Python 3.10 à 3.14, la compatibilité Windows Python 3.12 et le smoke test Hermes. **Restent à valider sur le PC cible :** navigation réelle dans le navigateur, affichage responsive, sessions après redémarrage, fournisseur/modèle configuré, microphone, moteurs vocaux locaux et audit de sécurité pratique.

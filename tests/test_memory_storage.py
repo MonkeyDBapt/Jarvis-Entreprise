@@ -1,3 +1,5 @@
+import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -43,6 +45,20 @@ class MemoryStorageTests(unittest.TestCase):
             self.assertEqual(restored.memory_type, MemoryType.CONTEXTUAL)
             self.assertEqual(store.count(), 1)
             store.close()
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file permissions are not available")
+    def test_database_file_is_private(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "memory.sqlite3"
+            store = SQLiteMemoryStore(path)
+            try:
+                self.assertTrue(path.exists())
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+                for sidecar in (Path(str(path) + "-wal"), Path(str(path) + "-shm")):
+                    if sidecar.exists():
+                        self.assertEqual(stat.S_IMODE(sidecar.stat().st_mode), 0o600)
+            finally:
+                store.close()
 
     def test_delete_and_missing_memory(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

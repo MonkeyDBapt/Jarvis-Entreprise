@@ -76,8 +76,21 @@ class SQLiteAuditRecorder:
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_audit_events_correlation ON audit_events(correlation_id, trace_id)"
             )
-        if os.name == "posix":
-            os.chmod(self.path, 0o600)
+        self._secure_file_permissions()
+
+    def _secure_file_permissions(self) -> None:
+        """Restrict the audit database and SQLite WAL sidecars on POSIX."""
+        if os.name != "posix":
+            return
+        for candidate in (
+            self.path,
+            Path(str(self.path) + "-wal"),
+            Path(str(self.path) + "-shm"),
+        ):
+            try:
+                os.chmod(candidate, 0o600)
+            except FileNotFoundError:
+                continue
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=30, isolation_level=None)
@@ -91,7 +104,10 @@ class SQLiteAuditRecorder:
         try:
             yield connection
         finally:
-            connection.close()
+            try:
+                self._secure_file_permissions()
+            finally:
+                connection.close()
 
     def record(self, event: AuditEvent) -> AuditEvent:
         if not isinstance(event, AuditEvent):

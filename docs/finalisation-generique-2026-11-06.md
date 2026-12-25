@@ -34,6 +34,10 @@ Les nouveaux connecteurs et logiciels spécialisés, l'automatisation desktop é
 - Limites restantes classées explicitement comme dépendances utilisateur ou extensions facultatives.
 
 
+## État après fusion — 6 novembre 2026
+
+La PR #98 a été fusionnée dans `main` (commit `dfdfdf47de74be402312872a28bea8cd7edd1451`) après réussite du run CI `42218066279` : tests Python 3.10–3.14, compatibilité Windows/PowerShell et smoke test Hermes. Les PR #91 et #93 ont été fermées comme remplacées par la consolidation. La PR #94 était déjà fusionnée. La PR #96 reste volontairement non fusionnée car elle cible une branche ancienne et divergente. L'audit Dodaios de la PR #97 est repris comme document dans le dépôt courant ; sa branche historique ne doit pas être fusionnée telle quelle.
+
 ## Audit initial du dépôt — 6 novembre 2026
 
 ### Socle déjà présent dans `main`
@@ -53,12 +57,12 @@ Les phases 14 et 15 sont documentées comme consolidées. Cette mention ne rempl
 
 ### Branches et PR comparées
 
-- PR #91 : politique deny-by-default pour les allowlists réseau ; CI réussie sur Python 3.10–3.14, Windows et Hermes sur son dernier commit observé.
-- PR #93 : attente de la santé HTTP avant ouverture du navigateur ; CI historique échouée, changement repris dans la branche de finalisation.
-- PR #94 : exposition des adaptateurs via l'orchestrateur ; branche basée sur le `main` actuel, changement repris dans la branche de finalisation.
+- PR #91 : fermée sans fusion séparée ; sa politique deny-by-default est incluse dans la PR #98 fusionnée.
+- PR #93 : fermée sans fusion séparée ; son correctif de démarrage Windows est inclus dans la PR #98 fusionnée.
+- PR #94 : déjà fusionnée ; son intégration est reprise et complétée dans la PR #98.
 - PR #96 : branche très divergente (19 commits en avance et 142 en retard sur `main` lors de la comparaison) ; non fusionnée telle quelle. Seuls les éléments compatibles de raccordement du pipeline ont été repris.
-- PR #97 : audit comparatif Dodaios et plan d'évolution ; document seulement, CI réussie sur le run vérifié.
-- PR #98 : branche de consolidation du runtime d'outils, des refus par défaut et du lanceur Windows. Elle reste à valider avant toute fusion.
+- PR #97 : document seulement ; audit repris dans `docs/audits/2026-11-06-comparatif-dodaios-et-plan-evolution.md` sur une branche propre basée sur le `main` post-fusion.
+- PR #98 : fusionnée après CI complète réussie ; le runtime d'outils, les refus par défaut et le lanceur Windows sont maintenant dans `main`.
 
 Les branches historiques de phases et de blocs ont été comparées à `main`. Plusieurs fonctionnalités qu'elles contenaient sont déjà présentes dans `main` ; leur fusion complète réintroduirait des versions anciennes et n'est pas retenue.
 
@@ -73,7 +77,7 @@ Les branches historiques de phases et de blocs ont été comparées à `main`. P
 
 ### Travaux encore nécessaires avant une clôture produit
 
-1. Valider la CI complète de la PR #98, puis faire examiner et fusionner les changements selon le processus du dépôt.
+1. La consolidation PR #98 est intégrée et validée par CI ; reste la recette réelle sur PC Windows.
 2. Terminer l'inventaire générique des ressources : inclure les registres réellement actifs et les profils personnalisés, sans exposer de secrets (issue #39).
 3. Définir un stockage durable des affectations et autorisations ; le contrôleur actuellement construit par requête est en mémoire et ne constitue pas encore une gouvernance persistante.
 4. Terminer la gestion des outils et permissions dans l'interface, sans activer de connecteurs supplémentaires à ce stade.
@@ -84,3 +88,16 @@ Les branches historiques de phases et de blocs ont été comparées à `main`. P
 ### Intervention utilisateur incompressible
 
 La validation d'un fournisseur réel et de l'installation sur le PC cible ne peut pas être démontrée depuis GitHub. Elle nécessitera l'accès à la machine, le choix/configuration d'un fournisseur ou modèle et l'exécution de `jarvis-doctor --live`, puis une conversation réelle. Aucun secret ne doit être ajouté au dépôt.
+
+
+## Addendum de consolidation — 29 novembre 2026
+
+La PR #114 est utilisée comme PR de consolidation à tester avant toute fusion dans `main`.
+
+- Les protections API/SQLite et leurs tests sont conservés.
+- Les fonctionnalités du Mission Manager sont déjà intégrées dans `main` dans une version plus récente que l'ancienne PR #101 ; seule une documentation actualisée est reprise.
+- L'environnement d'outils est déjà branché au pipeline dans `main`. Les fonctions complémentaires de l'ancienne PR #96 (installation dynamique contrôlée, inventaire, vérification d'autorisation et exécution normalisée) sont adaptées sur la branche de consolidation, avec des tests dédiés.
+- Les corrections documentaires utiles de la PR #99 et l'audit comparatif de la PR #97 sont conservés ou actualisés dans la branche de consolidation.
+- Les branches historiques #96, #97, #99 et #101 ne doivent pas être fusionnées directement : elles sont divergentes ou dépassées. Leur contenu utile est repris séparément, sans reprendre leur historique Git.
+
+La PR #114 reste en brouillon tant que la CI complète sur son dernier commit et la recette locale ne sont pas validées. La validation PC Windows, fournisseur/modèle réel, interface et runtime Hermes reste distincte de la CI.

@@ -11,6 +11,7 @@ from jarvis.core import (
     ResourceDescriptor,
     ResourceKind,
     SecurityController,
+    Tool,
     ToolRegistry,
     load_custom_tool_definitions,
 )
@@ -30,6 +31,47 @@ class ToolEnvironment:
     security: SecurityController
     boundary: ToolIntegrationBoundary
     catalog: ResourceCatalog
+
+    def install_tool(self, tool: Tool, adapter: object) -> ResourceDescriptor:
+        """Register a reviewed adapter and its descriptor without granting access."""
+        if getattr(adapter, "tool_id", None) != tool.id:
+            raise ValueError("adapter.tool_id must match tool.id")
+        if self.registry.contains(tool.id):
+            raise ValueError(f"L'outil '{tool.id}' est déjà enregistré.")
+        if self.catalog.contains(tool.id):
+            raise ValueError(f"La ressource '{tool.id}' est déjà enregistrée.")
+
+        tool_registered = False
+        adapter_registered = False
+        descriptor_registered = False
+        try:
+            self.registry.register(tool)
+            tool_registered = True
+            self.boundary.register_adapter(adapter)
+            adapter_registered = True
+            descriptor = ResourceDescriptor(
+                id=tool.id,
+                kind=ResourceKind.TOOL,
+                name=tool.name,
+                description=tool.description,
+                capabilities=tool.capabilities,
+                constraints={"risk_level": tool.configuration.get("risk_level", "unknown")},
+                metadata={
+                    "permission_action": tool.configuration.get("permission_action", "execute")
+                },
+                enabled=tool.enabled,
+            )
+            self.catalog.register(descriptor)
+            descriptor_registered = True
+            return descriptor
+        except Exception:
+            if descriptor_registered:
+                self.catalog.unregister(tool.id)
+            if adapter_registered:
+                self.boundary.unregister_adapter(tool.id)
+            if tool_registered:
+                self.registry.unregister(tool.id)
+            raise
 
 
 def build_tool_environment(

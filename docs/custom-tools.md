@@ -4,7 +4,7 @@ JARVIS peut charger des définitions d'outils personnalisés depuis un manifeste
 
 ## Fichier et activation
 
-Par défaut, le manifeste est **.data/tools.json**. Tu peux choisir un autre chemin avec la variable d'environnement `JARVIS_CUSTOM_TOOLS_CONFIG`, ou fournir explicitement `custom_tools_path` à `build_tool_environment(...)`. Le manifeste est chargé par cette fabrique d'intégration ; il n'est pas encore injecté automatiquement dans tous les agents du pipeline conversationnel principal.
+Par défaut, le manifeste est **.data/tools.json**. Tu peux choisir un autre chemin avec la variable d'environnement `JARVIS_CUSTOM_TOOLS_CONFIG`, ou fournir explicitement `custom_tools_path` à `build_tool_environment(...)`. Le manifeste est chargé par la fabrique d'intégration. Depuis la fusion de la PR #98, le pipeline conversationnel construit cet environnement et le raccorde à l'orchestrateur avec un contrôleur de sécurité partagé.
 
 Exemple minimal :
 
@@ -69,6 +69,10 @@ Les outils personnalisés sont enregistrés avec l'action `read` et la ressource
 - Un manifeste absent signifie « aucun outil personnalisé » et n'est pas créé automatiquement.
 - Une configuration invalide interrompt la construction de l'environnement au lieu d'être ignorée silencieusement.
 
+## Enregistrement dynamique d'adaptateurs revus
+
+Les manifestes persistants restent volontairement limités aux alias des quatre adaptateurs intégrés. Pour un adaptateur nouveau, implémenté et revu dans le code, l'orchestrateur expose une installation dynamique contrôlée via `install_tool(tool, adapter)`. L'adaptateur doit présenter le même identifiant que l'outil ; il est ajouté au registre, à la frontière d'exécution, au catalogue et au registre de capacités. Cette opération ne crée aucune affectation d'agent et n'accorde aucune permission. Une autorisation explicite reste obligatoire avant exécution. Cette API n'est pas un chargeur de code arbitraire et ne rend pas les adaptateurs dynamiques persistants après redémarrage.
+
 ## Limites actuelles
 
-Ce mécanisme rend exécutables des alias persistants vers les quatre adaptateurs intégrés. Il ne charge pas de plugins Python arbitraires, ne télécharge pas d'extensions et ne rend pas encore les agents personnalisés persistants/exécutables. L'ajout d'un nouvel adaptateur nécessite une modification de code, une revue des permissions et des tests.
+Ce mécanisme rend exécutables des alias persistants vers les quatre adaptateurs intégrés, sous réserve d'une affectation explicite et d'une autorisation explicite. Il ne charge pas de plugins Python arbitraires et ne télécharge pas d'extensions. Les profils d'agents personnalisés sont gérés séparément ; leur présence dans le catalogue ne leur attribue pas automatiquement de capacités. L'ajout d'un nouvel adaptateur nécessite une modification de code, une revue des permissions et des tests.

@@ -28,10 +28,14 @@ La CI couvre les cinq types de registres, les identifiants namespacés, la rép�
 
 L'endpoint local `GET /v1/resources` renvoie un instantané trié par identifiant avec `id`, `kind`, `name`, `description`, `capabilities`, `constraints`, `metadata` et `enabled`. Il reconstruit le catalogue à chaque requête : les changements du registre local de modèles sont donc visibles à la requête suivante.
 
-Le snapshot expose les modèles déclarés, l'agent opérationnel JARVIS, les capacités intégrées et les outils par défaut. Il ne renvoie ni endpoint fournisseur, ni paramètres arbitraires, ni valeur ou référence de secret. Cette route est strictement en lecture seule : elle n'exécute aucun outil et ne modifie aucune permission.
+Le snapshot expose les modèles déclarés, l'agent opérationnel JARVIS, les capacités intégrées et les outils par défaut. Depuis la fusion de la PR #98, l'API charge également les définitions activées des agents personnalisés et des outils personnalisés configurés avant la synchronisation. Les métadonnées de configuration privée et les secrets ne sont pas sérialisés. Cette route reste strictement en lecture seule : elle n'exécute aucun outil et ne modifie aucune permission.
 
-**Limite actuelle :** les agents et outils personnalisés créés uniquement dans la mémoire d'un orchestrateur de requête ne constituent pas encore des registres persistants partagés avec l'API. Ils ne peuvent donc pas apparaître dans ce snapshot par défaut. L'architecture de synchronisation reste conçue pour accepter les registres spécialisés réels lorsqu'ils seront persistés ou injectés dans l'application.
+**Limite actuelle :** cette intégration rend visibles les définitions personnalisées configurées, mais elle ne constitue pas un inventaire transactionnel de toutes les instances runtime ni un système de grants persistants. Le catalogue ne doit pas être traité comme une autorité d'exécution ou d'autorisation.
 
+
+## Outils ajoutés dynamiquement au runtime
+
+Un adaptateur déjà implémenté et revu peut être enregistré en mémoire via `JarvisOrchestrator.install_tool(tool, adapter)`. Son descripteur est ajouté au catalogue de l'orchestrateur et sa capacité est enregistrée sans affectation ni permission automatique. Cette inscription dynamique n'est pas un manifeste persistant : elle est reconstruite par le code qui initialise le runtime et ne doit pas être confondue avec l'inventaire descriptif persistant exposé par `GET /v1/resources`.
 
 ## Registre persistant de métadonnées personnalisées
 

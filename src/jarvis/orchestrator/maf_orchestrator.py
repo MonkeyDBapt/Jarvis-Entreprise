@@ -249,6 +249,7 @@ class JarvisOrchestrator:
             tool_environment.security if tool_environment is not None else SecurityController()
         )
         self._tool_capability_ids: set[str] = set()
+        self.tool_environment: ToolEnvironment | None = None
         self.security_executor = SecurityControlledExecutor(
             self.capability_executor, self.security_controller
         )
@@ -668,6 +669,55 @@ class JarvisOrchestrator:
             )
             self._tool_capability_ids.add(tool.id)
         self.capability_broker.resource_catalog = environment.catalog
+        self.tool_environment = environment
+
+    def list_tools(self, *, enabled_only: bool = True):
+        """List registered tool definitions without exposing adapter internals."""
+        if self.tool_environment is None:
+            return []
+        return [
+            tool for tool in self.tool_environment.registry.list_tools()
+            if not enabled_only or tool.enabled
+        ]
+
+    def can_execute_tool(self, subject_id: str, tool_id: str) -> bool:
+        """Check tool availability and explicit permission without executing it."""
+        if self.tool_environment is None:
+            return False
+        try:
+            return self.tool_environment.boundary.can_execute(subject_id, tool_id)
+        except KeyError:
+            return False
+
+    def execute_tool(self, subject_id: str, tool_id: str, payload=None):
+        """Execute through the shared deny-by-default tool boundary."""
+        if self.tool_environment is None:
+            raise RuntimeError("L'environnement d'outils n'est pas configuré.")
+        return self.tool_environment.boundary.execute_result(subject_id, tool_id, payload)
+
+    def install_tool(self, tool, adapter):
+        """Install one reviewed adapter as a discoverable capability, without grants."""
+        if self.tool_environment is None:
+            raise RuntimeError("L'environnement d'outils n'est pas configuré.")
+        if self.capability_registry.contains(tool.id):
+            raise ValueError(f"Identifiant de capacité déjà enregistré : {tool.id}")
+        capability = Capability(
+            id=tool.id,
+            name=tool.name,
+            description=tool.description,
+            risk_level=str(tool.configuration.get("risk_level", "medium")),
+            permission_action=str(tool.configuration.get("permission_action", "execute")),
+            permission_resource=str(tool.configuration.get("permission_resource", f"tool:{tool.id}")),
+        )
+        descriptor = self.tool_environment.install_tool(tool, adapter)
+        self.capability_registry.register(capability)
+        self.capability_executor.register_handler(
+            tool.id,
+            make_tool_capability_handler(self.tool_environment.boundary, tool.id),
+        )
+        self._tool_capability_ids.add(tool.id)
+        self.capability_broker.resource_catalog = self.tool_environment.catalog
+        return descriptor
 
     def discover_capabilities(
         self,

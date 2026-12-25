@@ -52,6 +52,21 @@ class SecurityStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = RLock()
         self._initialize()
+        self._secure_file_permissions()
+
+    def _secure_file_permissions(self) -> None:
+        """Restrict the security database and SQLite WAL sidecars on POSIX."""
+        if os.name != "posix":
+            return
+        for candidate in (
+            self.path,
+            Path(str(self.path) + "-wal"),
+            Path(str(self.path) + "-shm"),
+        ):
+            try:
+                os.chmod(candidate, 0o600)
+            except FileNotFoundError:
+                continue
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=30, isolation_level=None)
@@ -66,7 +81,10 @@ class SecurityStore:
         try:
             yield connection
         finally:
-            connection.close()
+            try:
+                self._secure_file_permissions()
+            finally:
+                connection.close()
 
     def _initialize(self) -> None:
         with self._lock, self._connection() as connection:
@@ -136,8 +154,6 @@ class SecurityStore:
             if version > 2:
                 raise RuntimeError(f"Unsupported security database schema version: {version}")
             connection.execute("PRAGMA user_version = 2")
-        if os.name == "posix":
-            os.chmod(self.path, 0o600)
 
     @staticmethod
     def _validate_subject(subject_type: str, subject_id: str) -> tuple[str, str]:

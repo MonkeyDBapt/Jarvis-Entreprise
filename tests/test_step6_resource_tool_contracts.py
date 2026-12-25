@@ -10,6 +10,7 @@ from jarvis.core import (
     ResourceKind,
 )
 from jarvis.integrations import build_tool_environment
+from jarvis.orchestrator import JarvisOrchestrator
 from jarvis.integrations.tool_boundary import ToolIntegrationBoundary
 from jarvis.core import SecurityController, Tool, ToolRegistry
 
@@ -125,6 +126,90 @@ class Step6ResourceAndToolContractTests(unittest.TestCase):
 
         self.assertTrue(hasattr(boundary, "execute_result"))
         self.assertTrue(hasattr(boundary, "can_execute"))
+
+
+    def test_orchestrator_lists_checks_and_executes_tools_through_shared_security(self):
+        with tempfile.TemporaryDirectory() as directory:
+            environment = build_tool_environment(filesystem_root=Path(directory))
+            orchestrator = JarvisOrchestrator(tool_environment=environment)
+
+            self.assertIn("file_read", {tool.id for tool in orchestrator.list_tools()})
+            self.assertFalse(orchestrator.can_execute_tool("user", "system_info"))
+            denied = orchestrator.execute_tool("user", "system_info")
+            self.assertEqual(ExecutionStatus.DENIED, denied.status)
+
+            orchestrator.security_controller.allow("user", "read", "tool:system_info")
+            self.assertTrue(orchestrator.can_execute_tool("user", "system_info"))
+            allowed = orchestrator.execute_tool("user", "system_info")
+            self.assertTrue(allowed.ok)
+
+    def test_dynamic_tool_installation_updates_catalog_and_capabilities_without_granting_access(self):
+        with tempfile.TemporaryDirectory() as directory:
+            environment = build_tool_environment(filesystem_root=Path(directory))
+            orchestrator = JarvisOrchestrator(tool_environment=environment)
+            tool = Tool(
+                id="echo",
+                name="Echo",
+                description="Test adapter",
+                capabilities=("text.echo",),
+                configuration={
+                    "permission_action": "execute",
+                    "permission_resource": "tool:echo",
+                    "risk_level": "low",
+                },
+            )
+
+            descriptor = orchestrator.install_tool(tool, _EchoAdapter())
+
+            self.assertEqual("echo", descriptor.id)
+            self.assertEqual("echo", environment.catalog.get("echo").id)
+            self.assertIn("echo", {item.id for item in orchestrator.list_tools()})
+            self.assertTrue(orchestrator.capability_registry.contains("echo"))
+            self.assertFalse(orchestrator.can_execute_tool("user", "echo"))
+            denied = orchestrator.execute_tool("user", "echo", "blocked")
+            self.assertEqual(ExecutionStatus.DENIED, denied.status)
+
+            orchestrator.security_controller.allow("user", "execute", "tool:echo")
+            self.assertTrue(orchestrator.can_execute_tool("user", "echo"))
+            allowed = orchestrator.execute_tool("user", "echo", "ok")
+            self.assertTrue(allowed.ok)
+            self.assertEqual("ok", allowed.value)
+
+    def test_dynamic_tool_installation_preserves_existing_catalog_resource_on_collision(self):
+        with tempfile.TemporaryDirectory() as directory:
+            environment = build_tool_environment(filesystem_root=Path(directory))
+            existing = ResourceDescriptor(
+                id="echo",
+                kind=ResourceKind.SERVICE,
+                name="Existing service",
+            )
+            environment.catalog.register(existing)
+
+            with self.assertRaises(ValueError):
+                environment.install_tool(Tool(id="echo", name="Echo"), _EchoAdapter())
+
+            self.assertIs(existing, environment.catalog.get("echo"))
+            self.assertFalse(environment.registry.contains("echo"))
+
+    def test_dynamic_tool_installation_rejects_mismatched_adapter_and_rolls_back(self):
+        class WrongAdapter:
+            tool_id = "different"
+
+            def execute(self, payload=None):
+                return payload
+
+        with tempfile.TemporaryDirectory() as directory:
+            environment = build_tool_environment(filesystem_root=Path(directory))
+            orchestrator = JarvisOrchestrator(tool_environment=environment)
+            tool = Tool(id="echo", name="Echo")
+
+            with self.assertRaises(ValueError):
+                orchestrator.install_tool(tool, WrongAdapter())
+
+            self.assertFalse(environment.registry.contains("echo"))
+            self.assertFalse(environment.catalog.contains("echo"))
+            with self.assertRaises(KeyError):
+                environment.boundary.has_adapter("echo")
 
 
 if __name__ == "__main__":
