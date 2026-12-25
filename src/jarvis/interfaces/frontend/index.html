@@ -46,6 +46,7 @@
       <section id="panel-chat" class="view-panel active" data-panel="chat" aria-label="Conversation">
         <div id="conversation" class="conversation" aria-live="polite">
           <div id="chat-empty" class="welcome">
+            <span class="aura-orb" aria-hidden="true"><i></i><i></i><i></i></span>
             <h2>Que souhaitez-vous accomplir ?</h2>
             <p>Décrivez l’objectif. JARVIS choisit les agents et les ressources, dans la limite des permissions que vous avez accordées.</p>
             <ul class="suggestions">
@@ -56,6 +57,7 @@
             </ul>
           </div>
         </div>
+        <button id="aura" class="aura" type="button" aria-hidden="true" disabled><span class="aura-orb" aria-hidden="true"><i></i><i></i><i></i></span></button>
         <form id="request-form" class="composer" method="dialog">
           <p id="boot-error" class="notice boot-error" role="alert">L’interface n’a pas pu démarrer. Fermez toutes les fenêtres JARVIS, relancez-le, puis rechargez cette page.</p>
           <p id="model-note" class="notice" hidden></p>
@@ -175,6 +177,12 @@
               <p id="voice-status" class="status-line" role="status"></p>
               <div class="form-actions"><button id="voice-toggle" class="secondary-button" type="button">Lire les réponses à voix haute</button><button id="voice-local-status" class="secondary-button" type="button" hidden>Tester la voix locale</button></div>
               <p class="hint">La dictée et la voix locales demandent Whisper.cpp et Piper, installés par vos soins.</p>
+            </article>
+            <article class="surface">
+              <header class="surface-heading"><h2>Mises à jour</h2><button id="update-check" class="secondary-button" type="button">Rechercher des mises à jour</button></header>
+              <p id="update-status" class="status-line" role="status"></p>
+              <div id="update-detail" hidden></div>
+              <p class="hint">JARVIS consulte GitHub seulement quand vous cliquez. Rien n’est installé automatiquement.</p>
             </article>
           </div>
           <article class="surface">

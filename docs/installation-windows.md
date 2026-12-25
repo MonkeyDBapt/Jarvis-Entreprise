@@ -12,6 +12,15 @@ Depuis la racine du dépôt :
 
 Si Hermes n'est pas installé, le lanceur indique la commande explicite `-InstallHermes`. Cette option télécharge le runtime Hermes épinglé par le projet, mais ne choisit pas de fournisseur ni de modèle à la place de l'utilisateur.
 
+## Mise à jour
+
+Dans **Paramètres > Mises à jour**, le bouton « Rechercher des mises à jour » compare la version installée à celle publiée sur GitHub et affiche les commandes à copier. Le lanceur remplace de lui-même un ancien serveur encore ouvert :
+
+```powershell
+git pull
+.\scripts\start_jarvis.ps1
+```
+
 ## Options de configuration explicites
 
 ### Configuration guidée d'un modèle

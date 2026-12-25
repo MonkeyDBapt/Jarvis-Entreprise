@@ -146,6 +146,29 @@ label input, label select, label textarea { font-size: .9375rem; font-weight: 40
 .suggestions button { width: 100%; height: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); text-align: left; font-weight: 600; }
 .suggestions button:hover { border-color: var(--accent); }
 .suggestions span { display: block; font-size: .8125rem; font-weight: 400; color: var(--muted); }
+/* Aura : seuls transform et opacity sont animés, pour ménager le processeur. */
+.aura-orb { --size: 92px; position: relative; display: block; width: var(--size); height: var(--size); transform: scale(calc(1 + .2 * var(--level, 0))); transition: transform .17s ease-out; }
+.aura-orb::before { content: ""; position: absolute; inset: -60%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 46%, transparent), color-mix(in srgb, var(--accent) 14%, transparent) 55%, transparent); opacity: calc(.55 + .45 * var(--level, 0)); transform: scale(calc(.86 + .24 * var(--level, 0))); transition: transform .17s ease-out, opacity .17s ease-out; }
+.aura-orb::after { content: ""; position: absolute; inset: 4%; border-radius: 50%; background: radial-gradient(closest-side, rgb(255 255 255 / .95), rgb(214 255 246 / .55) 38%, transparent); opacity: calc(.6 + .4 * var(--level, 0)); transition: opacity .17s ease-out; }
+.aura-orb i { position: absolute; inset: 0; filter: blur(calc(var(--size) * .055)); opacity: .85; will-change: transform; animation: aura-turn 14s linear infinite; }
+.aura-orb i:nth-child(1) { border-radius: 38% 62% 66% 34% / 46% 36% 64% 54%; background: linear-gradient(140deg, #19c2a4, transparent 82%); }
+.aura-orb i:nth-child(2) { inset: 3%; border-radius: 64% 36% 42% 58% / 52% 64% 36% 48%; background: linear-gradient(220deg, #2f8fe0, transparent 80%); animation-duration: 10s; animation-direction: reverse; }
+.aura-orb i:nth-child(3) { inset: 7%; border-radius: 48% 52% 34% 66% / 62% 42% 58% 38%; background: linear-gradient(320deg, #f0b84a, transparent 70%); animation-duration: 18s; }
+@keyframes aura-turn { to { transform: rotate(1turn); } }
+.welcome > .aura-orb { margin: 26px 0 42px 26px; }
+.aura { position: relative; flex: none; display: grid; place-items: center; height: 0; padding: 0; border: 0; background: none; opacity: 0; visibility: hidden; transition: height .28s ease-out, opacity .28s ease-out, visibility .28s; }
+.aura:disabled { cursor: default; }
+.aura > * { grid-area: 1 / 1; }
+.aura .aura-orb { --size: 68px; }
+.aura[data-state] { height: 136px; opacity: 1; visibility: visible; }
+.aura:not([data-state]) i { animation: none; }
+.aura[data-state="thinking"] .aura-orb { animation: aura-breathe 2.6s ease-in-out infinite; }
+.aura[data-state="thinking"] i { animation-duration: 5s; }
+@keyframes aura-breathe { 50% { transform: scale(1.14); } }
+.aura[data-state="speaking"]::before, .aura[data-state="speaking"]::after { content: ""; grid-area: 1 / 1; width: 76px; height: 76px; border: 2px solid var(--accent); border-radius: 50%; opacity: 0; animation: aura-wave 2.4s ease-out infinite; }
+.aura[data-state="speaking"]::after { animation-delay: 1.2s; }
+@keyframes aura-wave { from { transform: scale(.9); opacity: .5; } to { transform: scale(1.85); opacity: 0; } }
+.aura:focus-visible { outline-offset: -4px; }
 .message { min-width: 0; overflow-wrap: anywhere; line-height: 1.6; }
 .message-role { margin-bottom: 4px; font-size: .8125rem; font-weight: 600; color: var(--muted); }
 .message.assistant .message-role { color: var(--accent); }
@@ -174,6 +197,7 @@ label input, label select, label textarea { font-size: .9375rem; font-weight: 40
 .markdown table { display: block; overflow-x: auto; border-collapse: collapse; font-size: .875rem; }
 .markdown th, .markdown td { padding: 7px 14px 7px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .markdown th { border-color: var(--line-strong); }
+.update-version { margin: 18px 0 8px; font-size: 1rem; }
 .markdown hr { border: 0; border-top: 1px solid var(--line); }
 
 .composer { flex: none; padding: 0 max(32px, calc((100% - 780px) / 2)) 14px; }

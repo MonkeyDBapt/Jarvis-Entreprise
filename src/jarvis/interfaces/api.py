@@ -46,6 +46,7 @@ from jarvis.personality import profile_from_preferences
 from jarvis.runtime import (
     HermesAdapter, RuntimeServiceContainer, bind_host, bind_port, data_dir, trusted_origins,
 )
+from jarvis.runtime.updates import UpdateCheckError, check_for_updates
 
 INTERFACE_ID = "api"
 MAX_CUSTOM_AGENT_MANIFEST_BYTES = 1_048_576
@@ -1030,6 +1031,15 @@ def make_handler(application: ApiApplication):
                 })
                 return
             local_path = urlparse(self.path).path
+            if local_path == "/v1/updates":
+                if not self._trusted_loopback_request() or not application.security_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Local management endpoints require a same-origin loopback request."})
+                    return
+                try:
+                    self._send_json(HTTPStatus.OK, check_for_updates())
+                except UpdateCheckError as exc:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+                return
             if local_path in {"/v1/services", "/v1/security/approvals", "/v1/security/grants", "/v1/security/audit"}:
                 if not self._trusted_loopback_request() or not application.security_management_allowed():
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "Local management endpoints require a same-origin loopback request."})
