@@ -12,7 +12,6 @@ const VOICE_BARS = 32;
 let bars = [];
 let current = "";
 let listening = false;
-let rhythm = null;
 let fall = null;
 
 function drawBars(level) {
@@ -66,10 +65,6 @@ function show(state) {
 }
 
 export function setAura(state) {
-  if (state !== "speaking") {
-    window.clearInterval(rhythm);
-    rhythm = null;
-  }
   current = state;
   // An answer may arrive during a dictation: the microphone stays the state to show.
   if (!listening) show(state);
@@ -80,29 +75,10 @@ export function setListening(active) {
   show(active ? "listening" : current);
 }
 
-export function speakWithAura(text, lang) {
-  // JARVIS never talks over a dictation: the microphone would hear it.
-  if (listening) return;
-  const voice = window.speechSynthesis;
-  voice.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = lang;
-  let lastWord = 0;
-  utterance.onstart = () => {
-    setAura("speaking");
-    // Many voices do not report their words: follow a speech-like rhythm instead.
-    window.clearInterval(rhythm);
-    rhythm = window.setInterval(() => {
-      const known = performance.now() - lastWord < 600;
-      pulseAura((known ? .25 : .3) + Math.random() * (known ? .35 : .7));
-    }, 130);
-  };
-  utterance.onboundary = (event) => {
-    lastWord = performance.now();
-    pulseAura(.6 + Math.min(event.charLength || 4, 10) / 25);
-  };
-  utterance.onend = utterance.onerror = () => {
-    if (current === "speaking") setAura("");
-  };
-  voice.speak(utterance);
+export function isListening() {
+  return listening;
+}
+
+export function isSpeaking() {
+  return current === "speaking";
 }

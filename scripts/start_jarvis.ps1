@@ -168,6 +168,14 @@ Cette option télécharge et installe Hermes dans .runtime.
     if ($LASTEXITCODE -ne 0) { throw "L'installation Hermes a échoué. Consulte les messages ci-dessus." }
 }
 
+# JARVIS works without it: the browser voice is used when this fails.
+if ($Update) {
+    & $VenvPython -m jarvis.voice.install
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning "JARVIS utilisera la voix du navigateur. Relance la commande d'installation pour réessayer."
+    }
+}
+
 if ($ConfigureModel) {
     Write-Host "Configuration guidée du registre local de modèles (aucune clé API ne sera enregistrée)..."
     & $VenvPython -m jarvis.intelligence.config_cli configure

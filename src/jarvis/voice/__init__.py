@@ -1,4 +1,4 @@
-"""Optional local voice integrations; no engine or model is bundled or downloaded."""
+"""Local voice integrations; ``jarvis.voice.install`` adds the natural voice."""
 
 from .local_voice import (
     LocalVoiceConfig,

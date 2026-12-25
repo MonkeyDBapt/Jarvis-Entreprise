@@ -645,8 +645,8 @@ class ApiApplication:
     def transcribe_local_audio(self, audio: bytes) -> str:
         return LocalVoiceService().transcribe(audio)
 
-    def synthesize_local_speech(self, text: str) -> bytes:
-        return LocalVoiceService().synthesize(text)
+    def synthesize_local_speech(self, text: str, **options: str) -> bytes:
+        return LocalVoiceService().synthesize(text, **options)
 
     def local_voice_allowed(self) -> bool:
         """Keep microphone audio and generated speech endpoints on loopback only."""
@@ -1003,7 +1003,11 @@ def make_handler(application: ApiApplication):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(audio)))
             self.end_headers()
-            self.wfile.write(audio)
+            try:
+                self.wfile.write(audio)
+            except ConnectionError:
+                # The user stopped the voice before this part was sent.
+                self.close_connection = True
 
         def do_GET(self) -> None:  # noqa: N802
             if self._reject_untrusted_request():
@@ -1613,11 +1617,16 @@ def make_handler(application: ApiApplication):
                 return
 
             if route == "/v1/voice/synthesize":
-                if set(payload) != {"text"}:
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Request must contain only the text field."})
+                options = {key: value for key, value in payload.items() if key != "text"}
+                if (
+                    "text" not in payload
+                    or not set(options) <= {"voice", "language"}
+                    or not all(isinstance(value, str) for value in options.values())
+                ):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Request must contain text, and optionally voice and language."})
                     return
                 try:
-                    audio = application.synthesize_local_speech(payload.get("text"))
+                    audio = application.synthesize_local_speech(payload["text"], **options)
                 except LocalVoiceInputError as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                     return

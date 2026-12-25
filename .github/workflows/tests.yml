@@ -283,3 +283,11 @@ jobs:
           $env:Path += ";" + [Environment]::GetEnvironmentVariable("Path", "User")
           .\.venv\Scripts\python.exe tests\hermes_accents_check.py
           exit $LASTEXITCODE
+
+      - name: Check that the natural voice speaks
+        shell: powershell
+        run: |
+          $folder = if ("${{ matrix.case }}" -eq "update") { "C:\Dev\Jarvis-Entreprise-main-clean" } else { "$HOME\Jarvis-Entreprise" }
+          cd $folder
+          .\.venv\Scripts\python.exe tests\natural_voice_check.py
+          exit $LASTEXITCODE

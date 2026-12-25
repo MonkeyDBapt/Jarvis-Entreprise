@@ -1,7 +1,7 @@
-"""Optional offline speech adapters backed by locally installed Whisper.cpp and Piper executables.
+"""Offline speech: the natural voice, or Whisper.cpp and Piper executables set by the user.
 
-No model or executable is downloaded by JARVIS. Paths and model files must be supplied by
-the user through environment variables; subprocesses are invoked without a shell.
+Whisper.cpp and Piper paths come from environment variables; subprocesses are invoked
+without a shell. JARVIS downloads nothing while it runs.
 """
 
 from __future__ import annotations
@@ -14,6 +14,14 @@ import tempfile
 import wave
 from dataclasses import dataclass
 from pathlib import Path
+
+from .natural_voice import (
+    DEFAULT_VOICE,
+    LANGUAGES,
+    VOICES,
+    natural_voice,
+    natural_voice_available,
+)
 
 
 MAX_AUDIO_BYTES = 12 * 1024 * 1024
@@ -127,16 +135,22 @@ class LocalVoiceService:
 
     def status(self) -> dict[str, object]:
         """Return availability flags without exposing filesystem paths."""
+        custom = self._configured(self.config.piper_executable, self.config.piper_model)
+        natural = not self._custom_synthesis() and natural_voice_available()
         return {
             "transcription_available": self._configured(
                 self.config.whisper_executable, self.config.whisper_model
             ),
-            "synthesis_available": self._configured(
-                self.config.piper_executable, self.config.piper_model
-            ),
+            "synthesis_available": custom or natural,
+            "voices": list(VOICES) if natural else [],
+            "default_voice": DEFAULT_VOICE,
             "local_only": True,
             "automatic_downloads": False,
         }
+
+    def _custom_synthesis(self) -> bool:
+        """A voice the user has set up comes before the one JARVIS installs."""
+        return bool(self.config.piper_executable or self.config.piper_model)
 
     @staticmethod
     def _configured(executable: str | None, model: str | None) -> bool:
@@ -179,12 +193,21 @@ class LocalVoiceService:
         except OSError as exc:
             raise LocalVoiceExecutionError("Local transcription could not access its configured files.") from exc
 
-    def synthesize(self, text: str) -> bytes:
+    def synthesize(self, text: str, *, voice: str = DEFAULT_VOICE, language: str = "fr") -> bytes:
         if not isinstance(text, str) or not text.strip():
             raise LocalVoiceInputError("Text must be a non-empty string.")
         normalized = text.strip()
         if len(normalized) > MAX_TEXT_CHARACTERS or "\x00" in normalized:
             raise LocalVoiceInputError(f"Text must not exceed {MAX_TEXT_CHARACTERS} characters.")
+        if voice not in VOICES or language not in LANGUAGES:
+            raise LocalVoiceInputError("Unknown voice or language.")
+        if not self._custom_synthesis() and natural_voice_available():
+            try:
+                audio = natural_voice.synthesize(normalized, voice=voice, language=language)
+            except Exception as exc:
+                raise LocalVoiceExecutionError("The natural voice failed.") from exc
+            _validate_wav(audio, expected_input=False)
+            return audio
         executable = _resolve_executable(self.config.piper_executable, "JARVIS_PIPER_EXECUTABLE")
         model = _resolve_model(self.config.piper_model, "JARVIS_PIPER_MODEL")
         try:

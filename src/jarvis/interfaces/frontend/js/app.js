@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { pulseAura, setAura, setListening } from "./aura.js";
+import { stopSpeech } from "./speech.js";
 import { renderMarkdown } from "./markdown.js";
 import { byId, make, button, plural, toast } from "./ui.js";
 import { initMissionsView } from "./views/missions.js";
@@ -310,7 +311,7 @@ async function sendMessage(event) {
   const timer = window.setInterval(updatePending, 1000);
   updateSendButton();
   setChatStatus("JARVIS traite la demande…");
-  window.speechSynthesis?.cancel();
+  stopSpeech();
   setAura("thinking");
   try {
     const result = await api.sendRequest({
@@ -586,7 +587,7 @@ function initBrowserDictation() {
       return;
     }
     // The microphone would otherwise hear JARVIS reading its answer.
-    window.speechSynthesis?.cancel();
+    stopSpeech();
     browserRecognition.lang = settingsView.getPreferences().language === "en" ? "en-US" : "fr-FR";
     try { browserRecognition.start(); } catch { setChatStatus("Impossible de démarrer la dictée navigateur."); }
   });
@@ -647,7 +648,7 @@ async function startLocalDictation() {
   let context = null;
   try {
     if (browserListening && browserRecognition) browserRecognition.stop();
-    window.speechSynthesis?.cancel();
+    stopSpeech();
     stream = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
     });

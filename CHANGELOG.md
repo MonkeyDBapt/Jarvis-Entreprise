@@ -1,5 +1,13 @@
 # Journal des versions
 
+## 1.1.0
+
+- JARVIS a une voix naturelle, calculée sur le PC : gratuite, sans abonnement et sans envoyer le texte des réponses sur Internet. La commande d'installation la télécharge une seule fois (129 Mo).
+- Dix voix au choix dans Paramètres, cinq d'homme et cinq de femme, avec un bouton pour les écouter.
+- L'aura suit le volume réel de la voix, et JARVIS commence à parler dès que sa première phrase est prête.
+- Les heures, les prix, les dates et les unités sont lus en toutes lettres. Les signes de mise en forme, les adresses et le code ne sont plus lus.
+- Si la voix ne peut pas être installée, JARVIS garde celle du navigateur.
+
 ## 1.0.0
 
 - L'aura a deux couleurs : bleu et vert quand JARVIS parle, orange et rose quand il écoute une dictée. Des barres autour d'elle bougent au rythme de la voix, et ses ondes partent vers l'extérieur ou reviennent vers le centre.

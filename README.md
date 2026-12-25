@@ -117,7 +117,7 @@ Le registre optionnel est chargé depuis **.data/models.json** ou depuis le chem
 
 Il permet au cœur décisionnel de sélectionner parmi les modèles déclarés et à l'interface Web d'afficher un sélecteur. Pour importer les modèles déjà installés dans un serveur Ollama sans les télécharger, exécuter `python -m jarvis.intelligence.config_cli discover-ollama`. Sans registre, JARVIS conserve le modèle par défaut configuré dans Hermes.
 
-Exemple sans secrets : **config/models.example.json**. Guide et schéma : [docs/model-registry.md](docs/model-registry.md). Les paramètres par modèle sont détaillés dans [docs/provider-aware-model-routing.md](docs/provider-aware-model-routing.md). La configuration facultative de la dictée et de la synthèse vocales locales est décrite dans [docs/local-voice.md](docs/local-voice.md). Les identifiants doivent correspondre à un fournisseur déjà configuré dans Hermes ; le registre ne configure aucune clé API.
+Exemple sans secrets : **config/models.example.json**. Guide et schéma : [docs/model-registry.md](docs/model-registry.md). Les paramètres par modèle sont détaillés dans [docs/provider-aware-model-routing.md](docs/provider-aware-model-routing.md). La voix naturelle, installée par la commande unique, et la dictée locale facultative sont décrites dans [docs/local-voice.md](docs/local-voice.md). Les identifiants doivent correspondre à un fournisseur déjà configuré dans Hermes ; le registre ne configure aucune clé API.
 
 
 ## Prévalidation Python sous Windows
