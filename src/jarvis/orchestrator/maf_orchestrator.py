@@ -43,6 +43,7 @@ from jarvis.core import (
     SecurityController,
     SecurityControlledExecutor,
 )
+from jarvis.core.run_control import RunCancelled, current_run
 from jarvis.intelligence import (
     ModelControlConstraints,
     ModelRegistry,
@@ -478,6 +479,12 @@ class JarvisOrchestrator:
             request, agent, excluded_model_ids=excluded_model_ids
         )[0]
 
+    @staticmethod
+    def _raise_if_cancelled() -> None:
+        run = current_run()
+        if run is not None:
+            run.raise_if_cancelled()
+
     async def _run_workflow_with_fallback(
         self,
         request: OrchestrationRequest,
@@ -521,6 +528,8 @@ class JarvisOrchestrator:
                         resolved_api_mode=resolved_api_mode,
                     )
                 )
+            except RunCancelled:
+                raise  # Stopped on purpose: another model must not take over.
             except Exception as exc:
                 if request.model_usage is None or request.model_usage.model_id is not None:
                     raise
@@ -998,6 +1007,7 @@ class JarvisOrchestrator:
                     excerpt = step.result.get("result_excerpt", "") if isinstance(step.result, dict) else ""
                     completed_results.append((step.id, str(excerpt)))
             for step, agent, step_request in prepared:
+                self._raise_if_cancelled()
                 self.mission_manager.start_step(
                     mission_id, step.id, lease_owner
                 )
@@ -1052,6 +1062,14 @@ class JarvisOrchestrator:
             return "\n\n".join(
                 f"[{step_id}]\n{output}" for step_id, output in completed_results
             )
+        except RunCancelled:
+            await asyncio.to_thread(
+                self.mission_manager.cancel_running_mission,
+                mission_id,
+                lease_owner,
+                actor_id="local-user",
+            )
+            raise
         except Exception as exc:
             try:
                 await asyncio.to_thread(
@@ -1321,6 +1339,9 @@ class JarvisOrchestrator:
                         },
                     )
                     mission_id = mission.id
+                    run = current_run()
+                    if run is not None:
+                        run.mission_id = mission_id
                     self.mission_manager.claim_mission(
                         mission_id, self.runtime_instance_id, lease_seconds=120
                     )
@@ -1430,6 +1451,7 @@ class JarvisOrchestrator:
                     return step_agent, step.id, step_result, report
 
                 while True:
+                    self._raise_if_cancelled()
                     completed_ids = {step_id for step_id, _ in completed}
                     remaining = [
                         step for step in plan.execution_order()
@@ -1456,6 +1478,7 @@ class JarvisOrchestrator:
                     )
                     failures = [item for item in wave_results if isinstance(item, BaseException)]
                     if failures:
+                        self._raise_if_cancelled()
                         if mission_id is not None:
                             self.mission_manager.fail_mission(
                                 mission_id,
@@ -1568,6 +1591,9 @@ class JarvisOrchestrator:
             else:
                 agent = self.resolve_agent(effective_request)
                 context = self.build_memory_context(effective_request)
+                run = current_run()
+                if run is not None:
+                    run.answering = True
                 response = await self._run_workflow_with_fallback(
                     effective_request,
                     agent,
@@ -1603,7 +1629,11 @@ class JarvisOrchestrator:
             if mission_id is not None and self.mission_manager is not None:
                 try:
                     current_mission = self.mission_manager.get_mission(mission_id)
-                    if current_mission.status.value == "running":
+                    if current_mission.status.value == "running" and isinstance(exc, RunCancelled):
+                        self.mission_manager.cancel_running_mission(
+                            mission_id, self.runtime_instance_id, actor_id="local-user"
+                        )
+                    elif current_mission.status.value == "running":
                         self.mission_manager.fail_mission(
                             mission_id,
                             actor_id=self.runtime_instance_id,
@@ -1623,13 +1653,13 @@ class JarvisOrchestrator:
                     task_id=request.task_id,
                     correlation_id=correlation_id,
                     trace_id=trace_context.trace_id,
-                    outcome="failure",
+                    outcome="cancelled" if isinstance(exc, RunCancelled) else "failure",
                     reason=str(exc),
                 )
             )
             self.logger.log(
-                LogLevel.ERROR,
-                "Orchestration request failed",
+                LogLevel.INFO if isinstance(exc, RunCancelled) else LogLevel.ERROR,
+                "Orchestration request stopped" if isinstance(exc, RunCancelled) else "Orchestration request failed",
                 event="orchestration.failed",
                 correlation_id=correlation_id,
                 agent_id=request.agent_id,

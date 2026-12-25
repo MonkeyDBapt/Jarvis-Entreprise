@@ -11,6 +11,7 @@ import re
 import sys
 import threading
 import traceback
+from collections.abc import Callable
 from typing import Any
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
@@ -34,6 +35,8 @@ PROFILES = {"auto", "light", "full"}
 DEFAULT_TOOLSETS = ("web",)
 GRANTABLE_TOOLSETS = ("terminal", "file", "browser", "code_execution")
 MAX_REPORTED_TOOL_CALLS = 200
+# Time left to Hermes to stop its running tool before the process ends.
+STOP_GRACE_SECONDS = 3.0
 _TOOL_NAME = re.compile(r"[A-Za-z0-9_.:-]{1,80}")
 _MEMORY_BLOCK = re.compile(
     r"(<jarvis_memory_context>\n)(.*?)(\n</jarvis_memory_context>\n\n)", re.DOTALL
@@ -204,9 +207,58 @@ def _start_deadline_watchdog() -> None:
     watchdog.start()
 
 
+_running_agent: Any = None
+
+
+def _start_stop_watchdog() -> None:
+    """Stop when JARVIS closes our input, or disappears.
+
+    Closing a pipe works the same on every system and crosses the ``uv`` launcher,
+    which a kill does not on Windows.
+    """
+    pipe = os.dup(sys.stdin.fileno())
+    # The programs started by Hermes must neither inherit nor wait on this pipe.
+    null = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(null, 0)
+    os.close(null)
+
+    def watch() -> None:
+        try:
+            while os.read(pipe, 1024):
+                pass
+        except OSError:
+            pass
+        if _running_agent is not None:
+            force = threading.Timer(STOP_GRACE_SECONDS, os._exit, args=(130,))
+            force.daemon = True
+            force.start()
+            with contextlib.suppress(Exception):
+                _running_agent.interrupt(hard_cancel=True)
+            force.join()
+        os._exit(130)
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
+def _delta_writer(output: Any) -> Callable[[str | None], None]:
+    """Send each piece of the answer as one JSON line; the final answer comes last."""
+    lock = threading.Lock()
+
+    def write(text: str | None) -> None:
+        if text is None or isinstance(text, str) and text:
+            with lock:
+                output.write(json.dumps({"delta": text}) + "\n")
+                output.flush()
+
+    return write
+
+
 def _chat(request: dict[str, Any], agent_kwargs: dict[str, Any]) -> dict[str, Any]:
+    global _running_agent
     message = request["message"]
     base_url = agent_kwargs["base_url"]
+    if request.get("stream") is True:
+        agent_kwargs["stream_delta_callback"] = _delta_writer(sys.stdout)
     profile = os.environ.get("JARVIS_HERMES_PROFILE", "auto").strip().lower() or "auto"
     if profile not in PROFILES:
         raise BridgeFailure("profile")
@@ -234,6 +286,7 @@ def _chat(request: dict[str, Any], agent_kwargs: dict[str, Any]) -> dict[str, An
         agent = AIAgent(**agent_kwargs)
         if _runs_its_own_tools(agent) and "terminal" not in granted:
             raise BridgeFailure("external_agent")
+        _running_agent = agent
         result = agent.run_conversation(
             user_message=message,
             task_id=request.get("task_id"),
@@ -252,7 +305,9 @@ def _chat(request: dict[str, Any], agent_kwargs: dict[str, Any]) -> dict[str, An
 
 def main() -> int:
     _start_deadline_watchdog()
-    request = json.load(sys.stdin)
+    request = json.loads(sys.stdin.readline())
+    if request.get("stop_on_eof") is True:
+        _start_stop_watchdog()
     from hermes_cli.config import load_config_readonly
 
     config = load_config_readonly()

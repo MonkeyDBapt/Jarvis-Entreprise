@@ -46,8 +46,35 @@ export const api = {
   ready() {
     return request("/ready");
   },
-  sendRequest(body) {
-    return request("/v1/requests", json("POST", body));
+  async sendRequest(body, onDelta) {
+    const init = json("POST", body);
+    init.headers.Accept = "application/x-ndjson";
+    const response = await fetch("/v1/requests", { ...init, credentials: "same-origin" });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null);
+      throw new Error(payload?.error || "La requête a échoué (HTTP " + response.status + ").");
+    }
+    // One JSON object per line: pieces of the answer, then the full result.
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "";
+    let result = null;
+    for (;;) {
+      const { value, done } = await reader.read();
+      buffer += value || "";
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines) {
+        const item = JSON.parse(line);
+        if ("delta" in item) onDelta(item.delta);
+        else result = item;
+      }
+      if (done) break;
+    }
+    if (!result) throw new Error("La connexion avec JARVIS a été coupée avant la fin de la réponse.");
+    return result;
+  },
+  cancelRequest(id) {
+    return request("/v1/requests/" + encodeURIComponent(id) + "/cancel", { method: "POST" });
   },
   sessions() {
     return request("/v1/sessions");

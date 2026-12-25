@@ -83,6 +83,9 @@ jobs:
       - name: Check that Hermes tools follow JARVIS permissions
         run: python tests/hermes_tools_check.py
 
+      - name: Check that Hermes answers are streamed and can be stopped
+        run: python tests/hermes_stop_check.py
+
   windows:
     name: Windows compatibility (Python 3.12)
     runs-on: windows-latest
@@ -205,4 +208,10 @@ jobs:
         shell: powershell
         run: |
           .\.venv\Scripts\python.exe tests\hermes_tools_check.py
+          exit $LASTEXITCODE
+
+      - name: Check that Hermes answers are streamed and can be stopped
+        shell: powershell
+        run: |
+          .\.venv\Scripts\python.exe tests\hermes_stop_check.py
           exit $LASTEXITCODE

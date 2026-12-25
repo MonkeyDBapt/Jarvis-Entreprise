@@ -81,7 +81,7 @@ class InterfaceIntegrationTests(unittest.TestCase):
 
         self.assertEqual(UI_INTERFACE_ID, "ui")
         self.assertIn('type="module" src="/static/js/app.js"', html)
-        self.assertIn('request("/v1/requests"', api_js)
+        self.assertIn('fetch("/v1/requests"', api_js)
         self.assertIn("session_id: sessionId", app_js)
         self.assertNotIn("Hermes", html)
         self.assertNotIn("JarvisOrchestrator", html)

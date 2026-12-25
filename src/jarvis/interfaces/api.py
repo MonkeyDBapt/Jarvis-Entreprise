@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import ipaddress
 import os
 import re
+import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
@@ -27,6 +29,7 @@ from jarvis.core import (
     load_organization_manifest,
     save_organization_manifest,
 )
+from jarvis.core.run_control import RunRegistry
 from jarvis.integrations.tool_boundary import build_default_tool_registry
 from jarvis.pipeline import ProcessingPipeline, register_declared_agents
 from jarvis.missions import MissionStatus
@@ -47,6 +50,7 @@ from jarvis.runtime import (
 INTERFACE_ID = "api"
 MAX_CUSTOM_AGENT_MANIFEST_BYTES = 1_048_576
 MAX_ORGANIZATION_MANIFEST_BYTES = 1_048_576
+MISSION_STOP_WAIT_SECONDS = 10.0
 
 
 class ApiValidationError(ValueError):
@@ -217,6 +221,7 @@ class ApiApplication:
         memory_api_host: str | None = None,
     ) -> None:
         self._memory_api_host = memory_api_host or bind_host()
+        self._runs = RunRegistry()
         self._runtime_services: RuntimeServiceContainer | None = None
         if pipeline_factory is not None and orchestrator_factory is not None:
             raise ValueError("provide pipeline_factory or orchestrator_factory, not both")
@@ -343,10 +348,19 @@ class ApiApplication:
     def cancel_mission(self, mission_id: str) -> dict[str, object]:
         if not self.mission_management_allowed():
             raise PermissionError("Mission management is available only on a local runtime API.")
-        mission = self._runtime_services.mission_manager.cancel_mission(
-            mission_id, actor_id="local-user"
-        )
+        manager = self._runtime_services.mission_manager
+        run = self._runs.cancel_mission(mission_id)
+        if run is None:
+            mission = manager.cancel_mission(mission_id, actor_id="local-user")
+        else:
+            # The request executing the mission records the stop once its work has ended.
+            run.finished.wait(MISSION_STOP_WAIT_SECONDS)
+            mission = manager.get_mission(mission_id)
         return self._mission_payload(mission)
+
+    def cancel_request(self, request_id: str) -> bool:
+        """Ask a request to stop. Return False when it is no longer running."""
+        return self._runs.cancel(request_id)
 
     async def resume_mission(self, mission_id: str) -> dict[str, object]:
         """Resume only explicitly replay-safe work after a local operator request."""
@@ -357,7 +371,8 @@ class ApiApplication:
         # persisted agent looks missing and no mission can ever be resumed.
         if isinstance(orchestrator, JarvisOrchestrator):
             register_declared_agents(orchestrator, activate_custom=True)
-        result = await orchestrator.resume_mission(mission_id)
+        with self._runs.track(f"resume:{mission_id}", mission_id=mission_id):
+            result = await orchestrator.resume_mission(mission_id)
         mission = self._runtime_services.mission_manager.get_mission(mission_id)
         return {"mission": self._mission_payload(mission), "result": result}
 
@@ -782,7 +797,10 @@ class ApiApplication:
         finally:
             memory.close()
 
-    async def handle_request(self, payload: dict[str, Any]) -> InterfaceOutput:
+    async def handle_request(
+        self, payload: dict[str, Any], *, on_delta: Callable[[str | None], None] | None = None
+    ) -> InterfaceOutput:
+        """Process one request. ``on_delta`` receives the answer while it is written."""
         try:
             value = build_input(payload)
         except (ApiValidationError, TypeError, ValueError) as exc:
@@ -799,7 +817,8 @@ class ApiApplication:
         pipeline = None
         try:
             pipeline = self._pipeline_factory()
-            output = await pipeline.process(value)
+            with self._runs.track(value.request_id, on_delta=on_delta):
+                output = await pipeline.process(value)
             metadata = dict(output.metadata)
             if not output.success:
                 metadata.setdefault("error_type", "execution")
@@ -845,6 +864,7 @@ def _output_dict(output: InterfaceOutput) -> dict[str, Any]:
         "success": output.success,
         "payload": dict(output.payload),
         "error": output.error,
+        "cancelled": output.metadata.get("error_type") == "cancelled",
     }
 
 
@@ -926,6 +946,27 @@ def make_handler(application: ApiApplication):
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
+
+        def _stream_answer(self, payload: dict[str, Any]) -> None:
+            """Send one JSON object per line: pieces of the answer, then the full result."""
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            lock = threading.Lock()
+
+            def send(body: dict[str, Any]) -> None:
+                # A closed page does not stop the request: its answer joins the history.
+                with lock, contextlib.suppress(OSError):
+                    self.wfile.write(_json_bytes(body) + b"\n")
+                    self.wfile.flush()
+
+            output = asyncio.run(
+                application.handle_request(payload, on_delta=lambda text: send({"delta": text}))
+            )
+            send(_output_dict(output))
 
         def _send_audio(self, audio: bytes) -> None:
             self.send_response(HTTPStatus.OK)
@@ -1241,6 +1282,13 @@ def make_handler(application: ApiApplication):
             route = urlparse(self.path).path
             mission_cancel_match = re.fullmatch(r"/v1/missions/([^/]+)/cancel", route)
             mission_resume_match = re.fullmatch(r"/v1/missions/([^/]+)/resume", route)
+            request_cancel_match = re.fullmatch(r"/v1/requests/([^/]+)/cancel", route)
+            if request_cancel_match is not None:
+                if application.cancel_request(unquote(request_cancel_match.group(1))):
+                    self._send_json(HTTPStatus.OK, {"cancelled": True})
+                else:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Cette demande n'est plus en cours."})
+                return
             approval_decision_match = re.fullmatch(r"/v1/security/approvals/([^/]+)/decision", route)
             if route not in {
                 "/v1/requests",
@@ -1492,9 +1540,14 @@ def make_handler(application: ApiApplication):
                 self._send_audio(audio)
                 return
 
+            if "application/x-ndjson" in self.headers.get("Accept", ""):
+                self._stream_answer(payload)
+                return
             output = asyncio.run(application.handle_request(payload))
             if output.success:
                 status = HTTPStatus.OK
+            elif output.metadata.get("error_type") == "cancelled":
+                status = HTTPStatus.CONFLICT
             elif output.metadata.get("error_type") == "validation":
                 status = HTTPStatus.BAD_REQUEST
             else:

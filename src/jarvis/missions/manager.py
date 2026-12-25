@@ -1025,8 +1025,53 @@ class MissionManager:
             )
         return self.get_mission(mission_id)
 
+    def cancel_running_mission(self, mission_id: str, instance_id: str, *, actor_id: str) -> Mission:
+        """Record the stop of a mission whose execution has already ended.
+
+        Only the lease owner can call this. A capability step whose result was not
+        recorded may have acted: it still requires reconciliation.
+        """
+        reason = "Arrêtée à la demande de l'utilisateur."
+        with self.store.transaction() as connection:
+            mission = connection.execute("SELECT * FROM missions WHERE id = ?", (mission_id,)).fetchone()
+            if mission is None:
+                raise MissionNotFoundError(mission_id)
+            self._require_lease(mission, instance_id)
+            uncertain = [
+                row["id"]
+                for row in connection.execute(
+                    "SELECT id, metadata_json FROM mission_steps WHERE mission_id = ? AND status = ?",
+                    (mission_id, StepStatus.RUNNING.value),
+                ).fetchall()
+                if json.loads(row["metadata_json"]).get("capability_id") is not None
+            ]
+            connection.executemany(
+                "UPDATE mission_steps SET status = ?, error = ? WHERE mission_id = ? AND id = ?",
+                [(StepStatus.NEEDS_RECONCILIATION.value, reason, mission_id, step_id) for step_id in uncertain],
+            )
+            connection.execute(
+                """UPDATE mission_steps SET status = ?, error = ?
+                   WHERE mission_id = ? AND status IN (?, ?, ?)""",
+                (
+                    StepStatus.CANCELLED.value, reason, mission_id,
+                    StepStatus.RUNNING.value, StepStatus.PENDING.value, StepStatus.NEEDS_REVISION.value,
+                ),
+            )
+            status = MissionStatus.WAITING_RECONCILIATION if uncertain else MissionStatus.CANCELLED
+            connection.execute(
+                """UPDATE missions SET status = ?, lease_owner = NULL, lease_expires_at = NULL,
+                   updated_at = ?, revision = revision + 1 WHERE id = ?""",
+                (status.value, _timestamp(), mission_id),
+            )
+            self._event(
+                connection, mission_id,
+                "mission.waiting_reconciliation" if uncertain else "mission.cancelled", actor_id,
+                from_status=mission["status"], to_status=status.value, payload={"reason": reason},
+            )
+        return self.get_mission(mission_id)
+
     def cancel_mission(self, mission_id: str, *, actor_id: str) -> Mission:
-        """Cancel pending work; reject active missions until cooperative stop exists."""
+        """Cancel pending work. An active mission is stopped by the request executing it."""
         with self.store.transaction() as connection:
             mission = connection.execute("SELECT * FROM missions WHERE id = ?", (mission_id,)).fetchone()
             if mission is None:
@@ -1034,7 +1079,7 @@ class MissionManager:
             status = MissionStatus(mission["status"])
             if status is not MissionStatus.PENDING:
                 raise MissionConflictError(
-                    "only pending missions can be cancelled; active execution needs a cooperative stop mechanism"
+                    "only pending missions can be cancelled; this one is not running in this process"
                 )
             connection.execute(
                 "UPDATE mission_steps SET status = ? WHERE mission_id = ? AND status = ?",

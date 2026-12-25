@@ -32,7 +32,7 @@ Un heartbeat renouvelle le bail pendant les opérations longues. En cas d'erreur
 
 ## Consultation locale
 
-L'API loopback expose `GET /v1/missions`, `GET /v1/missions/{id}`, `GET /v1/missions/{id}/events`, `POST /v1/missions/{id}/cancel` et `POST /v1/missions/{id}/resume`. La reprise est une action explicite locale, jamais déclenchée automatiquement au démarrage. L'annulation est autorisée uniquement pour une mission en attente. Une mission active est refusée tant qu'un mécanisme d'arrêt coopératif ne permet pas de confirmer l'interruption réelle de ses actions.
+L'API loopback expose `GET /v1/missions`, `GET /v1/missions/{id}`, `GET /v1/missions/{id}/events`, `POST /v1/missions/{id}/cancel` et `POST /v1/missions/{id}/resume`. La reprise est une action explicite locale, jamais déclenchée automatiquement au démarrage. L'annulation s'applique à une mission en attente ou en cours. Pour une mission en cours, JARVIS demande l'arrêt à la requête qui l'exécute, attend la fin réelle du travail, puis marque la mission `cancelled` et ses étapes restantes `cancelled`. Une étape de capacité dont le résultat n'a pas été enregistré passe à `needs_reconciliation`, car elle a pu agir. L'arrêt n'annule pas ce qu'un outil a déjà fait. Une mission exécutée par un autre processus est refusée.
 
 ## Données conservées
 
