@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from uuid import uuid4
 from datetime import datetime, timezone
@@ -75,6 +76,7 @@ from jarvis.observability import (
     TraceStatus,
 )
 from jarvis.runtime import HermesAdapter
+from . import agent_tools
 from .decision import DecisionEngine, DecisionMode
 from .fallback import ResourceFallback
 from .planning import ExecutionPlan, ResourceResolver, RuntimePlanner
@@ -151,8 +153,10 @@ class HermesExecutor(Executor):
         id: str = "hermes",
         security_controller: SecurityController | None = None,
         audit_recorder: AuditRecorder | None = None,
+        toolbox_for: Callable[[Agent], agent_tools.AgentToolbox] | None = None,
     ) -> None:
         super().__init__(id=id)
+        self.toolbox_for = toolbox_for
         self.runtime = runtime or HermesAdapter()
         self.security_controller = security_controller
         self.audit_recorder = audit_recorder
@@ -188,6 +192,35 @@ class HermesExecutor(Executor):
                 metadata={"resource": name},
             )
         )
+
+    async def _answer(self, agent: Agent, message: str, runtime_kwargs: dict[str, object]) -> str:
+        """Ask the model, running the reading tools it requests among those of the agent."""
+        toolbox = self.toolbox_for(agent) if self.toolbox_for is not None else None
+        if toolbox is None or not toolbox.tool_ids:
+            return await asyncio.to_thread(self.runtime.chat, message, **runtime_kwargs)
+        run = current_run()
+        if run is not None:
+            run.answering = False  # A tool request must not appear as an answer being written.
+        light = getattr(self.runtime, "light_profile", False) is True
+        limit = agent_tools.MAX_LIGHT_RESULT_CHARACTERS if light else agent_tools.MAX_RESULT_CHARACTERS
+        results = ""
+        for _ in range(agent_tools.MAX_TOOL_CALLS):
+            response = await asyncio.to_thread(
+                self.runtime.chat, message + results + agent_tools.describe(toolbox.tool_ids), **runtime_kwargs
+            )
+            call = agent_tools.requested_call(response)
+            if call is None:
+                return response
+            try:
+                results += await asyncio.to_thread(agent_tools.run_call, toolbox, *call, limit=limit)
+            except agent_tools.ToolRefused:
+                return agent_tools.refusal(agent.name, call[0])
+        response = await asyncio.to_thread(
+            self.runtime.chat, message + results + "\n\nRéponds maintenant sans autre lecture.", **runtime_kwargs
+        )
+        if agent_tools.requested_call(response) is not None:
+            raise RuntimeError("Le modèle demande trop de lectures pour cette question. Précisez la source à lire.")
+        return response
 
     @handler
     async def execute_request(
@@ -238,7 +271,7 @@ class HermesExecutor(Executor):
             runtime_kwargs["toolsets"] = self._granted_tool_groups(request.agent.id)
             runtime_kwargs["on_tool_call"] = lambda name, allowed: tool_calls.append((name, allowed))
         try:
-            response = await asyncio.to_thread(self.runtime.chat, message, **runtime_kwargs)
+            response = await self._answer(request.agent, message, runtime_kwargs)
         finally:
             for name, allowed in tool_calls:
                 self._record_tool_call(request, name, allowed)
@@ -479,6 +512,22 @@ class JarvisOrchestrator:
             request, agent, excluded_model_ids=excluded_model_ids
         )[0]
 
+    def _toolbox(self, agent: Agent) -> agent_tools.AgentToolbox:
+        """Reading tools assigned to an agent; the usual boundary authorizes each call."""
+        assigned = [tool_id for tool_id in agent.capabilities if tool_id in self._tool_capability_ids]
+
+        def is_allowed(tool_id: str) -> bool:
+            capability = self.capability_registry.get(tool_id)
+            return self.security_controller.is_allowed(
+                agent.id, capability.permission_action, capability.permission_resource
+            )
+
+        return agent_tools.AgentToolbox(
+            agent_tools.AgentToolbox.offered(assigned),
+            is_allowed,
+            lambda tool_id, payload: self.execute_capability(agent.id, agent.id, tool_id, payload),
+        )
+
     def _planning_choice(self, request: OrchestrationRequest) -> bool | None:
         """Never plan by itself with a small model: it has neither the room nor the tools."""
         light = getattr(self.hermes_executor.runtime, "light_profile", False) is True
@@ -522,6 +571,7 @@ class JarvisOrchestrator:
                         self.hermes_executor.runtime,
                         security_controller=self.security_controller,
                         audit_recorder=self.audit_recorder,
+                        toolbox_for=self._toolbox,
                     )
                 ).build()
                 return await workflow.run(
