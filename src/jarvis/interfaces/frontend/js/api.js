@@ -76,6 +76,9 @@ export const api = {
   cancelRequest(id) {
     return request("/v1/requests/" + encodeURIComponent(id) + "/cancel", { method: "POST" });
   },
+  checkUpdates() {
+    return request("/v1/updates");
+  },
   sessions() {
     return request("/v1/sessions");
   },

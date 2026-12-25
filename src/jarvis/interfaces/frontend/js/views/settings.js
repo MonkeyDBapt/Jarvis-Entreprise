@@ -1,5 +1,7 @@
 import { api } from "../api.js";
-import { button, byId, confirmAction, emptyNote, listItem, plural, setStatus } from "../ui.js";
+import { setAura, speakWithAura } from "../aura.js";
+import { renderMarkdown } from "../markdown.js";
+import { button, byId, confirmAction, emptyNote, listItem, make, plural, setStatus } from "../ui.js";
 
 const categoryLabels = { preference: "Préférence", profile: "Profil", project: "Projet", conversation: "Conversation" };
 const memoryStatus = (message, isError) => setStatus("memory-status", message, isError);
@@ -187,6 +189,55 @@ export function initSettingsView() {
     }
   }
 
+  async function checkUpdates() {
+    const control = byId("update-check");
+    const detail = byId("update-detail");
+    control.disabled = true;
+    detail.hidden = true;
+    setStatus("update-status", "Recherche en cours…");
+    try {
+      const update = await api.checkUpdates();
+      if (!update.available) {
+        setStatus("update-status", "JARVIS est à jour (version " + update.installed + ").");
+        return;
+      }
+      setStatus("update-status", "Version " + update.latest + " disponible. Vous utilisez la " + update.installed + ".");
+      const nodes = [];
+      if (update.steps.length) {
+        const commands = update.steps.join("\n");
+        const copy = button("Copier les commandes", "secondary-button", async () => {
+          try {
+            await navigator.clipboard.writeText(commands);
+            copy.textContent = "Commandes copiées";
+          } catch {
+            copy.textContent = "Copie impossible";
+          }
+          window.setTimeout(() => { copy.textContent = "Copier les commandes"; }, 1800);
+        });
+        const block = make("div", "markdown");
+        block.append(renderMarkdown("Pour l’installer, collez ces commandes dans un terminal, puis rechargez cette page :\n\n```\n" + commands + "\n```"));
+        const actions = make("div", "form-actions");
+        actions.append(copy);
+        nodes.push(block, actions);
+      } else {
+        const block = make("div", "markdown");
+        block.append(renderMarkdown("Cette copie n’a pas été installée avec Git. [Téléchargez la nouvelle version](" + update.download_url + ")."));
+        nodes.push(block);
+      }
+      for (const change of update.changes) {
+        const notes = make("div", "markdown");
+        notes.append(renderMarkdown(change.notes));
+        nodes.push(make("h3", "update-version", "Version " + change.version), notes);
+      }
+      detail.replaceChildren(...nodes);
+      detail.hidden = false;
+    } catch (error) {
+      setStatus("update-status", error.message, true);
+    } finally {
+      control.disabled = false;
+    }
+  }
+
   function updateVoiceButton() {
     byId("voice-toggle").textContent = speakResponses ? "Lecture à voix haute activée" : "Lire les réponses à voix haute";
     byId("voice-toggle").setAttribute("aria-pressed", String(speakResponses));
@@ -197,6 +248,11 @@ export function initSettingsView() {
   byId("memory-export").addEventListener("click", exportMemory);
   byId("memory-delete-project").addEventListener("click", () => deleteMemories(true));
   byId("memory-delete-all").addEventListener("click", () => deleteMemories(false));
+  byId("update-check").addEventListener("click", checkUpdates);
+  byId("aura").addEventListener("click", () => {
+    window.speechSynthesis?.cancel();
+    setAura("");
+  });
   byId("voice-toggle").addEventListener("click", () => {
     speakResponses = !speakResponses;
     localStorage.setItem("jarvis-speak-responses", String(speakResponses));
@@ -236,10 +292,8 @@ export function initSettingsView() {
     refresh: refreshMemories,
     speak(text) {
       if (!speakResponses || !("speechSynthesis" in window)) return;
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(String(text || ""));
-      utterance.lang = getPreferences().language === "en" ? "en-US" : "fr-FR";
-      window.speechSynthesis.speak(utterance);
+      if (!text) return;
+      speakWithAura(String(text), getPreferences().language === "en" ? "en-US" : "fr-FR");
     }
   };
 }

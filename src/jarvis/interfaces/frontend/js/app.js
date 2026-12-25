@@ -1,4 +1,5 @@
 import { api } from "./api.js";
+import { pulseAura, setAura } from "./aura.js";
 import { renderMarkdown } from "./markdown.js";
 import { byId, make, button, plural, toast } from "./ui.js";
 import { initMissionsView } from "./views/missions.js";
@@ -99,6 +100,10 @@ async function stopRequest() {
 
 function receiveDelta(request, text) {
   request.partial = text === null ? "" : request.partial + text;
+  if (request.partial) {
+    setAura("answering");
+    pulseAura(.3 + Math.min(text.length, 12) / 20);
+  }
   if (request.drawing) return;
   request.drawing = true;
   window.setTimeout(() => {
@@ -297,6 +302,8 @@ async function sendMessage(event) {
   const timer = window.setInterval(updatePending, 1000);
   updateSendButton();
   setChatStatus("JARVIS traite la demande…");
+  window.speechSynthesis?.cancel();
+  setAura("thinking");
   try {
     const result = await api.sendRequest({
       request_id: request.id,
@@ -323,6 +330,7 @@ async function sendMessage(event) {
     if (!result.success) throw new Error(result.error || "La requête n’a pas abouti.");
     const answer = result.payload?.response ?? result.payload?.text ?? "";
     pending = null;
+    setAura("");
     if (sessionId === request.sessionId) {
       hidePending();
       if (restoreTicket === request.ticket) {
@@ -350,6 +358,7 @@ async function sendMessage(event) {
     }
   } finally {
     window.clearInterval(timer);
+    if (byId("aura").dataset.state !== "speaking") setAura("");
     busy = false;
     updateSendButton();
     securityView.refreshPendingCount();

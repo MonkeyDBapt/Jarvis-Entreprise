@@ -78,8 +78,9 @@ class LocalManagementApiTests(unittest.TestCase):
         for path in ("/v1/services", "/v1/security/approvals", "/v1/security/grants", "/v1/security/audit"):
             status, _, body = self.request(path, origin=self.origin)
             self.assertEqual(status, 200, body.decode("utf-8"))
-        status, _, _ = self.request("/v1/services", origin="http://example.invalid")
-        self.assertEqual(status, 403)
+        for path in ("/v1/services", "/v1/updates"):
+            status, _, _ = self.request(path, origin="http://example.invalid")
+            self.assertEqual(status, 403)
 
     def test_owner_grant_and_revocation_do_not_expose_owner_token(self) -> None:
         status, _, body = self.request(

@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 0.5.0
+
+- Aura animée : elle respire quand JARVIS réfléchit, réagit au texte quand il répond, et bat au rythme des mots quand il parle à voix haute. Un clic dessus coupe la voix.
+- Paramètres : bouton « Rechercher des mises à jour ». JARVIS affiche les nouveautés et les commandes à copier. Il ne contacte GitHub qu'au clic et n'installe rien tout seul.
+- Envoyer un message coupe la lecture de la réponse précédente.
+
 ## 0.4.0
 
 - Bouton Arrêter dans la conversation : la demande s'interrompt et le modèle est libéré en quelques secondes. Le message revient dans la zone de saisie.
