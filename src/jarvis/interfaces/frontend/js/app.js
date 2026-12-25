@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { pulseAura, setAura } from "./aura.js";
+import { pulseAura, setAura, setListening } from "./aura.js";
 import { renderMarkdown } from "./markdown.js";
 import { byId, make, button, plural, toast } from "./ui.js";
 import { initMissionsView } from "./views/missions.js";
@@ -523,6 +523,7 @@ document.querySelectorAll("[data-prompt]").forEach((suggestion) => {
 
 let browserRecognition = null;
 let browserListening = false;
+let hearingTimer = null;
 let localRecording = null;
 let localDictationAvailable = false;
 
@@ -550,8 +551,16 @@ function initBrowserDictation() {
   browserRecognition.continuous = false;
   browserRecognition.interimResults = false;
   browserRecognition.maxAlternatives = 1;
+  // The browser does not give the volume, only whether it hears someone.
+  const hearing = (active) => {
+    window.clearInterval(hearingTimer);
+    hearingTimer = active ? window.setInterval(() => pulseAura(.3 + Math.random() * .7), 130) : null;
+  };
+  browserRecognition.onspeechstart = () => hearing(true);
+  browserRecognition.onspeechend = () => hearing(false);
   browserRecognition.onstart = () => {
     browserListening = true;
+    setListening(true);
     button.textContent = "Arrêter";
     button.setAttribute("aria-pressed", "true");
     setChatStatus("Dictée navigateur active. Le navigateur peut utiliser un service vocal externe.");
@@ -565,6 +574,9 @@ function initBrowserDictation() {
   };
   browserRecognition.onend = () => {
     browserListening = false;
+    hearing(false);
+    // The local dictation may just have taken over.
+    setListening(Boolean(localRecording));
     button.textContent = "Dicter";
     button.setAttribute("aria-pressed", "false");
   };
@@ -573,6 +585,8 @@ function initBrowserDictation() {
       browserRecognition.stop();
       return;
     }
+    // The microphone would otherwise hear JARVIS reading its answer.
+    window.speechSynthesis?.cancel();
     browserRecognition.lang = settingsView.getPreferences().language === "en" ? "en-US" : "fr-FR";
     try { browserRecognition.start(); } catch { setChatStatus("Impossible de démarrer la dictée navigateur."); }
   });
@@ -633,6 +647,7 @@ async function startLocalDictation() {
   let context = null;
   try {
     if (browserListening && browserRecognition) browserRecognition.stop();
+    window.speechSynthesis?.cancel();
     stream = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
     });
@@ -642,7 +657,15 @@ async function startLocalDictation() {
     const silentGain = context.createGain();
     silentGain.gain.value = 0;
     const chunks = [];
-    processor.onaudioprocess = (event) => chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+    processor.onaudioprocess = (event) => {
+      const samples = new Float32Array(event.inputBuffer.getChannelData(0));
+      chunks.push(samples);
+      let energy = 0;
+      for (const sample of samples) energy += sample * sample;
+      // A normal voice has a mean level of about 0.1; background noise stays under 0.01.
+      const volume = Math.sqrt(energy / samples.length);
+      pulseAura(volume < .01 ? 0 : Math.sqrt(volume * 5));
+    };
     source.connect(processor);
     processor.connect(silentGain);
     silentGain.connect(context.destination);
@@ -655,6 +678,7 @@ async function startLocalDictation() {
     }, 60000);
     byId("local-dictation-toggle").textContent = "Arrêter dictée locale";
     byId("local-dictation-toggle").setAttribute("aria-pressed", "true");
+    setListening(true);
     setChatStatus("Microphone actif. L’audio sera transmis uniquement à l’API locale.");
   } catch (error) {
     if (stream) stream.getTracks().forEach((track) => track.stop());
@@ -669,6 +693,7 @@ async function stopLocalDictation() {
   if (!localRecording) return;
   const recording = localRecording;
   localRecording = null;
+  setListening(false);
   window.clearTimeout(recording.timer);
   recording.processor.onaudioprocess = null;
   try { recording.source.disconnect(); } catch {}
@@ -723,6 +748,11 @@ async function initLocalDictation() {
     else startLocalDictation();
   });
 }
+
+byId("aura").addEventListener("click", () => {
+  if (browserListening) browserRecognition.stop();
+  if (localRecording) stopLocalDictation();
+});
 
 initBrowserDictation();
 initLocalDictation();
