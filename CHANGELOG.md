@@ -1,5 +1,12 @@
 # Journal des versions
 
+## 1.0.0
+
+- L'aura a deux couleurs : bleu et vert quand JARVIS parle, orange et rose quand il écoute une dictée. Des barres autour d'elle bougent au rythme de la voix, et ses ondes partent vers l'extérieur ou reviennent vers le centre.
+- Avec la dictée locale, l'aura suit le volume réel du micro. Avec celle du navigateur, elle s'anime quand il entend quelqu'un. Un clic sur l'aura arrête la dictée.
+- JARVIS se tait quand une dictée commence, pour que le micro ne l'entende pas.
+- Agent Framework passe à la version 1.29.0, ou 1.24.0 avec Python 3.10.
+
 ## 0.9.0
 
 - Une seule commande PowerShell installe JARVIS, ou met à jour JARVIS et Hermes, puis démarre l'application. Elle installe aussi Git, uv et Python s'ils manquent. Le bouton « Rechercher des mises à jour » propose désormais cette commande.
