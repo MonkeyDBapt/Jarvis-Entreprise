@@ -215,3 +215,71 @@ jobs:
         run: |
           .\.venv\Scripts\python.exe tests\hermes_stop_check.py
           exit $LASTEXITCODE
+
+  windows-one-command:
+    name: Windows one-command ${{ matrix.case }} (PowerShell 5.1)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [install, update]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The install case has no uv: the command must bring it.
+      - name: Set up uv
+        if: matrix.case == 'update'
+        uses: astral-sh/setup-uv@v6
+
+      - name: Serve this commit as the published version
+        shell: powershell
+        run: |
+          git branch -f published HEAD
+          git init --quiet --bare "$env:RUNNER_TEMP\origin.git"
+          git push --quiet "$env:RUNNER_TEMP\origin.git" published:refs/heads/main
+          git -C "$env:RUNNER_TEMP\origin.git" symbolic-ref HEAD refs/heads/main
+          $source = "file:///" + ("$env:RUNNER_TEMP\origin.git" -replace "\\", "/")
+          git config --global "url.$source.insteadOf" "https://github.com/MonkeyDBapt/Jarvis-Entreprise.git"
+
+      # 0.6.0 with its Hermes, whose lock file uv has rewritten, and local data.
+      - name: Prepare an older copy
+        if: matrix.case == 'update'
+        shell: powershell
+        run: |
+          git clone --quiet https://github.com/MonkeyDBapt/Jarvis-Entreprise.git C:\Dev\Jarvis-Entreprise-main-clean
+          cd C:\Dev\Jarvis-Entreprise-main-clean
+          git reset --quiet --hard bcc0966
+          & "$env:ProgramFiles\Git\bin\bash.exe" scripts/setup_hermes.sh
+          if ($LASTEXITCODE -ne 0) { throw "The older Hermes was not installed." }
+          Add-Content .runtime\hermes-agent\uv.lock "# rewritten"
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install --quiet -e .
+          New-Item -ItemType Directory -Force .data | Out-Null
+          Set-Content .data\kept.txt "kept"
+
+      - name: Run the published command
+        shell: powershell
+        run: |
+          $env:JARVIS_NO_START = "1"
+          cd $env:RUNNER_TEMP
+          # Same decoding as "irm": UTF-8, whatever the Windows code page is.
+          [IO.File]::ReadAllText("$env:GITHUB_WORKSPACE\scripts\install.ps1") | iex
+
+      - name: Check the installed copy
+        shell: powershell
+        run: |
+          $folder = if ("${{ matrix.case }}" -eq "update") { "C:\Dev\Jarvis-Entreprise-main-clean" } else { "$HOME\Jarvis-Entreprise" }
+          cd $folder
+          if ((git rev-parse HEAD) -ne (git -C $env:GITHUB_WORKSPACE rev-parse HEAD)) { throw "Wrong JARVIS version." }
+          if ("${{ matrix.case }}" -eq "update" -and (Get-Content .data\kept.txt) -ne "kept") { throw "Local data was lost." }
+          $wanted = (Select-String -Path scripts\setup_hermes.sh -Pattern '^HERMES_VERSION="(.+)"').Matches[0].Groups[1].Value
+          # Several Hermes tags can name the same commit: compare commits, not names.
+          $hermes = git -C .runtime\hermes-agent rev-parse HEAD
+          if ($hermes -ne (git -C .runtime\hermes-agent rev-parse "refs/tags/$wanted^{commit}")) { throw "Hermes is not at $wanted." }
+          $env:Path += ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+          .\.venv\Scripts\python.exe tests\hermes_accents_check.py
+          exit $LASTEXITCODE

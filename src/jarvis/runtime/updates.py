@@ -12,6 +12,8 @@ from jarvis import __version__
 
 # The changelog of the main branch gives both the published version and what it brings.
 CHANGELOG_URL = "https://raw.githubusercontent.com/MonkeyDBapt/Jarvis-Entreprise/main/CHANGELOG.md"
+# Updates JARVIS, its Python packages and Hermes in the current folder, then starts it.
+WINDOWS_UPDATE = "irm https://raw.githubusercontent.com/MonkeyDBapt/Jarvis-Entreprise/main/scripts/install.ps1 | iex"
 DOWNLOAD_URL = "https://github.com/MonkeyDBapt/Jarvis-Entreprise/archive/refs/heads/main.zip"
 TIMEOUT_SECONDS = 10
 MAX_CHANGELOG_BYTES = 1_000_000
@@ -46,8 +48,8 @@ def _install_steps(root: Path) -> list[str]:
         return []
     if os.name == "nt":
         path = str(root).replace("'", "''")
-        return [f"cd '{path}'", "git pull", r".\scripts\start_jarvis.ps1"]
-    return [f'cd "{root}"', "git pull"]
+        return [f"cd '{path}'", WINDOWS_UPDATE]
+    return [f'cd "{root}"', "git pull", "bash scripts/setup_hermes.sh"]
 
 
 def check_for_updates() -> dict[str, object]:

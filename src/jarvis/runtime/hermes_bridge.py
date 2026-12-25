@@ -287,6 +287,9 @@ def _chat(request: dict[str, Any], agent_kwargs: dict[str, Any]) -> dict[str, An
         agent = AIAgent(**agent_kwargs)
         if _runs_its_own_tools(agent) and "terminal" not in granted:
             raise BridgeFailure("external_agent")
+        if light:
+            # Describes the Python tools of this PC, useless and slow to collect without tools.
+            agent._environment_probe = False
         _running_agent = agent
         result = agent.run_conversation(
             user_message=message,
