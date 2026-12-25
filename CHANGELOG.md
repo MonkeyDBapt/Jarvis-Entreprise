@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 0.6.0
+
+- Un agent personnalisé peut lire des sources avec les outils de JARVIS : fichiers du dossier de travail, pages de sites autorisés, informations système. Cochez-les dans Organisation, sur la fiche de l'agent.
+- Affecter un outil ne donne pas la permission. Au premier essai, une demande apparaît dans l'écran Sécurité et rien n'est lu avant votre accord.
+- Trois lectures au plus par question, et seulement dans la zone autorisée. La réponse d'un agent qui a des outils s'affiche à la fin, et non au fil de l'eau.
+
 ## 0.5.1
 
 - JARVIS ne découpe plus une demande en étapes à cause d'un seul mot. « Quel est ton plan pour ce soir ? » coûtait deux appels au modèle, elle n'en coûte plus qu'un. Il planifie quand le message l'ordonne (« Planifie… ») ou enchaîne des actions (« Analyse…, puis vérifie… »).

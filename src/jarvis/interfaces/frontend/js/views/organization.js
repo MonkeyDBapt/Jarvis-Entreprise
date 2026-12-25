@@ -2,6 +2,12 @@ import { api } from "../api.js";
 import { button, byId, confirmAction, emptyNote, listItem, make, plural, setStatus } from "../ui.js";
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const READ_TOOLS = [
+  ["file_read", "Fichiers du dossier de travail"],
+  ["http_get", "Pages des sites autorisés"],
+  ["system_info", "Informations système du PC"]
+];
+const isTool = (capability) => READ_TOOLS.some(([id]) => id === capability);
 const ASSISTANT = { id: "jarvis-assistant", name: "JARVIS Assistant" };
 
 export function initOrganizationView() {
@@ -20,6 +26,21 @@ export function initOrganizationView() {
     byId("organization-save").disabled = !value;
   }
 
+  const toolBoxes = READ_TOOLS.map(([id, label]) => {
+    const line = make("label", "checkbox-line");
+    const box = make("input");
+    box.type = "checkbox";
+    box.value = id;
+    line.append(box, label);
+    byId("agent-tools").append(line);
+    return box;
+  });
+
+  function showCapabilities(capabilities) {
+    for (const box of toolBoxes) box.checked = capabilities.includes(box.value);
+    byId("agent-capabilities").value = capabilities.filter((item) => !isTool(item)).join(", ");
+  }
+
   function showForm(visible) {
     byId("agent-form").hidden = !visible;
     byId("agent-new").disabled = visible && !editingId;
@@ -34,7 +55,7 @@ export function initOrganizationView() {
     byId("agent-role").value = "general assistant";
     byId("agent-model").value = "";
     byId("agent-description").value = "";
-    byId("agent-capabilities").value = "";
+    showCapabilities([]);
     byId("agent-enabled").checked = true;
     byId("agent-delete").hidden = true;
     byId("agent-form-title").textContent = "Nouvel agent";
@@ -50,7 +71,7 @@ export function initOrganizationView() {
     byId("agent-role").value = profile.role || "general assistant";
     byId("agent-model").value = profile.model || "";
     byId("agent-description").value = profile.description || "";
-    byId("agent-capabilities").value = Array.isArray(profile.capabilities) ? profile.capabilities.join(", ") : "";
+    showCapabilities(Array.isArray(profile.capabilities) ? profile.capabilities : []);
     byId("agent-enabled").checked = profile.enabled !== false;
     byId("agent-delete").hidden = false;
     byId("agent-delete").disabled = false;
@@ -232,7 +253,10 @@ export function initOrganizationView() {
       role: byId("agent-role").value.trim() || "general assistant",
       model: byId("agent-model").value.trim(),
       description: byId("agent-description").value.trim(),
-      capabilities: byId("agent-capabilities").value.split(",").map((item) => item.trim()).filter(Boolean),
+      capabilities: [
+        ...toolBoxes.filter((box) => box.checked).map((box) => box.value),
+        ...byId("agent-capabilities").value.split(",").map((item) => item.trim()).filter((item) => item && !isTool(item))
+      ],
       enabled: byId("agent-enabled").checked
     };
     const next = profiles.slice();

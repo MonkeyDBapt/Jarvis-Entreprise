@@ -37,12 +37,20 @@ L'API peut transmettre le même identifiant dans le champ `agent_id` de la requ�
 
 - `id` : identifiant unique, obligatoirement dans l'espace de noms `custom/`.
 - `name`, `role`, `description` : métadonnées textuelles bornées.
-- `capabilities` : étiquettes descriptives, sans octroi de permission.
+- `capabilities` : étiquettes descriptives, sans octroi de permission. Les identifiants `file_read`, `http_get` et `system_info` affectent en plus l'outil de lecture correspondant.
 - `model` : identifiant de modèle facultatif ; les secrets et URL sont interdits.
 - `enabled` : booléen, vrai par défaut.
 
 Le registre refuse les clés inconnues, les identifiants invalides ou dupliqués, les textes contenant des URL/motifs de secrets, les caractères de contrôle, les fichiers de plus de 1 Mio et plus de 100 agents. Les agents désactivés sont validés puis exclus du chargement.
 
+## Outils de lecture
+
+Quand un outil est affecté, JARVIS décrit au modèle comment le demander. Le modèle répond alors par une ligne JSON, JARVIS vérifie la permission `read` sur `tool:<outil>` pour cet agent, exécute la lecture et renvoie le contenu au modèle. Trois lectures au plus par question.
+
+Sans permission, rien n'est lu : une demande est créée dans l'écran Sécurité et la réponse l'indique. `file_read` reste limité au dossier de travail (`JARVIS_WORKSPACE`, par défaut `workspace` dans le dossier de données), `http_get` aux hôtes de `JARVIS_TOOL_ALLOWED_HOSTS`. `github_read` n'est pas proposé, car son exécution n'est pas encore branchée.
+
+Le contenu lu est présenté au modèle comme des données. Un petit modèle peut toutefois mal formuler sa demande de lecture ; il répond alors sans l'outil.
+
 ## Limites
 
-Les profils personnalisés sont des identités d'exécution génériques pour le runtime Hermes. Le rôle, la description et les capacités déclarées sont transmis comme métadonnées de profil ; ils ne créent pas de nouveaux outils ni ne modifient les permissions. Les outils personnalisés restent dans le registre séparé `.data/tools.json` et exigent leurs propres permissions. Les équipes d'agents et la création automatique d'agents ne sont pas incluses ici. La gestion Web des profils ne crée aucun outil et n'accorde aucune permission ; les capacités restent déclaratives.
+Les profils personnalisés sont des identités d'exécution génériques pour le runtime Hermes. Le rôle, la description et les capacités déclarées sont transmis comme métadonnées de profil ; ils ne créent pas de nouveaux outils ni ne modifient les permissions. Seule exception : les trois outils de lecture ci-dessus. Les outils personnalisés restent dans le registre séparé `.data/tools.json` et exigent leurs propres permissions. Les équipes d'agents et la création automatique d'agents ne sont pas incluses ici. La gestion Web des profils ne crée aucun outil et n'accorde aucune permission ; les capacités restent déclaratives.

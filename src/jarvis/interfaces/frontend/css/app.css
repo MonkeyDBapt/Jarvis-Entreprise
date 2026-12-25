@@ -68,7 +68,10 @@ input:disabled { background: var(--bg); color: var(--muted); border-color: var(-
 input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
 label { display: grid; gap: 5px; align-content: start; font-size: .8125rem; font-weight: 600; }
 label input, label select, label textarea { font-size: .9375rem; font-weight: 400; }
+.tool-choice { margin: 0; padding: 0; border: 0; min-width: 0; }
+.tool-choice legend { padding: 0; font-size: .8125rem; font-weight: 600; }
 .checkbox-line { display: flex; align-items: center; gap: 9px; font-size: .9375rem; font-weight: 400; min-height: 32px; }
+.checkbox-line input { flex: none; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .form-grid .full { grid-column: 1 / -1; }
 .form-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
