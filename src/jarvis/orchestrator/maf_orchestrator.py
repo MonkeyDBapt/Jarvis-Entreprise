@@ -479,6 +479,13 @@ class JarvisOrchestrator:
             request, agent, excluded_model_ids=excluded_model_ids
         )[0]
 
+    def _planning_choice(self, request: OrchestrationRequest) -> bool | None:
+        """Never plan by itself with a small model: it has neither the room nor the tools."""
+        light = getattr(self.hermes_executor.runtime, "light_profile", False) is True
+        if request.planning is None and request.task is None and light:
+            return False
+        return request.planning
+
     @staticmethod
     def _raise_if_cancelled() -> None:
         run = current_run()
@@ -1141,7 +1148,7 @@ class JarvisOrchestrator:
             self._enforce_control(request)
             decision = self.decision_engine.decide(
                 request.message,
-                explicit=request.planning,
+                explicit=self._planning_choice(request),
                 task=request.task,
             )
             effective_request = request

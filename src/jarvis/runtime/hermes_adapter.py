@@ -98,6 +98,8 @@ class HermesAdapter:
         self.hermes_dir = Path(hermes_dir or configured_hermes_dir()).resolve()
         self.bridge = Path(__file__).with_name("hermes_bridge.py")
         self.uv_executable = uv_executable or configured_uv_executable()
+        # In automatic mode, the bridge finds out by asking Ollama: known after one answer.
+        self.light_profile = os.environ.get("JARVIS_HERMES_PROFILE", "").strip().lower() == "light"
 
     def is_installed(self) -> bool:
         """Return whether the Hermes runtime is installed locally."""
@@ -319,5 +321,6 @@ class HermesAdapter:
             raise RuntimeError("Réponse Hermes invalide: sortie non JSON") from exc
         if not isinstance(result, dict):
             raise RuntimeError("Réponse Hermes invalide: objet JSON attendu")
+        self.light_profile = result.get("light") is True
         response = result.get("final_response")
         return "" if response is None else str(response)

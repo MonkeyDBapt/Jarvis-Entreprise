@@ -271,9 +271,10 @@ def _chat(request: dict[str, Any], agent_kwargs: dict[str, Any]) -> dict[str, An
     context = None
     if profile != "full" and agent_kwargs["model"] and _is_local_endpoint(base_url):
         context = _served_ollama_context(base_url, agent_kwargs["model"])
-    if profile == "light" or (
+    light = profile == "light" or (
         profile == "auto" and context is not None and context < FULL_PROFILE_MIN_CONTEXT
-    ):
+    )
+    if light:
         agent_kwargs |= {
             "enabled_toolsets": [],
             "skip_context_files": True,
@@ -300,6 +301,7 @@ def _chat(request: dict[str, Any], agent_kwargs: dict[str, Any]) -> dict[str, An
         "final_response": result.get("final_response", ""),
         "messages": result.get("messages", []),
         "tool_calls": tool_calls,
+        "light": light,
     }
 
 

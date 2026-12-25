@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 0.5.1
+
+- JARVIS ne découpe plus une demande en étapes à cause d'un seul mot. « Quel est ton plan pour ce soir ? » coûtait deux appels au modèle, elle n'en coûte plus qu'un. Il planifie quand le message l'ordonne (« Planifie… ») ou enchaîne des actions (« Analyse…, puis vérifie… »).
+- Avec un petit modèle en profil allégé, JARVIS ne planifie plus de lui-même. En mode automatique, il reconnaît ce profil après la première réponse.
+
 ## 0.5.0
 
 - Aura animée : elle respire quand JARVIS réfléchit, réagit au texte quand il répond, et bat au rythme des mots quand il parle à voix haute. Un clic dessus coupe la voix.
