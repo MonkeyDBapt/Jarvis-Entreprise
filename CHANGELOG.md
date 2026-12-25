@@ -1,5 +1,13 @@
 # Journal des versions
 
+## 0.4.0
+
+- Bouton Arrêter dans la conversation : la demande s'interrompt et le modèle est libéré en quelques secondes. Le message revient dans la zone de saisie.
+- La réponse s'affiche au fur et à mesure de sa rédaction. Pour une demande découpée en étapes, elle s'affiche toujours à la fin.
+- Une mission en cours s'arrête depuis l'écran Missions. Les étapes restantes ne sont pas exécutées ; ce qui est déjà fait n'est pas annulé.
+- Si JARVIS se ferme pendant une réponse, Hermes s'arrête aussi au lieu de continuer seul.
+- API : `POST /v1/requests` envoie la réponse au fil de l'eau avec `Accept: application/x-ndjson`, et `POST /v1/requests/{id}/cancel` arrête une demande.
+
 ## 0.3.2
 
 ### Sécurité

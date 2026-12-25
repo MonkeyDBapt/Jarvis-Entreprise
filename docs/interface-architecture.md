@@ -126,7 +126,7 @@ La navigation est persistante sur ordinateur et repliable. Sur petit écran, ell
 | Fonction | Contrat actuellement présent |
 |---|---|
 | Santé | `GET /health`, `GET /ready` |
-| Conversation | `POST /v1/requests` |
+| Conversation | `POST /v1/requests`, `POST /v1/requests/{id}/cancel` |
 | Sessions | `GET /v1/sessions`, `GET /v1/sessions/{id}/messages` |
 | Modèles | `GET /v1/models` |
 | Catalogue | `GET /v1/resources` |

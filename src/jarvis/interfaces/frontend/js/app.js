@@ -70,6 +70,43 @@ function copyButton(text) {
   return node;
 }
 
+function updateSendButton() {
+  const node = byId("send-button");
+  const label = busy ? "Arrêter" : "Envoyer";
+  node.classList.toggle("stop", busy);
+  node.disabled = busy && pending?.stopping === true;
+  node.setAttribute("aria-label", label);
+  node.title = label;
+  node.querySelector("use").setAttribute("href", busy ? "#i-stop" : "#i-send");
+}
+
+async function stopRequest() {
+  const request = pending;
+  if (!request || request.stopping) return;
+  request.stopping = true;
+  updateSendButton();
+  setChatStatus("Arrêt en cours…");
+  try {
+    await api.cancelRequest(request.id);
+  } catch (error) {
+    // The answer may have arrived meanwhile: there is nothing left to stop.
+    if (pending !== request) return;
+    request.stopping = false;
+    updateSendButton();
+    setChatStatus("Arrêt impossible : " + error.message);
+  }
+}
+
+function receiveDelta(request, text) {
+  request.partial = text === null ? "" : request.partial + text;
+  if (request.drawing) return;
+  request.drawing = true;
+  window.setTimeout(() => {
+    request.drawing = false;
+    if (pending === request) updatePending();
+  }, 80);
+}
+
 function hidePending() {
   byId("pending-message")?.remove();
 }
@@ -90,9 +127,20 @@ function showPending() {
 function updatePending() {
   const node = byId("pending-message");
   if (!node || !pending) return;
+  const content = node.querySelector(".message-content");
+  content.classList.toggle("markdown", Boolean(pending.partial));
+  if (pending.partial) {
+    if (pending.drawn === pending.partial && content.childElementCount) return;
+    pending.drawn = pending.partial;
+    const conversation = byId("conversation");
+    const following = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 60;
+    content.replaceChildren(renderMarkdown(pending.partial));
+    if (following) conversation.scrollTop = conversation.scrollHeight;
+    return;
+  }
   const seconds = Math.floor((Date.now() - pending.startedAt) / 1000);
   const hint = seconds < 30 ? "" : ". Un modèle local sans carte graphique peut demander plusieurs minutes.";
-  node.querySelector(".message-content").textContent = "Traitement en cours… " + seconds + " s" + hint;
+  content.textContent = "Traitement en cours… " + seconds + " s" + hint;
 }
 
 function clearConversation() {
@@ -222,7 +270,11 @@ async function loadModelsAndAgents() {
 
 async function sendMessage(event) {
   event.preventDefault();
-  if (busy) return;
+  if (busy) {
+    // Enter submits without a submitter: only a click on the button stops the answer.
+    if (event.submitter) await stopRequest();
+    return;
+  }
   const input = byId("message-input");
   const text = input.value;
   if (!text.trim()) return;
@@ -239,14 +291,15 @@ async function sendMessage(event) {
   busy = true;
   // An older history response must not erase the message that was just sent.
   restoreTicket += 1;
-  const request = { sessionId, text, startedAt: Date.now(), ticket: restoreTicket };
+  const request = { id: newId(), sessionId, text, partial: "", startedAt: Date.now(), ticket: restoreTicket };
   pending = request;
   showPending();
   const timer = window.setInterval(updatePending, 1000);
-  byId("send-button").disabled = true;
+  updateSendButton();
   setChatStatus("JARVIS traite la demande…");
   try {
     const result = await api.sendRequest({
+      request_id: request.id,
       message: text,
       session_id: sessionId,
       preferences: settingsView.getPreferences(),
@@ -254,7 +307,19 @@ async function sendMessage(event) {
       agent_id: byId("agent-select").value || null,
       user_id: settings.user_id || null,
       project_id: settings.project_id || null
-    });
+    }, (delta) => receiveDelta(request, delta));
+    if (result.cancelled) {
+      pending = null;
+      if (sessionId === request.sessionId) {
+        hidePending();
+        if (request.partial) addMessage("assistant", request.partial);
+        const restored = !input.value;
+        if (restored) input.value = text;
+        fitComposer();
+        setChatStatus("Demande arrêtée." + (restored ? " Votre message est conservé dans la zone de saisie." : ""));
+      }
+      return;
+    }
     if (!result.success) throw new Error(result.error || "La requête n’a pas abouti.");
     const answer = result.payload?.response ?? result.payload?.text ?? "";
     pending = null;
@@ -286,7 +351,7 @@ async function sendMessage(event) {
   } finally {
     window.clearInterval(timer);
     busy = false;
-    byId("send-button").disabled = false;
+    updateSendButton();
     securityView.refreshPendingCount();
     if (currentView === "chat") input.focus();
   }

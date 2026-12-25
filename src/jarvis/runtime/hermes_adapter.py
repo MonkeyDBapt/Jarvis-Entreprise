@@ -10,6 +10,9 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
+from jarvis.core.run_control import current_run
+
+from .bridge_process import run_bridge
 from .config import hermes_dir as configured_hermes_dir, uv_executable as configured_uv_executable
 
 
@@ -253,26 +256,40 @@ class HermesAdapter:
         env["PYTHONIOENCODING"] = "utf-8"
         env["JARVIS_BRIDGE_DEADLINE_SECONDS"] = str(effective_timeout + BRIDGE_DEADLINE_GRACE_SECONDS)
 
+        command = [
+            self.uv_executable,
+            "run",
+            "--project",
+            str(self.hermes_dir),
+            "python",
+            str(self.bridge),
+        ]
+        control = current_run()
         try:
-            completed = subprocess.run(
-                [
-                    self.uv_executable,
-                    "run",
-                    "--project",
-                    str(self.hermes_dir),
-                    "python",
-                    str(self.bridge),
-                ],
-                input=json.dumps(request),
-                text=True,
-                encoding="utf-8",
-                errors="strict",
-                capture_output=True,
-                cwd=self.hermes_dir,
-                env=env,
-                timeout=effective_timeout,
-                check=False,
-            )
+            if control is not None:
+                request |= {"stop_on_eof": True, "stream": control.streams}
+                control.emit(None)
+                completed = run_bridge(
+                    command,
+                    json.dumps(request),
+                    cwd=self.hermes_dir,
+                    env=env,
+                    timeout=effective_timeout,
+                    control=control,
+                )
+            else:
+                completed = subprocess.run(
+                    command,
+                    input=json.dumps(request),
+                    text=True,
+                    encoding="utf-8",
+                    errors="strict",
+                    capture_output=True,
+                    cwd=self.hermes_dir,
+                    env=env,
+                    timeout=effective_timeout,
+                    check=False,
+                )
         except FileNotFoundError as exc:
             raise RuntimeError(
                 f"L'exécutable uv est introuvable ({self.uv_executable}). Installez uv "

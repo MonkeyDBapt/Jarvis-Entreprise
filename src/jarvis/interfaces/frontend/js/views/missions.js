@@ -94,11 +94,16 @@ export function initMissionsView() {
         });
         actions.append(resume);
       }
-      if (mission.status === "pending") {
-        const cancel = button("Annuler la mission", "danger-button", async () => {
+      if (mission.status === "pending" || mission.status === "running") {
+        const running = mission.status === "running";
+        const label = running ? "Arrêter la mission" : "Annuler la mission";
+        const cancel = button(label, "danger-button", async () => {
           if (!await confirmAction({
-            title: "Annuler cette mission ?", text: mission.goal, action: "Annuler la mission", danger: true
+            title: running ? "Arrêter cette mission ?" : "Annuler cette mission ?",
+            text: running ? "Les étapes restantes ne seront pas exécutées. Ce qui est déjà fait n’est pas annulé." : mission.goal,
+            action: label, danger: true
           })) return;
+          if (running) cancel.textContent = "Arrêt en cours…";
           await runAction(cancel, api.cancelMission, id);
         });
         actions.append(cancel);

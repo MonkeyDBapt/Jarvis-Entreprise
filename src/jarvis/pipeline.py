@@ -12,6 +12,7 @@ from jarvis.core import (
     load_custom_agent_definitions,
     load_organization_manifest,
 )
+from jarvis.core.run_control import RunCancelled
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.integrations import ToolEnvironment, build_tool_environment
 from jarvis.memory import OperationalMemory, SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextMemory
@@ -217,7 +218,7 @@ class ProcessingPipeline:
                 project_id=value.project_id,
                 success=False,
                 error=str(exc),
-                metadata={"error_type": "execution"},
+                metadata={"error_type": "cancelled" if isinstance(exc, RunCancelled) else "execution"},
             )
 
         return InterfaceOutput(
