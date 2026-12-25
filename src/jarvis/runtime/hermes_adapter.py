@@ -322,5 +322,7 @@ class HermesAdapter:
         if not isinstance(result, dict):
             raise RuntimeError("Réponse Hermes invalide: objet JSON attendu")
         self.light_profile = result.get("light") is True
+        if control is not None and isinstance(result.get("model"), str) and result["model"]:
+            control.answered_by = {"name": result["model"], "online": result.get("online") is True}
         response = result.get("final_response")
         return "" if response is None else str(response)

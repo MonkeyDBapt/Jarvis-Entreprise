@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from uuid import uuid4
 from datetime import datetime, timezone
 
@@ -75,7 +75,7 @@ from jarvis.observability import (
     TraceSpan,
     TraceStatus,
 )
-from jarvis.runtime import HermesAdapter
+from jarvis.runtime import HermesAdapter, HermesChatError
 from . import agent_tools
 from .decision import DecisionEngine, DecisionMode
 from .fallback import ResourceFallback
@@ -137,8 +137,19 @@ class ResolvedAgentRequest:
     resolved_provider: str | None = None
     resolved_base_url: str | None = None
     resolved_api_mode: str | None = None
+    # Filled during the execution, to know whether another model may start it again.
+    granted_tools: list[str] = field(default_factory=list)
+    tool_calls: list[tuple[str, bool]] = field(default_factory=list)
+
+    def may_have_acted(self, exc: Exception) -> bool:
+        """Return whether a tool may already have changed something before this failure."""
+        if any(allowed and name not in _READ_ONLY_HERMES_TOOLS for name, allowed in self.tool_calls):
+            return True
+        # Only this error comes with the list of the tools that were called.
+        return bool(self.granted_tools) and not isinstance(exc, HermesChatError)
 
 
+_READ_ONLY_HERMES_TOOLS = frozenset({"web_search", "web_extract"})
 # Hermes tool groups the owner can grant to an agent, as "execute" on "hermes:<group>".
 HERMES_TOOL_GROUPS = ("terminal", "file", "browser", "code_execution")
 
@@ -266,9 +277,10 @@ class HermesExecutor(Executor):
             runtime_kwargs["base_url"] = request.resolved_base_url
         if request.resolved_api_mode is not None:
             runtime_kwargs["api_mode"] = request.resolved_api_mode
-        tool_calls: list[tuple[str, bool]] = []
+        tool_calls = request.tool_calls
         if getattr(self.runtime, "controls_tools", False) is True:
-            runtime_kwargs["toolsets"] = self._granted_tool_groups(request.agent.id)
+            request.granted_tools.extend(self._granted_tool_groups(request.agent.id))
+            runtime_kwargs["toolsets"] = list(request.granted_tools)
             runtime_kwargs["on_tool_call"] = lambda name, allowed: tool_calls.append((name, allowed))
         try:
             response = await self._answer(request.agent, message, runtime_kwargs)
@@ -562,6 +574,15 @@ class JarvisOrchestrator:
                     excluded_model_ids=excluded,
                 )
             )
+            resolved = ResolvedAgentRequest(
+                request=request,
+                agent=agent,
+                context=context,
+                resolved_model=resolved_model,
+                resolved_provider=resolved_provider,
+                resolved_base_url=resolved_base_url,
+                resolved_api_mode=resolved_api_mode,
+            )
             try:
                 # MAF workflow instances are single-run objects; create an isolated
                 # workflow/executor per invocation so independent agent steps can
@@ -574,22 +595,21 @@ class JarvisOrchestrator:
                         toolbox_for=self._toolbox,
                     )
                 ).build()
-                return await workflow.run(
-                    ResolvedAgentRequest(
-                        request=request,
-                        agent=agent,
-                        context=context,
-                        resolved_model=resolved_model,
-                        resolved_provider=resolved_provider,
-                        resolved_base_url=resolved_base_url,
-                        resolved_api_mode=resolved_api_mode,
-                    )
-                )
+                return await workflow.run(resolved)
             except RunCancelled:
                 raise  # Stopped on purpose: another model must not take over.
             except Exception as exc:
-                if request.model_usage is None or request.model_usage.model_id is not None:
+                if request.model_usage is None:
                     raise
+                if resolved.may_have_acted(exc):
+                    raise  # Another model would repeat what the tools already did.
+                chosen = request.model_usage.model_id
+                if chosen is not None:
+                    # A chosen online model may be replaced, but only by one that stays local.
+                    if self.model_registry is None or not self.model_registry.get(chosen).online:
+                        raise
+                    if all(model.online for model in self.model_registry.list()):
+                        raise
                 if not fallback.can_fallback(resource_id=resolved_model, exc=exc):
                     raise
 
@@ -610,12 +630,19 @@ class JarvisOrchestrator:
                     },
                 )
                 excluded = tuple(fallback.excluded_resources)
+                if chosen is not None:
+                    request = replace(request, model_usage=replace(request.model_usage, model_id=None))
                 try:
                     self.resolve_model(request, agent, excluded_model_ids=excluded)
                 except LookupError as selection_error:
+                    if chosen is not None:
+                        raise exc
                     raise RuntimeError(
                         "Toutes les ressources compatibles ont échoué ou ont été épuisées."
                     ) from selection_error
+                run = current_run()
+                if run is not None:
+                    run.replaced_model = run.replaced_model or resolved_model
 
     def evaluate_control(
         self,

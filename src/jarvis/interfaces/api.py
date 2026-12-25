@@ -539,6 +539,7 @@ class ApiApplication:
                 "model_type": model.model_type.value,
                 "capabilities": [capability.value for capability in model.capabilities],
                 "description": model.description,
+                "online": model.online,
             }
             for model in registry.list()
             if model.supports(ModelCapability.TEXT_GENERATION)

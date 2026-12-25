@@ -25,6 +25,9 @@ class RunControl:
         self.mission_id: str | None = None
         # Only the final answer is worth showing: plans and steps are not streamed.
         self.answering = False
+        # What really answered, for display: name, online or not, and the model it replaced.
+        self.answered_by: dict[str, object] | None = None
+        self.replaced_model: str | None = None
 
     @property
     def cancelled(self) -> bool:

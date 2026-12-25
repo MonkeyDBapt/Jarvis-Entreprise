@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 0.7.0
+
+- Sous chaque nouvelle réponse, JARVIS indique le modèle qui a répondu, et s'il est en local ou en ligne.
+- En mode « Modèle : auto », JARVIS n'utilise plus de lui-même un modèle en ligne quand un modèle local est déclaré, même si le modèle local échoue. Vos messages ne sortent que si vous choisissez un modèle en ligne dans la liste, où il porte la mention « en ligne ».
+- Si le modèle en ligne choisi ne répond pas, un modèle local déclaré prend le relais et la réponse le signale. JARVIS ne relance pas la demande si un outil a pu agir entre-temps.
+
 ## 0.6.0
 
 - Un agent personnalisé peut lire des sources avec les outils de JARVIS : fichiers du dossier de travail, pages de sites autorisés, informations système. Cochez-les dans Organisation, sur la fiche de l'agent.

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import ipaddress
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Mapping
+from urllib.parse import urlsplit
 
 from .configuration import ModelConfiguration
 
@@ -30,6 +32,24 @@ class ModelCapability(str, Enum):
     AUDIO_OUTPUT = "audio_output"
     EMBEDDINGS = "embeddings"
     RERANKING = "reranking"
+
+
+# Hermes providers that serve local models, or only point to the Hermes default endpoint.
+_NOT_ONLINE_PROVIDERS = frozenset({"auto", "custom", "lmstudio", "ollama"})
+
+
+def _is_local_url(url: str) -> bool:
+    try:
+        host = urlsplit(url).hostname or ""
+    except ValueError:
+        return False
+    if host == "localhost":
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_private
 
 
 @dataclass(frozen=True)
@@ -78,6 +98,20 @@ class Model:
     def supports(self, capability: ModelCapability) -> bool:
         """Return whether the model declares the requested capability."""
         return capability in self.capabilities
+
+    @property
+    def online(self) -> bool:
+        """Return whether using this model is known to send messages outside the local network."""
+        settings = self.configuration.provider_configuration
+        base_url = settings.get("base_url")
+        if isinstance(base_url, str) and base_url.strip():
+            return not _is_local_url(base_url.strip())
+        provider = settings.get("hermes_provider")
+        return (
+            isinstance(provider, str)
+            and bool(provider.strip())
+            and provider.strip().lower() not in _NOT_ONLINE_PROVIDERS
+        )
 
 
 __all__ = ["Model", "ModelCapability", "ModelType"]
