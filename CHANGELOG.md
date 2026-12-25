@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 0.9.0
+
+- Une seule commande PowerShell installe JARVIS, ou met à jour JARVIS et Hermes, puis démarre l'application. Elle installe aussi Git, uv et Python s'ils manquent. Le bouton « Rechercher des mises à jour » propose désormais cette commande.
+- Le moteur Hermes passe à la version 1.1.1. Une conversation commence environ une seconde plus tard qu'avant sur un PC de bureau, davantage sur un PC lent.
+- La mise à jour de Hermes n'échoue plus quand son fichier `uv.lock` a été modifié automatiquement.
+
 ## 0.8.0
 
 - JARVIS peut envoyer une demande à votre place, une fois, toutes les heures, tous les jours ou toutes les semaines. Les tâches planifiées se créent, se mettent en pause et se suppriment dans l'écran Missions.

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -44,7 +45,14 @@ class UpdateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(updates._install_steps(Path(directory)), [])
             Path(directory, ".git").mkdir()
-            self.assertIn("git pull", updates._install_steps(Path(directory)))
+            steps = updates._install_steps(Path(directory))
+            self.assertIn(updates.WINDOWS_UPDATE if os.name == "nt" else "git pull", steps)
+
+    def test_the_windows_command_can_be_piped_to_iex(self) -> None:
+        script = Path(__file__).resolve().parents[1] / "scripts" / "install.ps1"
+        self.assertIn("/main/scripts/install.ps1 | iex", updates.WINDOWS_UPDATE)
+        # "irm" keeps a byte order mark, and "iex" then fails on the first line.
+        self.assertFalse(script.read_bytes().startswith(b"\xef\xbb\xbf"))
 
     def test_the_changelog_starts_with_the_current_version(self) -> None:
         text = Path(__file__).resolve().parents[1].joinpath("CHANGELOG.md").read_text(encoding="utf-8")

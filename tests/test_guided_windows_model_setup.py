@@ -16,6 +16,8 @@ class GuidedWindowsModelSetupTests(unittest.TestCase):
     def test_powershell_scripts_are_readable_by_windows_powershell_5(self) -> None:
         """Without a BOM, PowerShell 5.1 reads UTF-8 as ANSI and breaks strings."""
         for script in ROOT.glob("scripts/**/*.ps1"):
+            if script.name == "install.ps1":
+                continue  # Read from the web by "irm | iex": see test_updates.
             with self.subTest(script=script.name):
                 raw = script.read_bytes()
                 self.assertTrue(raw.isascii() or raw.startswith(b"\xef\xbb\xbf"))

@@ -2,6 +2,18 @@
 
 Le lanceur `scripts/start_jarvis.ps1` reste non interactif sur les opérations facultatives, sauf lorsqu'un switch est demandé. Les modèles ne sont jamais téléchargés automatiquement par ces options.
 
+## Installer ou mettre à jour en une commande
+
+Dans PowerShell :
+
+```powershell
+irm https://raw.githubusercontent.com/MonkeyDBapt/Jarvis-Entreprise/main/scripts/install.ps1 | iex
+```
+
+La commande installe Git, uv et Python avec winget s'ils manquent, télécharge JARVIS ou le met à jour, met Hermes à la version prévue par JARVIS, puis démarre l'application. Elle utilise le dossier courant s'il contient JARVIS, sinon la copie trouvée dans `C:\Dev`, le dossier personnel, Documents ou le Bureau, sinon `Jarvis-Entreprise` dans le dossier personnel. Elle s'arrête sans rien modifier si plusieurs copies existent, si le dossier n'est pas sur la branche `main`, ou si la mise à jour écraserait un fichier modifié sur ce PC. Les conversations et les réglages sont gardés.
+
+Elle n'installe ni Ollama ni modèle : voir « Options de configuration explicites ».
+
 ## Démarrage habituel
 
 Depuis la racine du dépôt :
@@ -14,12 +26,7 @@ Si Hermes n'est pas installé, le lanceur indique la commande explicite `-Instal
 
 ## Mise à jour
 
-Dans **Paramètres > Mises à jour**, le bouton « Rechercher des mises à jour » compare la version installée à celle publiée sur GitHub et affiche les commandes à copier. Le lanceur remplace de lui-même un ancien serveur encore ouvert :
-
-```powershell
-git pull
-.\scripts\start_jarvis.ps1
-```
+Dans **Paramètres > Mises à jour**, le bouton « Rechercher des mises à jour » compare la version installée à celle publiée sur GitHub et affiche les commandes à copier. Le lanceur remplace de lui-même un ancien serveur encore ouvert. `.\scripts\start_jarvis.ps1 -Update` met à jour les paquets Python et Hermes après un `git pull` fait à la main.
 
 ## Options de configuration explicites
 

@@ -1,6 +1,8 @@
 ﻿[CmdletBinding()]
 param(
     [switch]$InstallHermes,
+    [switch]$Update,
+    [switch]$NoStart,
     [switch]$CheckPythonOnly,
     [switch]$ConfigureModel,
     [switch]$DiscoverOllama,
@@ -124,14 +126,14 @@ try {
 catch {
     $PackageReady = $false
 }
-if (-not $PackageReady) {
+if ($Update -or -not $PackageReady) {
     Write-Host "Installation ou réparation du paquet JARVIS Enterprise..."
     & $VenvPython -m pip install -e $Root
     if ($LASTEXITCODE -ne 0) { throw "L'installation de JARVIS Enterprise a échoué." }
 }
 
-if (-not (Test-Path $HermesRunner)) {
-    if (-not $InstallHermes) {
+if ($Update -or -not (Test-Path $HermesRunner)) {
+    if (-not ($InstallHermes -or $Update)) {
         throw @"
 Le runtime Hermes n'est pas installé.
 Si Git, uv et Bash sont disponibles, lance :
@@ -198,6 +200,11 @@ Write-Host "Vérification de l'installation locale..."
 & $VenvPython -m jarvis.doctor
 if ($LASTEXITCODE -ne 0) {
     throw "JARVIS n'est pas prêt. Corrige les points signalés par jarvis-doctor avant de relancer."
+}
+
+if ($NoStart) {
+    Write-Host "JARVIS est installé et à jour. Il n'a pas été démarré."
+    return
 }
 
 $env:JARVIS_HOST = "127.0.0.1"
