@@ -4,7 +4,15 @@ import { button, byId, confirmAction, emptyNote, formatDate, listItem, make, set
 const subjectLabels = {
   principal: "Principal", agent: "Agent", team: "Équipe", tool: "Outil", service: "Service", user: "Utilisateur"
 };
+const ASSISTANT = "jarvis-assistant";
+const hermesTools = [
+  ["terminal", "Terminal", "Lancer des commandes sur ce PC. Celles que Hermes juge dangereuses restent bloquées."],
+  ["file", "Fichiers", "Lire, créer et modifier tous les fichiers accessibles à votre compte."],
+  ["browser", "Navigateur", "Ouvrir des pages web et agir dessus."],
+  ["code_execution", "Exécution de code", "Lancer des programmes. Lève aussi le blocage des commandes dangereuses."]
+];
 const outcomeLabels = {
+  executed: ["Exécuté", "good"],
   allowed: ["Autorisé", "good"], success: ["Réussi", "good"], completed: ["Terminé", "good"],
   approved: ["Approuvé", "good"], denied: ["Refusé", "bad"], failed: ["Échec", "bad"], failure: ["Échec", "bad"], error: ["Erreur", "bad"],
   requested: ["Reçue", ""], pending: ["En attente", "warn"], running: ["En cours", "active"], paused: ["En pause", "warn"], accepted: ["Accepté", "good"], revoked: ["Révoqué", ""]
@@ -12,7 +20,7 @@ const outcomeLabels = {
 const actionLabels = {
   "permission.grant": "Permission accordée", "permission.revoke": "Permission révoquée",
   "permission.check": "Contrôle de permission", "permission.approval_request": "Demande d’approbation",
-  orchestrate: "Demande à JARVIS", "permission.approval_decision": "Décision d’approbation"
+  "hermes.tool": "Outil de l’assistant", orchestrate: "Demande à JARVIS", "permission.approval_decision": "Décision d’approbation"
 };
 const status = (message, isError) => setStatus("security-status", message, isError);
 const subject = (item) => (subjectLabels[item.subject_type] || item.subject_type) + " " + item.subject_id;
@@ -87,6 +95,46 @@ export function initSecurityView() {
     }
   }
 
+  async function changeTool(grant, label, detail, open, seconds) {
+    if (!await confirmAction({
+      title: open ? "Ouvrir « " + label + " » à l’assistant ?" : "Fermer « " + label + " » ?",
+      text: open ? detail + (seconds ? " Autorisation valable 1 heure." : " Autorisation sans limite de durée.") : "",
+      action: open ? "Ouvrir" : "Fermer",
+      danger: open
+    })) return;
+    try {
+      if (open) await api.createGrant({ ...grant, expires_in_seconds: seconds });
+      else await api.revokeGrant(grant);
+      await refresh();
+      status(open ? "Outil ouvert : " + label + "." : "Outil fermé : " + label + ".");
+    } catch (error) {
+      status(error.message, true);
+    }
+  }
+
+  function renderHermesTools() {
+    const list = byId("hermes-tool-list");
+    list.replaceChildren();
+    for (const [group, label, detail] of hermesTools) {
+      const grant = { subject_type: "principal", subject_id: ASSISTANT, action: "execute", resource: "hermes:" + group, scope: "global" };
+      const active = grants.filter((item) => Object.keys(grant).every((key) => item[key] === grant[key]));
+      const permanent = active.some((item) => !item.expires_at);
+      const until = active.map((item) => item.expires_at).filter(Boolean).sort().pop();
+      list.append(listItem({
+        title: label,
+        badge: active.length ? "Ouvert" : "Fermé",
+        tone: active.length ? "warn" : "",
+        lines: [detail, active.length && !permanent && "Jusqu’au " + formatDate(until)],
+        actions: active.length
+          ? [button("Fermer", "danger-button", () => changeTool(grant, label, detail, false))]
+          : [
+              button("Toujours", "secondary-button", () => changeTool(grant, label, detail, true, null)),
+              button("Ouvrir 1 h", "secondary-button", () => changeTool(grant, label, detail, true, 3600))
+            ]
+      }));
+    }
+  }
+
   function renderGrants() {
     const list = byId("grant-list");
     list.replaceChildren();
@@ -140,11 +188,12 @@ export function initSecurityView() {
       approvals = Array.isArray(approvalData.approvals) ? approvalData.approvals : [];
       grants = Array.isArray(grantData.grants) ? grantData.grants : [];
       renderApprovals();
+      renderHermesTools();
       renderGrants();
       renderAudit(Array.isArray(auditData.events) ? auditData.events : []);
       status("");
     } catch (error) {
-      for (const id of ["approval-list", "grant-list", "audit-list"]) byId(id).replaceChildren(emptyNote("Indisponible."));
+      for (const id of ["approval-list", "hermes-tool-list", "grant-list", "audit-list"]) byId(id).replaceChildren(emptyNote("Indisponible."));
       status("Sécurité indisponible : " + error.message, true);
     }
   }

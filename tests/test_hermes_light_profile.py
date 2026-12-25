@@ -68,12 +68,14 @@ def run_bridge(
     *,
     result: dict[str, object] | None = None,
     environment: dict[str, str] | None = None,
+    agent_attributes: dict[str, object] | None = None,
 ) -> tuple[int, dict[str, object], dict[str, object]]:
     captured: dict[str, object] = {}
 
     class FakeAIAgent:
         def __init__(self, **kwargs: object) -> None:
             captured.update(kwargs)
+            vars(self).update(agent_attributes or {})
 
         def run_conversation(self, **kwargs: object) -> dict[str, object]:
             captured["sent"] = kwargs["user_message"]
@@ -118,18 +120,18 @@ class LightProfileTests(unittest.TestCase):
     def test_large_served_context_keeps_tools(self) -> None:
         with _Ollama(65536) as ollama:
             _, kwargs, _ = run_bridge(request_for(ollama.url))
-        self.assertNotIn("enabled_toolsets", kwargs)
+        self.assertEqual(kwargs["enabled_toolsets"], ["web"])
 
     def test_full_profile_can_be_forced(self) -> None:
         with _Ollama(4096) as ollama:
             _, kwargs, _ = run_bridge(
                 request_for(ollama.url), environment={"JARVIS_HERMES_PROFILE": "full"}
             )
-        self.assertNotIn("enabled_toolsets", kwargs)
+        self.assertEqual(kwargs["enabled_toolsets"], ["web"])
 
     def test_remote_provider_is_neither_probed_nor_given_a_placeholder_key(self) -> None:
         _, kwargs, _ = run_bridge(request_for("https://provider.example/v1"))
-        self.assertNotIn("enabled_toolsets", kwargs)
+        self.assertEqual(kwargs["enabled_toolsets"], ["web"])
         self.assertNotIn("api_key", kwargs)
 
     def test_memories_are_shortened_but_not_the_user_message(self) -> None:

@@ -6,6 +6,7 @@ import json
 import math
 import os
 import subprocess
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,10 @@ _FAILURE_MESSAGES = {
         "démarre une nouvelle conversation ou augmente « Context length » dans les réglages d'Ollama."
     ),
     "credentials": "Le fournisseur du modèle refuse l'accès. Vérifie la clé avec « hermes model ».",
+    "external_agent": (
+        "Ce modèle passe par un agent externe qui utilise ses propres outils. Autorise le terminal "
+        "dans l'écran Sécurité, ou choisis un autre modèle."
+    ),
     "model_missing": (
         "Le modèle demandé n'est pas installé. Avec Ollama, « ollama list » affiche les modèles "
         "présents et « ollama pull » en installe un."
@@ -52,6 +57,18 @@ def _reported_failure(stdout: str) -> str | None:
     return _FAILURE_MESSAGES.get(code) if isinstance(code, str) else None
 
 
+def _report_tool_calls(stdout: str, report: Callable[[str, bool], None]) -> None:
+    """Forward the tools Hermes called: their name and whether they were allowed to run."""
+    try:
+        payload = json.loads(stdout)
+    except (json.JSONDecodeError, TypeError):
+        return
+    calls = payload.get("tool_calls") if isinstance(payload, dict) else None
+    for call in calls if isinstance(calls, list) else ():
+        if isinstance(call, dict) and isinstance(call.get("name"), str):
+            report(call["name"], call.get("allowed") is True)
+
+
 def _configured_chat_timeout() -> float:
     """Resolve a bounded default timeout for chat calls that do not supply one."""
     raw = os.environ.get("JARVIS_HERMES_TIMEOUT_SECONDS", str(int(DEFAULT_CHAT_TIMEOUT_SECONDS)))
@@ -70,6 +87,9 @@ def _configured_chat_timeout() -> float:
 
 class HermesAdapter:
     """Invoke Hermes without mixing its dependency environment with JARVIS."""
+
+    # Tells the orchestrator that ``chat`` accepts ``toolsets`` and ``on_tool_call``.
+    controls_tools = True
 
     def __init__(self, hermes_dir: str | Path | None = None, uv_executable: str | None = None) -> None:
         self.hermes_dir = Path(hermes_dir or configured_hermes_dir()).resolve()
@@ -190,7 +210,10 @@ class HermesAdapter:
         provider: str | None = None,
         base_url: str | None = None,
         api_mode: str | None = None,
+        toolsets: Iterable[str] = (),
+        on_tool_call: Callable[[str, bool], None] | None = None,
     ) -> str:
+        """Run one turn. Without ``toolsets``, Hermes can only search the web."""
         if not (self.hermes_dir / "run_agent.py").is_file():
             raise RuntimeError(
                 f"Hermes n'est pas installé dans {self.hermes_dir}. "
@@ -214,6 +237,7 @@ class HermesAdapter:
             "session_id": session_id,
             "task_id": task_id,
             "max_iterations": max_iterations,
+            "toolsets": list(toolsets),
         }
         if provider is not None:
             request["provider"] = provider
@@ -259,6 +283,8 @@ class HermesAdapter:
                 f"Le runtime Hermes n'a pas répondu après {effective_timeout:g} secondes. "
                 "Vérifiez la disponibilité du fournisseur, du modèle et les journaux Hermes locaux."
             ) from exc
+        if on_tool_call is not None:
+            _report_tool_calls(completed.stdout, on_tool_call)
         if completed.returncode != 0:
             # Provider stderr/stdout can contain API keys, private endpoints, or prompt data.
             # Do not forward raw runtime output through the chat/API error channel.

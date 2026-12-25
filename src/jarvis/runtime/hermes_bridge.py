@@ -16,7 +16,10 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
-from run_agent import AIAgent
+# JARVIS decides what Hermes may do: an inherited variable must not disable its guards.
+os.environ["HERMES_YOLO_MODE"] = "0"
+
+from run_agent import AIAgent  # noqa: E402
 
 
 # Hermes sends about 12,000 tokens of instructions and tools with every request.
@@ -27,6 +30,11 @@ LIGHT_PROFILE_RESERVED_TOKENS = 1_600
 CHARACTERS_PER_TOKEN = 3
 MODEL_LOAD_TIMEOUT_SECONDS = 240
 PROFILES = {"auto", "light", "full"}
+# Hermes enables every tool when no list is given, so a list is always given.
+DEFAULT_TOOLSETS = ("web",)
+GRANTABLE_TOOLSETS = ("terminal", "file", "browser", "code_execution")
+MAX_REPORTED_TOOL_CALLS = 200
+_TOOL_NAME = re.compile(r"[A-Za-z0-9_.:-]{1,80}")
 _MEMORY_BLOCK = re.compile(
     r"(<jarvis_memory_context>\n)(.*?)(\n</jarvis_memory_context>\n\n)", re.DOTALL
 )
@@ -35,9 +43,10 @@ _MEMORY_BLOCK = re.compile(
 class BridgeFailure(Exception):
     """Failure described by a code that is safe to show outside this process."""
 
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, tool_calls: list[dict[str, Any]] | None = None) -> None:
         super().__init__(code)
         self.code = code
+        self.tool_calls = tool_calls or []
 
 
 def _is_local_endpoint(base_url: str | None) -> bool:
@@ -135,6 +144,52 @@ def _failure_code(text: str) -> str:
     return "unknown"
 
 
+def _granted_toolsets(request: dict[str, Any]) -> list[str]:
+    """Keep only the tool groups JARVIS can grant; anything else stays closed."""
+    requested = request.get("toolsets")
+    if not isinstance(requested, list):
+        return []
+    return [name for name in GRANTABLE_TOOLSETS if name in requested]
+
+
+def _runs_its_own_tools(agent: Any) -> bool:
+    """Whether the turn goes to an external agent that ignores the Hermes tool list."""
+    return (
+        getattr(agent, "api_mode", None) == "codex_app_server"
+        or getattr(agent, "provider", None) == "copilot-acp"
+        or str(getattr(agent, "base_url", None) or "").startswith("acp:")
+    )
+
+
+def _tool_calls(agent: Any, messages: Any) -> list[dict[str, Any]]:
+    """List the tools the model called, without their arguments or results."""
+    if not isinstance(messages, list):
+        return []
+    known = getattr(agent, "valid_tool_names", None) or set()
+    blocked: set[str] = set()
+    for message in messages:
+        if isinstance(message, dict) and message.get("role") == "tool":
+            try:
+                payload = json.loads(message.get("content") or "")
+            except (TypeError, ValueError):
+                continue
+            if isinstance(payload, dict) and payload.get("status") == "blocked":
+                blocked.add(str(message.get("tool_call_id")))
+    calls: list[dict[str, Any]] = []
+    for message in messages:
+        if not isinstance(message, dict) or message.get("role") != "assistant":
+            continue
+        for call in message.get("tool_calls") or []:
+            function = call.get("function") if isinstance(call, dict) else None
+            name = function.get("name") if isinstance(function, dict) else None
+            if not isinstance(name, str) or not _TOOL_NAME.fullmatch(name):
+                name = "unknown"
+            calls.append({
+                "name": name,
+                "allowed": name in known and str(call.get("id")) not in blocked,
+            })
+    return calls[:MAX_REPORTED_TOOL_CALLS]
+
 
 def _start_deadline_watchdog() -> None:
     """Exit with the caller's deadline even when only the launcher was killed."""
@@ -155,6 +210,12 @@ def _chat(request: dict[str, Any], agent_kwargs: dict[str, Any]) -> dict[str, An
     profile = os.environ.get("JARVIS_HERMES_PROFILE", "auto").strip().lower() or "auto"
     if profile not in PROFILES:
         raise BridgeFailure("profile")
+    granted = _granted_toolsets(request)
+    agent_kwargs["enabled_toolsets"] = [*DEFAULT_TOOLSETS, *granted]
+    # Nobody can answer a Hermes prompt here. Marking the session as unattended makes
+    # Hermes refuse dangerous commands instead of approving them by itself. The code
+    # execution grant already allows any program, so only that one lifts the refusal.
+    os.environ["HERMES_SINGLE_QUERY_SESSION"] = "0" if "code_execution" in granted else "1"
     context = None
     if profile != "full" and agent_kwargs["model"] and _is_local_endpoint(base_url):
         context = _served_ollama_context(base_url, agent_kwargs["model"])
@@ -170,17 +231,22 @@ def _chat(request: dict[str, Any], agent_kwargs: dict[str, Any]) -> dict[str, An
         }
         message = _fit_light_message(message, context)
     with contextlib.redirect_stdout(sys.stderr):
-        result = AIAgent(**agent_kwargs).run_conversation(
+        agent = AIAgent(**agent_kwargs)
+        if _runs_its_own_tools(agent) and "terminal" not in granted:
+            raise BridgeFailure("external_agent")
+        result = agent.run_conversation(
             user_message=message,
             task_id=request.get("task_id"),
         )
+    tool_calls = _tool_calls(agent, result.get("messages"))
     if result.get("failed") is True:
         # Hermes puts its own error text in final_response: it is not an answer.
         print(result.get("error"), file=sys.stderr)
-        raise BridgeFailure(_failure_code(f"{result.get('error')} {result.get('final_response')}"))
+        raise BridgeFailure(_failure_code(f"{result.get('error')} {result.get('final_response')}"), tool_calls)
     return {
         "final_response": result.get("final_response", ""),
         "messages": result.get("messages", []),
+        "tool_calls": tool_calls,
     }
 
 
@@ -294,7 +360,10 @@ def main() -> int:
     except Exception as exc:
         traceback.print_exc(file=sys.stderr)
         code = exc.code if isinstance(exc, BridgeFailure) else _failure_code(str(exc))
-        json.dump({"failure": code}, sys.stdout)
+        failure: dict[str, Any] = {"failure": code}
+        if isinstance(exc, BridgeFailure) and exc.tool_calls:
+            failure["tool_calls"] = exc.tool_calls
+        json.dump(failure, sys.stdout)
         return 1
     # Escaped JSON is pure ASCII: no Windows code page can alter accents on the way.
     json.dump(response, sys.stdout)
