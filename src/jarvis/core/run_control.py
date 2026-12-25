@@ -23,6 +23,8 @@ class RunControl:
         self._on_delta = on_delta
         self.finished = threading.Event()
         self.mission_id: str | None = None
+        # Nobody is watching: the tools able to act on the computer stay closed.
+        self.unattended = False
         # Only the final answer is worth showing: plans and steps are not streamed.
         self.answering = False
         # What really answered, for display: name, online or not, and the model it replaced.

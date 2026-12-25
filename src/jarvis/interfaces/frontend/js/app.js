@@ -7,10 +7,11 @@ import { initOrganizationView } from "./views/organization.js";
 import { initResourcesView } from "./views/resources.js";
 import { initSecurityView } from "./views/security.js";
 import { initSettingsView } from "./views/settings.js";
+import { initTasksView } from "./views/tasks.js";
 
 const viewInfo = {
   chat: ["Conversation", ""],
-  missions: ["Missions", "Les tâches planifiées, leurs étapes et leur reprise."],
+  missions: ["Missions", "Les demandes découpées en étapes et celles que JARVIS envoie à l’heure prévue."],
   organization: ["Organisation", "Les pôles, les équipes et vos agents. Appartenir à une équipe ne donne aucune permission."],
   resources: ["Ressources", "Ce que JARVIS connaît. Figurer au catalogue n’autorise pas l’exécution."],
   security: ["Sécurité", "Tout est refusé par défaut. Vous seul accordez les droits."],
@@ -396,6 +397,12 @@ async function refreshRuntime() {
 byId("boot-error").remove();
 
 const missionsView = initMissionsView();
+const tasksView = initTasksView({
+  openConversation: async (id) => {
+    openSession(id);
+    await restoreSession();
+  }
+});
 const organizationView = initOrganizationView();
 const resourcesView = initResourcesView();
 const securityView = initSecurityView();
@@ -428,6 +435,7 @@ function refreshCurrentView() {
     loadModelsAndAgents();
   } else if (currentView === "missions") {
     missionsView.refresh();
+    tasksView.refresh();
   } else if (currentView === "organization") {
     organizationView.refresh();
   } else if (currentView === "resources") {

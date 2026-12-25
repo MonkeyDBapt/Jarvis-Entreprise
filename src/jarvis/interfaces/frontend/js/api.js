@@ -103,6 +103,18 @@ export const api = {
   saveOrganization(poles) {
     return request("/v1/organization", json("POST", { poles }));
   },
+  tasks() {
+    return request("/v1/tasks");
+  },
+  createTask(body) {
+    return request("/v1/tasks", json("POST", body));
+  },
+  changeTask(id, action) {
+    return request("/v1/tasks/" + encodeURIComponent(id) + "/" + action, { method: "POST" });
+  },
+  deleteTask(id) {
+    return request("/v1/tasks/" + encodeURIComponent(id), { method: "DELETE" });
+  },
   missions() {
     return request("/v1/missions?limit=100");
   },

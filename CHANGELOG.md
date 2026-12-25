@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 0.8.0
+
+- JARVIS peut envoyer une demande à votre place, une fois, toutes les heures, tous les jours ou toutes les semaines. Les tâches planifiées se créent, se mettent en pause et se suppriment dans l'écran Missions.
+- Pendant une tâche planifiée, les outils qui agissent sur le PC restent fermés, même si vous les avez ouverts pour l'assistant.
+- 10 tâches au plus. Une tâche régulière s'arrête après trois échecs de suite. JARVIS doit être ouvert à l'heure prévue.
+
 ## 0.7.0
 
 - Sous chaque nouvelle réponse, JARVIS indique le modèle qui a répondu, et s'il est en local ou en ligne.

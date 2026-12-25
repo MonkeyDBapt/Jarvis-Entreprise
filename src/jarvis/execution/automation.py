@@ -76,17 +76,36 @@ class AutomationStore:
             rows=self._connection.execute("""SELECT id,workflow_json,subject_id,agent_id,trigger,next_run_at,interval_seconds,max_attempts,retry_delay_seconds,status,attempts,metadata_json
             FROM automation_jobs WHERE next_run_at <= ? AND status IN (?,?,?) ORDER BY next_run_at,id""",(text,JobStatus.ACTIVE.value,JobStatus.FAILED.value,JobStatus.SUCCEEDED.value)).fetchall()
         return [(self._row_to_job(r),JobStatus(r[9]),int(r[10])) for r in rows]
-    def claim(self, job_id):
+    def list(self):
+        """Return every job with its status and failed attempts, next run first."""
+        with self._lock:
+            rows=self._connection.execute("""SELECT id,workflow_json,subject_id,agent_id,trigger,next_run_at,interval_seconds,max_attempts,retry_delay_seconds,status,attempts,metadata_json
+            FROM automation_jobs ORDER BY next_run_at IS NULL,next_run_at,id""").fetchall()
+        return [(self._row_to_job(r),JobStatus(r[9]),int(r[10])) for r in rows]
+    def reschedule(self, job_id, next_run_at, *, interrupted=False):
+        """Wait for a next run with a clean failure count; a running job needs ``interrupted``."""
+        condition="status=?" if interrupted else "status<>?"
+        with self._lock:
+            self._connection.execute(f"UPDATE automation_jobs SET status=?,next_run_at=?,attempts=0 WHERE id=? AND {condition}",(JobStatus.ACTIVE.value,next_run_at.astimezone(timezone.utc).isoformat(),job_id,JobStatus.RUNNING.value))
+            self._connection.commit()
+    def set_metadata(self, job_id, metadata):
+        with self._lock:
+            self._connection.execute("UPDATE automation_jobs SET metadata_json=? WHERE id=?",(json.dumps(metadata,ensure_ascii=False,default=str),job_id)); self._connection.commit()
+    def delete(self, job_id):
+        with self._lock:
+            changed=self._connection.execute("DELETE FROM automation_jobs WHERE id=?",(job_id,)).rowcount; self._connection.commit()
+        return bool(changed)
+    def claim(self, job_id, now):
         with self._lock:
             row=self._connection.execute("SELECT status,attempts FROM automation_jobs WHERE id=?",(job_id,)).fetchone()
             if row is None or row[0] not in {JobStatus.ACTIVE.value,JobStatus.FAILED.value,JobStatus.SUCCEEDED.value}: return None
             attempts=int(row[1])+1
-            changed=self._connection.execute("UPDATE automation_jobs SET status=?,attempts=? WHERE id=? AND status IN (?,?,?)",(JobStatus.RUNNING.value,attempts,job_id,JobStatus.ACTIVE.value,JobStatus.FAILED.value,JobStatus.SUCCEEDED.value)).rowcount
+            changed=self._connection.execute("UPDATE automation_jobs SET status=?,attempts=? WHERE id=? AND next_run_at<=? AND status IN (?,?,?)",(JobStatus.RUNNING.value,attempts,job_id,now.astimezone(timezone.utc).isoformat(),JobStatus.ACTIVE.value,JobStatus.FAILED.value,JobStatus.SUCCEEDED.value)).rowcount
             self._connection.commit()
             return attempts if changed else None
     def finish(self, result: AutomationResult):
         with self._lock:
-            self._connection.execute("UPDATE automation_jobs SET status=?,next_run_at=?,attempts=? WHERE id=?",(result.status.value,result.next_run_at.astimezone(timezone.utc).isoformat() if result.next_run_at else None,result.attempts,result.job_id))
+            self._connection.execute("UPDATE automation_jobs SET status=?,next_run_at=?,attempts=? WHERE id=? AND status='running'",(result.status.value,result.next_run_at.astimezone(timezone.utc).isoformat() if result.next_run_at else None,0 if result.execution is not None and result.execution.success else result.attempts,result.job_id))
             self._connection.commit()
     def pause(self, job_id):
         with self._lock:
@@ -97,7 +116,7 @@ class AutomationStore:
     def _row_to_job(row):
         data=json.loads(row[1])
         steps=tuple(ExecutionStep(id=s["id"],capability_id=s["capability_id"],payload=s.get("payload"),human_approved=bool(s.get("human_approved",False))) for s in data["steps"])
-        return AutomationJob(row[0],WorkflowDefinition(data["id"],steps),row[2],row[3],TriggerType(row[4]),datetime.fromisoformat(row[5]),row[6],int(row[7]),int(row[8]),json.loads(row[11]))
+        return AutomationJob(row[0],WorkflowDefinition(data["id"],steps),row[2],row[3],TriggerType(row[4]),datetime.fromisoformat(row[5]) if row[5] else datetime.max.replace(tzinfo=timezone.utc),row[6],int(row[7]),int(row[8]),json.loads(row[11]))
 
 class AutomationScheduler:
     """Schedule and execute controlled workflows."""
@@ -111,20 +130,24 @@ class AutomationScheduler:
     def run_pending(self, *, now=None):
         current=(now or datetime.now(timezone.utc)).astimezone(timezone.utc); results=[]
         for job,_,_ in self.store.get_due(current):
-            attempt=self.store.claim(job.id)
+            attempt=self.store.claim(job.id,current)
             if attempt is None: continue
             self._audit(AuditEventType.STARTED,"automation.execute",job,outcome="running",metadata={"attempt":attempt})
             execution=self.executor.execute(job.workflow,subject_id=job.subject_id,agent_id=job.agent_id)
             if execution.success:
-                next_run=current+timedelta(seconds=job.interval_seconds or 1) if job.trigger is TriggerType.INTERVAL else None
+                next_run=self.next_run(job,current) if job.trigger is TriggerType.INTERVAL else None
                 status=JobStatus.ACTIVE if job.trigger is TriggerType.INTERVAL else JobStatus.SUCCEEDED
             elif attempt < job.max_attempts:
-                next_run=current+timedelta(seconds=job.retry_delay_seconds); status=JobStatus.FAILED
+                next_run=self.retry_at(job,current); status=JobStatus.FAILED
             else:
                 next_run=None; status=JobStatus.FAILED
             result=AutomationResult(job.id,status,execution,attempt,next_run); self.store.finish(result)
             self._audit(AuditEventType.COMPLETED if execution.success else AuditEventType.FAILED,"automation.execute",job,outcome=status.value,reason=execution.error,metadata={"attempt":attempt}); results.append(result)
         return results
+    def next_run(self, job, current):
+        return current+timedelta(seconds=job.interval_seconds or 1)
+    def retry_at(self, job, current):
+        return current+timedelta(seconds=job.retry_delay_seconds)
     def run_forever(self, *, poll_interval=1.0, stop_event=None):
         if poll_interval <= 0: raise ValueError("poll_interval must be positive")
         event=stop_event or self._stop

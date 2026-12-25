@@ -7,6 +7,7 @@ from pathlib import Path
 from subprocess import CompletedProcess
 from unittest.mock import patch
 
+from jarvis.core.run_control import RunRegistry
 from jarvis.core import SecurityController
 from jarvis.observability import AuditRecorder
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
@@ -113,6 +114,15 @@ class OrchestratorToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(runtime.toolsets, [[], ["terminal"], []])
         outcomes = [event.outcome for event in audit.events() if event.action == "hermes.tool"]
         self.assertEqual(outcomes, ["denied", "executed", "denied"])
+
+    async def test_unattended_request_gets_no_granted_tool(self) -> None:
+        runtime = _ToolRuntime()
+        orchestrator, security, _ = self._orchestrator(runtime)
+        security.allow("jarvis-assistant", "execute", "hermes:terminal")
+        with RunRegistry().track("tache") as run:
+            run.unattended = True
+            await orchestrator.run(OrchestrationRequest(message="Bonjour", agent_id="jarvis-assistant"))
+        self.assertEqual(runtime.toolsets, [[]])
 
     async def test_calls_are_audited_even_when_the_runtime_fails(self) -> None:
         orchestrator, _, audit = self._orchestrator(_ToolRuntime(HermesChatError("panne")))
