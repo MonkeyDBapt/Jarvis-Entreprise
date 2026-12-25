@@ -9,6 +9,7 @@ import ipaddress
 import os
 import re
 import threading
+from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
@@ -41,6 +42,7 @@ from jarvis.voice import (
     LocalVoiceService,
 )
 from jarvis.voice.local_voice import MAX_AUDIO_BYTES
+from jarvis.execution.scheduled_requests import MAX_SCHEDULED_REQUESTS, ScheduledRequests
 from jarvis.memory import SQLiteMemoryRetriever, SQLiteMemoryStore, UserContextCategory, UserContextItem, UserContextMemory
 from jarvis.personality import profile_from_preferences
 from jarvis.runtime import (
@@ -224,6 +226,7 @@ class ApiApplication:
         self._memory_api_host = memory_api_host or bind_host()
         self._runs = RunRegistry()
         self._runtime_services: RuntimeServiceContainer | None = None
+        self._scheduled: ScheduledRequests | None = None
         if pipeline_factory is not None and orchestrator_factory is not None:
             raise ValueError("provide pipeline_factory or orchestrator_factory, not both")
 
@@ -245,9 +248,30 @@ class ApiApplication:
         """Initialize durable mission recovery before the HTTP server accepts requests."""
         if self._runtime_services is not None:
             self._runtime_services.mission_manager
+        if self.mission_management_allowed() and self._scheduled is None:
+            self._scheduled = ScheduledRequests(
+                data_dir() / "scheduled-requests.sqlite3", self._send_scheduled, self._runs.cancel,
+                self._runtime_services.audit_recorder,
+            )
+            self._scheduled.start()
+
+    def _send_scheduled(self, task_id: str, message: str, agent_id: str | None) -> str | None:
+        payload = {"request_id": task_id, "session_id": task_id, "message": message, "agent_id": agent_id}
+        output = asyncio.run(self.handle_request(payload, unattended=True))
+        return None if output.success else output.error or "La tâche a échoué."
+
+    @property
+    def scheduled(self) -> ScheduledRequests:
+        """Scheduled requests, available only on the local runtime API."""
+        if self._scheduled is None:
+            raise PermissionError("Scheduled tasks are available only on a local runtime API.")
+        return self._scheduled
 
     def close(self) -> None:
         """Release process-scoped runtime services during application shutdown."""
+        if self._scheduled is not None:
+            self._scheduled.close()
+            self._scheduled = None
         if self._runtime_services is not None:
             self._runtime_services.close()
             self._runtime_services = None
@@ -800,7 +824,8 @@ class ApiApplication:
             memory.close()
 
     async def handle_request(
-        self, payload: dict[str, Any], *, on_delta: Callable[[str | None], None] | None = None
+        self, payload: dict[str, Any], *, on_delta: Callable[[str | None], None] | None = None,
+        unattended: bool = False,
     ) -> InterfaceOutput:
         """Process one request. ``on_delta`` receives the answer while it is written."""
         try:
@@ -819,7 +844,8 @@ class ApiApplication:
         pipeline = None
         try:
             pipeline = self._pipeline_factory()
-            with self._runs.track(value.request_id, on_delta=on_delta):
+            with self._runs.track(value.request_id, on_delta=on_delta) as run:
+                run.unattended = unattended
                 output = await pipeline.process(value)
             metadata = dict(output.metadata)
             if not output.success:
@@ -1072,6 +1098,9 @@ def make_handler(application: ApiApplication):
                 self._send_json(HTTPStatus.OK, payload)
                 return
             mission_path = urlparse(self.path).path
+            if mission_path == "/v1/tasks":
+                self._handle_tasks(mission_path)
+                return
             if mission_path == "/v1/missions":
                 if not self._trusted_loopback_request() or not application.mission_management_allowed():
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "Mission management is available only to same-origin loopback requests."})
@@ -1287,10 +1316,63 @@ def make_handler(application: ApiApplication):
                 return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
+        def _handle_tasks(self, route: str) -> None:
+            """Serve the scheduled requests: list, create, pause, resume and delete."""
+            if not self._trusted_loopback_request():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Scheduled tasks require a same-origin loopback request."})
+                return
+            task_id, _, action = unquote(route.removeprefix("/v1/tasks").strip("/")).partition("/")
+            try:
+                tasks = application.scheduled
+                if self.command == "GET" and not task_id:
+                    body: dict[str, Any] = {"tasks": tasks.describe_all(), "limit": MAX_SCHEDULED_REQUESTS}
+                elif self.command == "POST" and not task_id:
+                    body = {"task": tasks.create(**self._read_new_task())}
+                elif self.command == "POST" and action in {"pause", "resume"}:
+                    getattr(tasks, action)(task_id)
+                    body = {"task": tasks.describe(task_id)}
+                elif self.command == "DELETE" and task_id and not action:
+                    tasks.remove(task_id)
+                    body = {"deleted": True}
+                else:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                    return
+            except PermissionError as exc:
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+            except KeyError:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Cette tâche n'existe plus."})
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            else:
+                self._send_json(HTTPStatus.OK, body)
+
+        def _read_new_task(self) -> dict[str, Any]:
+            if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
+                raise ValueError("Content-Type must be application/json.")
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 65_536:
+                raise ValueError("La tâche est vide ou trop longue.")
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError("request body must be a JSON object")
+            message, first, repeat = (payload.get(key) for key in ("message", "first_run_at", "repeat"))
+            if not isinstance(message, str) or not isinstance(first, str) or not isinstance(repeat, (str, type(None))):
+                raise ValueError("message, first_run_at et repeat doivent être des textes.")
+            return {
+                "message": message,
+                # Python 3.10 does not read the "Z" suffix sent by browsers.
+                "first_run_at": datetime.fromisoformat(first.replace("Z", "+00:00")),
+                "repeat": repeat or None,
+                "agent_id": _optional_agent_id(payload),
+            }
+
         def do_POST(self) -> None:  # noqa: N802
             if self._reject_untrusted_request():
                 return
             route = urlparse(self.path).path
+            if route == "/v1/tasks" or route.startswith("/v1/tasks/"):
+                self._handle_tasks(route)
+                return
             mission_cancel_match = re.fullmatch(r"/v1/missions/([^/]+)/cancel", route)
             mission_resume_match = re.fullmatch(r"/v1/missions/([^/]+)/resume", route)
             request_cancel_match = re.fullmatch(r"/v1/requests/([^/]+)/cancel", route)
@@ -1635,6 +1717,9 @@ def make_handler(application: ApiApplication):
             if self._reject_untrusted_request():
                 return
             parsed = urlparse(self.path)
+            if parsed.path.startswith("/v1/tasks/"):
+                self._handle_tasks(parsed.path)
+                return
             if parsed.path == "/v1/security/grants":
                 if not self._trusted_loopback_request() or not application.security_management_allowed():
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "Permission revocation requires a same-origin loopback request."})

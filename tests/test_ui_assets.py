@@ -21,6 +21,7 @@ class FrontendAssetTests(unittest.TestCase):
             "js/theme.js",
             "js/ui.js",
             "js/views/missions.js",
+            "js/views/tasks.js",
             "js/views/organization.js",
             "js/views/resources.js",
             "js/views/security.js",

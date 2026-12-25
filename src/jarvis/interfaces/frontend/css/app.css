@@ -253,6 +253,7 @@ select.composer-select:hover { background: var(--hover); }
 .code-editor { font-size: .8125rem; }
 
 .mission-layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 20px; align-items: start; }
+.mission-list[hidden] + .mission-detail { grid-column: 1 / -1; }
 .mission-list { display: grid; gap: 2px; }
 .mission-row { padding: 11px 13px; border: 1px solid transparent; border-radius: 8px; background: transparent; text-align: left; }
 .mission-row:hover { background: var(--hover); }

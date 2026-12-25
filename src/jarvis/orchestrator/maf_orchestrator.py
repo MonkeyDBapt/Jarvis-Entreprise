@@ -174,7 +174,8 @@ class HermesExecutor(Executor):
 
     def _granted_tool_groups(self, agent_id: str) -> list[str]:
         """Return the Hermes tool groups the owner granted to this agent, and log their use."""
-        controller = self.security_controller
+        run = current_run()
+        controller = None if run is not None and run.unattended else self.security_controller
         granted: list[str] = []
         for group in HERMES_TOOL_GROUPS if controller is not None else ():
             resource = f"hermes:{group}"
