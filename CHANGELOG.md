@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 1.2.0
+
+- Valko s'ouvre sur un accueil : une demande à écrire ou à dicter, ce qui attend votre accord, les missions et tâches du jour, et l'état du système (moteur, modèle en mémoire, mémoire du PC, voix).
+- Le nouvel écran « Corps » montre de quoi Valko est fait et l'état réel de chaque élément : agents et équipes, moteur et modèles, outils, services. Un clic donne le détail et ouvre l'écran où le régler.
+- Une cloche réunit les notifications : accords demandés, missions et tâches terminées ou en échec, mise à jour installée.
+- Une demande d'accord peut être acceptée une fois ou refusée depuis l'accueil et le corps.
+- Le bouton de mise à jour installe la nouvelle version et redémarre Valko tout seul sous Windows. Si l'installation échoue, la version précédente revient. Il servira à partir de la version suivante : la 1.2.0 s'installe encore avec la commande.
+- L'interface n'interroge plus Valko quand son onglet est caché, pour laisser le processeur au modèle.
+
 ## 1.1.0
 
 - Valko a une voix naturelle, calculée sur le PC : gratuite, sans abonnement et sans envoyer le texte des réponses sur Internet. La commande d'installation la télécharge une seule fois (129 Mo).

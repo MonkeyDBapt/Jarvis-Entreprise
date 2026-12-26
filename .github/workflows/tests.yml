@@ -284,6 +284,51 @@ jobs:
           .\.venv\Scripts\python.exe tests\hermes_accents_check.py
           exit $LASTEXITCODE
 
+      # A newer version, then one that cannot be installed: the previous one must come back.
+      - name: Update with the button of the interface
+        if: matrix.case == 'update'
+        shell: powershell
+        timeout-minutes: 15
+        run: |
+          $folder = "C:\Dev\Jarvis-Entreprise-main-clean"
+          $api = "http://127.0.0.1:8080"
+          function Get-Version { try { (Invoke-RestMethod "$api/health" -TimeoutSec 2).version } catch { $null } }
+          function Wait-For([scriptblock]$Condition, [string]$What) {
+            for ($i = 0; $i -lt 150; $i++) { if (& $Condition) { return }; Start-Sleep -Seconds 2 }
+            throw "Timeout: $What"
+          }
+          function Publish([string]$Version, [string]$Project) {
+            $utf8 = New-Object Text.UTF8Encoding $false
+            [IO.File]::WriteAllText("$work\src\jarvis\__init__.py", ($init -replace '__version__ = "[^"]+"', "__version__ = `"$Version`""), $utf8)
+            [IO.File]::WriteAllText("$work\pyproject.toml", $Project, $utf8)
+            git -C $work -c user.name=ci -c user.email=ci@example.invalid commit --quiet -am $Version
+            git -C $work push --quiet "$env:RUNNER_TEMP\origin.git" HEAD:refs/heads/main
+          }
+          $work = "$env:RUNNER_TEMP\work"
+          git clone --quiet "$env:RUNNER_TEMP\origin.git" $work
+          $init = [IO.File]::ReadAllText("$work\src\jarvis\__init__.py")
+          $project = [IO.File]::ReadAllText("$work\pyproject.toml")
+
+          Start-Process powershell.exe -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "$folder\scripts\start_jarvis.ps1", "-NoBrowser"
+          Wait-For { Get-Version } "first start"
+          $install = @{ Method = "Post"; Uri = "$api/v1/updates/install"; ContentType = "application/json"; Body = "{}" }
+
+          Publish "99.0.0" $project
+          Invoke-RestMethod @install | Out-Host
+          Wait-For { (Get-Version) -eq "99.0.0" } "updated version"
+          if ((Get-Content "$folder\.data\kept.txt") -ne "kept") { throw "Local data was lost." }
+          Write-Host "Updated and restarted."
+
+          Publish "99.1.0" "broken ["
+          Invoke-RestMethod @install | Out-Host
+          Wait-For { try { (Invoke-RestMethod "$api/v1/updates/status" -TimeoutSec 2).state -eq "failed" } catch { $false } } "failure reported"
+          if ((Get-Version) -ne "99.0.0") { throw "The previous version did not come back." }
+          (Invoke-RestMethod "$api/v1/updates/status").message
+          Write-Host "Previous version restored."
+          $owner = (Get-NetTCPConnection -LocalPort 8080 -State Listen | Select-Object -First 1).OwningProcess
+          Stop-Process -Id $owner -Force
+          exit 0
+
       - name: Check that the natural voice speaks
         shell: powershell
         run: |

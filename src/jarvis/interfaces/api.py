@@ -48,7 +48,8 @@ from jarvis.personality import profile_from_preferences
 from jarvis.runtime import (
     HermesAdapter, RuntimeServiceContainer, bind_host, bind_port, data_dir, trusted_origins,
 )
-from jarvis.runtime.updates import UpdateCheckError, check_for_updates
+from jarvis.runtime.system_status import hermes_version, memory_usage, ollama_status
+from jarvis.runtime.updates import UpdateCheckError, UpdateInstallError, check_for_updates, start_update, update_status
 
 INTERFACE_ID = "api"
 MAX_CUSTOM_AGENT_MANIFEST_BYTES = 1_048_576
@@ -482,6 +483,27 @@ class ApiApplication:
             item.as_dict()
             for item in self._runtime_services.service_registry.check_all_health()
         ]
+
+    def is_busy(self) -> bool:
+        """Return True while a request is being answered."""
+        return self._runs.active()
+
+    def get_system_status(self) -> dict[str, object]:
+        """Return the state of this computer, without starting or loading anything."""
+        if not self.security_management_allowed():
+            raise PermissionError("System status is available only on a local runtime API.")
+        try:
+            models = [model for model in load_model_registry().list() if not model.online]
+        except ValueError:
+            models = []
+        urls = [model.configuration.provider_configuration.get("base_url") for model in models]
+        adapter = self._runtime_services.hermes_adapter
+        return {
+            "version": __version__,
+            "engine": {"ready": bool(adapter.readiness()["ready"]), "version": hermes_version(adapter.hermes_dir)},
+            "memory": memory_usage(),
+            "ollama": ollama_status(url.strip() for url in urls if isinstance(url, str) and url.strip()),
+        }
 
     def organization_management_allowed(self) -> bool:
         """Only expose organizational configuration over a loopback-bound API."""
@@ -1062,16 +1084,19 @@ def make_handler(application: ApiApplication):
                 })
                 return
             local_path = urlparse(self.path).path
-            if local_path == "/v1/updates":
+            if local_path in {"/v1/updates", "/v1/updates/status"}:
                 if not self._trusted_loopback_request() or not application.security_management_allowed():
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "Local management endpoints require a same-origin loopback request."})
                     return
                 try:
-                    self._send_json(HTTPStatus.OK, check_for_updates())
+                    if local_path == "/v1/updates/status":
+                        self._send_json(HTTPStatus.OK, update_status())
+                    else:
+                        self._send_json(HTTPStatus.OK, check_for_updates(self.server.server_address[1]))
                 except UpdateCheckError as exc:
                     self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
                 return
-            if local_path in {"/v1/services", "/v1/security/approvals", "/v1/security/grants", "/v1/security/audit"}:
+            if local_path in {"/v1/services", "/v1/system", "/v1/security/approvals", "/v1/security/grants", "/v1/security/audit"}:
                 if not self._trusted_loopback_request() or not application.security_management_allowed():
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "Local management endpoints require a same-origin loopback request."})
                     return
@@ -1079,6 +1104,8 @@ def make_handler(application: ApiApplication):
                 try:
                     if local_path == "/v1/services":
                         payload = {"services": application.get_services()}
+                    elif local_path == "/v1/system":
+                        payload = application.get_system_status()
                     elif local_path == "/v1/security/approvals":
                         state = query.get("status", ["pending"])[0]
                         approvals = application.get_security_approvals(status=state)
@@ -1320,6 +1347,25 @@ def make_handler(application: ApiApplication):
                 return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
+        def _install_update(self) -> None:
+            """Start the official update script. The request carries no parameter on purpose."""
+            if not self._trusted_loopback_request() or not application.security_management_allowed():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Updates require a same-origin loopback request."})
+                return
+            # Browsers never send this type to another site without asking it first.
+            if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
+                self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Content-Type must be application/json."})
+                return
+            if application.is_busy():
+                self._send_json(HTTPStatus.CONFLICT, {"error": "Valko traite une demande. Attendez sa réponse ou arrêtez-la, puis réessayez."})
+                return
+            try:
+                start_update(self.server.server_address[1])
+            except UpdateInstallError as exc:
+                self._send_json(HTTPStatus.CONFLICT, {"error": str(exc)})
+                return
+            self._send_json(HTTPStatus.ACCEPTED, update_status())
+
         def _handle_tasks(self, route: str) -> None:
             """Serve the scheduled requests: list, create, pause, resume and delete."""
             if not self._trusted_loopback_request():
@@ -1376,6 +1422,9 @@ def make_handler(application: ApiApplication):
             route = urlparse(self.path).path
             if route == "/v1/tasks" or route.startswith("/v1/tasks/"):
                 self._handle_tasks(route)
+                return
+            if route == "/v1/updates/install":
+                self._install_update()
                 return
             mission_cancel_match = re.fullmatch(r"/v1/missions/([^/]+)/cancel", route)
             mission_resume_match = re.fullmatch(r"/v1/missions/([^/]+)/resume", route)

@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.error import URLError
 
@@ -47,6 +48,57 @@ class UpdateTests(unittest.TestCase):
             Path(directory, ".git").mkdir()
             steps = updates._install_steps(Path(directory))
             self.assertIn(updates.WINDOWS_UPDATE if os.name == "nt" else "git pull", steps)
+
+    def _official_copy(self, directory: str) -> Path:
+        root = Path(directory).resolve()
+        (root / ".git").mkdir()
+        (root / "scripts").mkdir()
+        (root / "scripts" / "update.ps1").touch()
+        return root
+
+    def test_only_the_official_windows_copy_can_replace_itself(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = self._official_copy(directory)
+            # Creating a Path needs the real "os.name": only the module under test sees Windows.
+            with patch.object(updates, "os", SimpleNamespace(name="nt")), patch.object(updates.sys, "prefix", str(root / ".venv")):
+                self.assertTrue(updates.can_install(root, 8080))
+                self.assertFalse(updates.can_install(root, 9000))
+                with patch.object(updates.sys, "prefix", str(root / "other")):
+                    self.assertFalse(updates.can_install(root, 8080))
+                (root / ".git").rmdir()
+                self.assertFalse(updates.can_install(root, 8080))
+
+    def test_the_update_runs_only_the_script_of_this_copy(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = self._official_copy(directory)
+            with (
+                patch.dict(os.environ, {"JARVIS_DATA_DIR": directory}),
+                patch.object(updates, "ROOT", root),
+                patch.object(updates, "_process", None),
+                patch.object(updates, "can_install", return_value=True),
+                patch.object(updates.shutil, "which", side_effect=lambda name: name),
+                patch.object(updates, "_on_main_branch", return_value=True) as on_main,
+                patch.object(updates.subprocess, "Popen") as popen,
+            ):
+                popen.return_value.poll.return_value = None
+                updates.start_update(8080)
+                command = popen.call_args.args[0]
+                self.assertEqual(command[command.index("-File") + 1], str(root / "scripts" / "update.ps1"))
+                self.assertEqual(updates.update_status()["state"], "running")
+                with self.assertRaisesRegex(updates.UpdateInstallError, "déjà en cours"):
+                    updates.start_update(8080)
+                popen.return_value.poll.return_value = 1
+                self.assertEqual(updates.update_status(), {"state": "failed", "message": updates.INTERRUPTED})
+                on_main.return_value = False
+                with self.assertRaisesRegex(updates.UpdateInstallError, "branche main"):
+                    updates.start_update(8080)
+                popen.assert_called_once()
+
+    def test_a_failure_written_by_the_script_is_explained(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"JARVIS_DATA_DIR": directory}):
+            self.assertEqual(updates.update_status()["state"], "none")
+            Path(directory, "update-status.json").write_text('{"state": "failed", "reason": "start"}', encoding="utf-8")
+            self.assertEqual(updates.update_status(), {"state": "failed", "message": updates.FAILURES["start"]})
 
     def test_the_windows_command_can_be_piped_to_iex(self) -> None:
         script = Path(__file__).resolve().parents[1] / "scripts" / "install.ps1"

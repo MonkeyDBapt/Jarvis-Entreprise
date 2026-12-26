@@ -57,7 +57,9 @@ Le serveur sert ces fichiers depuis le package installé, jamais depuis un chemi
 
 ### Navigation principale
 
-- **Conversation** — surface par défaut, historique et sessions.
+- **Accueil** — surface par défaut : demande, accords en attente, activité du jour, état du système.
+- **Conversation** — historique et sessions.
+- **Corps** — schéma cliquable des composants et de leur état réel.
 - **Missions** — suivi détaillé des missions et de leurs événements.
 - **Organisation** — pôles, équipes et profils d’agents.
 - **Ressources** — modèles, capacités, outils et services.
@@ -65,6 +67,14 @@ Le serveur sert ces fichiers depuis le package installé, jamais depuis un chemi
 - **Paramètres** — préférences, mémoire, voix et configuration locale non sensible.
 
 La navigation est persistante sur ordinateur et repliable. Sur petit écran, elle devient un panneau de navigation compact.
+
+La cloche de la barre supérieure réunit les accords en attente et les résultats des missions et des tâches. L’état « lu » est gardé dans le navigateur.
+
+### Accueil et Corps
+
+- Les deux écrans réutilisent les routes existantes ; `overview.js` rassemble les lectures. Une lecture en échec est affichée comme indisponible, jamais comme une absence.
+- Le schéma est fixe, sans animation. Il n’est redessiné que si une donnée change, et rien n’est interrogé quand l’onglet est caché.
+- Les accords donnés depuis ces écrans sont limités à une utilisation ; la portée complète se règle dans Sécurité.
 
 ### Conversation
 
@@ -132,6 +142,8 @@ La navigation est persistante sur ordinateur et repliable. Sur petit écran, ell
 | Catalogue | `GET /v1/resources` |
 | Outils personnalisés | `GET/PUT /v1/tools/manage` (boucle locale, validation stricte, redémarrage requis) |
 | Services | `GET /v1/services` (snapshot santé, sans démarrage implicite) |
+| Mises à jour | `GET /v1/updates`, `POST /v1/updates/install` (script officiel, sans paramètre), `GET /v1/updates/status` |
+| Système | `GET /v1/system` (version, moteur, mémoire du PC, modèles Ollama ; ne charge aucun modèle) |
 | Sécurité | `GET /v1/security/approvals`, `GET /v1/security/grants`, `GET /v1/security/audit`, `POST /v1/security/approvals/{id}/decision`, `POST/DELETE /v1/security/grants` (boucle locale + same-origin) |
 | Agents | `GET /v1/agents`, `GET /v1/agents/manage`, `PUT /v1/agents/manage` |
 | Organisation | `GET /v1/organization`, `POST /v1/organization` |

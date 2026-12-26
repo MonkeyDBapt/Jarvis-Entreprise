@@ -94,6 +94,11 @@ class RunRegistry:
                 del self._runs[run_id]
             control.finished.set()
 
+    def active(self) -> bool:
+        """Return True while at least one request runs in this process."""
+        with self._lock:
+            return bool(self._runs)
+
     def cancel(self, run_id: str) -> bool:
         """Ask a request to stop. Return False when it is not running here."""
         with self._lock:

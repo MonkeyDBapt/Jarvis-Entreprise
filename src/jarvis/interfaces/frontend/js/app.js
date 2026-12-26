@@ -3,6 +3,9 @@ import { pulseAura, setAura, setListening } from "./aura.js";
 import { stopSpeech } from "./speech.js";
 import { renderMarkdown } from "./markdown.js";
 import { byId, make, button, plural, toast } from "./ui.js";
+import { initNotifications } from "./notifications.js";
+import { initBodyView } from "./views/body.js";
+import { initHomeView } from "./views/home.js";
 import { initMissionsView } from "./views/missions.js";
 import { initOrganizationView } from "./views/organization.js";
 import { initResourcesView } from "./views/resources.js";
@@ -11,7 +14,9 @@ import { initSettingsView } from "./views/settings.js";
 import { initTasksView } from "./views/tasks.js";
 
 const viewInfo = {
+  home: ["Accueil", ""],
   chat: ["Conversation", ""],
+  body: ["Corps", "Tout ce qui compose Valko et son état réel. Cliquez sur un élément pour voir son détail."],
   missions: ["Missions", "Les demandes découpées en étapes et celles que Valko envoie à l’heure prévue."],
   organization: ["Organisation", "Les pôles, les équipes et vos agents. Appartenir à une équipe ne donne aucune permission."],
   resources: ["Ressources", "Ce que Valko connaît. Figurer au catalogue n’autorise pas l’exécution."],
@@ -20,7 +25,7 @@ const viewInfo = {
 };
 const DEFAULT_STATUS = "Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne.";
 const sessionStorageKey = "jarvis-session-id";
-let currentView = "chat";
+let currentView = "home";
 let sessionId = localStorage.getItem(sessionStorageKey) || newId();
 let sessions = [];
 let models = [];
@@ -370,7 +375,7 @@ async function sendMessage(event) {
     if (byId("aura").dataset.state !== "speaking") setAura("");
     busy = false;
     updateSendButton();
-    securityView.refreshPendingCount();
+    notifications.refresh();
     if (currentView === "chat") input.focus();
   }
 }
@@ -408,6 +413,51 @@ const organizationView = initOrganizationView();
 const resourcesView = initResourcesView();
 const securityView = initSecurityView();
 const settingsView = initSettingsView();
+const homeView = initHomeView({
+  open: openView, decide: decideOnce, isActive: () => currentView === "home",
+  ask(text) {
+    // A request already running keeps its conversation: the new text waits in the message box.
+    if (!busy) openSession(newId());
+    else switchView("chat");
+    const input = byId("message-input");
+    if (busy) input.value = input.value.trim() ? input.value + "\n" + text : text;
+    else input.value = text;
+    fitComposer();
+    input.focus();
+    if (busy) toast("Valko termine d’abord la demande en cours. Votre texte vous attend ici.");
+    else byId("request-form").requestSubmit();
+  }
+});
+const bodyView = initBodyView({
+  open: openView, decide: decideOnce, scope: settingsView.getMemoryScope,
+  isActive: () => currentView === "body", isBusy: () => busy,
+  async chooseModel(id) {
+    await loadModelsAndAgents();
+    byId("model-select").value = id;
+    localStorage.setItem("jarvis-selected-model", byId("model-select").value);
+    openView("chat");
+    byId("message-input").focus();
+  }
+});
+const notifications = initNotifications({ open: openView, onApprovals: securityView.showPendingCount });
+
+async function decideOnce(item, approve) {
+  const decided = await securityView.decide(item, approve, "once", 900);
+  if (decided) notifications.refresh();
+  return decided;
+}
+
+// Opens a view on one of its elements: a mission, an agent to edit, or a part of the page.
+async function openView(view, target) {
+  if (view === "missions" && target) missionsView.select(target);
+  switchView(view);
+  if (view === "organization" && target !== undefined) organizationView.edit(target);
+  if ((view === "settings" || view === "security") && target) {
+    // The lists above push the target down once they are filled.
+    if (view === "security") await securityView.refresh();
+    if (currentView === view) byId(target).closest(".surface").scrollIntoView({ block: "start" });
+  }
+}
 
 function switchView(view) {
   if (!viewInfo[view]) return;
@@ -424,14 +474,21 @@ function switchView(view) {
     else button.removeAttribute("aria-current");
   });
   byId("main").scrollTop = 0;
-  document.title = view === "chat" ? "Valko" : viewInfo[view][0] + " · Valko";
-  byId("view-title").textContent = viewInfo[view][0];
-  byId("view-subtitle").textContent = viewInfo[view][1];
+  document.title = view === "home" ? "Valko" : viewInfo[view][0] + " · Valko";
+  // The home view writes its own greeting.
+  if (view !== "home") {
+    byId("view-title").textContent = viewInfo[view][0];
+    byId("view-subtitle").textContent = viewInfo[view][1];
+  }
   refreshCurrentView();
 }
 
 function refreshCurrentView() {
-  if (currentView === "chat") {
+  if (currentView === "home") {
+    homeView.refresh();
+  } else if (currentView === "body") {
+    bodyView.refresh();
+  } else if (currentView === "chat") {
     refreshSessions();
     loadModelsAndAgents();
   } else if (currentView === "missions") {
@@ -453,6 +510,14 @@ document.querySelectorAll("[data-view]").forEach((button) => {
     switchView(button.dataset.view);
     closeMenu();
   });
+});
+
+document.querySelectorAll("[data-open]").forEach((button) => {
+  button.addEventListener("click", () => openView(button.dataset.open));
+});
+byId("home-dictate").addEventListener("click", () => {
+  openView("chat");
+  byId(localDictationAvailable ? "local-dictation-toggle" : "dictation-toggle").click();
 });
 
 byId("request-form").addEventListener("submit", sendMessage);
@@ -741,6 +806,7 @@ async function initLocalDictation() {
     localDictationAvailable = false;
   }
   button.hidden = !localDictationAvailable;
+  if (localDictationAvailable) byId("home-dictate").hidden = false;
   button.title = localDictationAvailable
     ? "Capture locale, transcription Whisper.cpp locale."
     : "Nécessite Whisper.cpp et son modèle local déjà installés et configurés.";
@@ -757,12 +823,21 @@ byId("aura").addEventListener("click", () => {
 
 initBrowserDictation();
 initLocalDictation();
+byId("home-dictate").hidden = byId("dictation-toggle").hidden && byId("local-dictation-toggle").hidden;
 refreshRuntime();
 refreshSessions();
 loadModelsAndAgents();
 restoreSession();
-securityView.refreshPendingCount();
-window.setInterval(() => {
+homeView.refresh();
+byId("home-input").focus();
+
+function refreshInBackground() {
+  // Nobody looks at a hidden tab: the processor is better left to the model.
+  if (document.hidden) return;
   refreshRuntime();
-  securityView.refreshPendingCount();
-}, 15000);
+  notifications.refresh();
+  if (currentView === "home") homeView.refresh();
+  if (currentView === "body") bodyView.refresh();
+}
+window.setInterval(refreshInBackground, 15000);
+document.addEventListener("visibilitychange", refreshInBackground);

@@ -158,5 +158,8 @@ export function initMissionsView() {
     }
   }
 
-  return { refresh };
+  return {
+    refresh,
+    select(id) { selectedId = id; }
+  };
 }

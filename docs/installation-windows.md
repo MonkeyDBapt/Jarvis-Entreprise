@@ -26,7 +26,7 @@ Si Hermes n'est pas installé, le lanceur indique la commande explicite `-Instal
 
 ## Mise à jour
 
-Dans **Paramètres > Mises à jour**, le bouton « Rechercher des mises à jour » compare la version installée à celle publiée sur GitHub et affiche les commandes à copier. Le lanceur remplace de lui-même un ancien serveur encore ouvert. `.\scripts\start_jarvis.ps1 -Update` met à jour les paquets Python et Hermes après un `git pull` fait à la main.
+Dans **Paramètres > Mises à jour**, le bouton « Rechercher des mises à jour » compare la version installée à celle publiée sur GitHub. « Installer et redémarrer » lance alors `scripts\update.ps1` dans une nouvelle fenêtre : téléchargement depuis la branche `main` du dépôt officiel, arrêt du serveur, installation, redémarrage. Si l'installation ou le démarrage échoue, la version précédente est remise en place et relancée. Le bouton n'apparaît que pour une copie clonée avec Git et lancée par `start_jarvis.ps1` ; sinon, les commandes à copier restent affichées. Le lanceur remplace de lui-même un ancien serveur encore ouvert. `.\scripts\start_jarvis.ps1 -Update` met à jour les paquets Python et Hermes après un `git pull` fait à la main.
 
 ## Options de configuration explicites
 
