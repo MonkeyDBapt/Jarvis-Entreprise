@@ -161,14 +161,12 @@ class ProcessingPipeline:
                 for pole_data in manifest["poles"]:
                     for team_data in pole_data["teams"]:
                         for agent_id in team_data["agent_ids"]:
-                            if not orchestrator.registry.contains(agent_id):
-                                raise ValueError(
-                                    f"L'agent '{agent_id}' référencé par l'organisation "
-                                    "est absent, désactivé ou invalide."
+                            # A disabled or deleted agent keeps its place in the saved
+                            # team, but takes no part in the work of this request.
+                            if orchestrator.registry.contains(agent_id):
+                                orchestrator.assignment.assign(
+                                    agent_id, pole_data["id"], team_data["id"]
                                 )
-                            orchestrator.assignment.assign(
-                                agent_id, pole_data["id"], team_data["id"]
-                            )
 
             selected_custom_agent = None
             if request.agent_id and request.agent_id.startswith("custom/"):

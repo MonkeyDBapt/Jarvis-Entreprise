@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 1.2.1
+
+- Un agent désactivé ou supprimé, mais encore placé dans une équipe, ne bloque plus les conversations. Il garde sa place dans l'équipe et n'est pas utilisé tant qu'il n'est pas réactivé.
+
 ## 1.2.0
 
 - Valko s'ouvre sur un accueil : une demande à écrire ou à dicter, ce qui attend votre accord, les missions et tâches du jour, et l'état du système (moteur, modèle en mémoire, mémoire du PC, voix).

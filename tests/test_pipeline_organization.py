@@ -86,7 +86,7 @@ class PipelineOrganizationBootstrapTests(unittest.TestCase):
         )
         self.assertFalse(orchestrator.lifecycle.is_active("custom/finance-analyst"))
 
-    def test_pipeline_rejects_organization_referencing_disabled_agent(self) -> None:
+    def test_a_disabled_or_deleted_member_is_left_out_without_blocking_the_request(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             agents_path = Path(directory) / "agents.json"
             organization_path = Path(directory) / "organization.json"
@@ -99,9 +99,15 @@ class PipelineOrganizationBootstrapTests(unittest.TestCase):
                 "poles": [{
                     "id": "ops",
                     "name": "Operations",
-                    "teams": [{"id": "team", "name": "Team", "agent_ids": ["custom/disabled"]}],
+                    "teams": [{"id": "team", "name": "Team", "agent_ids": ["custom/disabled", "custom/deleted", "jarvis-assistant"]}],
                 }],
             }), encoding="utf-8")
+            orchestrators = []
+
+            def factory():
+                orchestrators.append(InspectingOrchestrator())
+                return orchestrators[-1]
+
             value = InterfaceInput(
                 interface_id="api",
                 payload={"message": "Do work"},
@@ -112,13 +118,15 @@ class PipelineOrganizationBootstrapTests(unittest.TestCase):
                 "JARVIS_ORGANIZATION_CONFIG": str(organization_path),
                 "JARVIS_DATA_DIR": directory,
             }):
-                pipeline = ProcessingPipeline("api", orchestrator_factory=InspectingOrchestrator)
+                pipeline = ProcessingPipeline("api", orchestrator_factory=factory)
                 try:
                     output = asyncio.run(pipeline.process(value))
                 finally:
                     pipeline.close()
-        self.assertFalse(output.success)
-        self.assertIn("absent, désactivé ou invalide", output.error or "")
+        self.assertTrue(output.success, output.error)
+        team = orchestrators[0].organization.get_team("ops", "team")
+        self.assertEqual([agent.id for agent in team.agents], ["jarvis-assistant"])
+        self.assertFalse(orchestrators[0].registry.contains("custom/disabled"))
 
 
 if __name__ == "__main__":
