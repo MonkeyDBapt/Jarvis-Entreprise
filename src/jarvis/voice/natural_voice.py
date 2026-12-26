@@ -33,7 +33,7 @@ VOICES = {
     "homme-1": 5, "homme-2": 6, "homme-3": 7, "homme-4": 8, "homme-5": 9,
     "femme-1": 0, "femme-2": 1, "femme-3": 2, "femme-4": 3, "femme-5": 4,
 }
-DEFAULT_VOICE = "homme-1"
+DEFAULT_VOICE = "homme-2"
 LANGUAGES = ("fr", "en")
 # Below 5 steps, words start to be distorted.
 STEPS = 5
