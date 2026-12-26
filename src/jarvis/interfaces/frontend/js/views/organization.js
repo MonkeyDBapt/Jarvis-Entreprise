@@ -100,7 +100,36 @@ export function initOrganizationView() {
     return [ASSISTANT, ...profiles].find((item) => item.id === id)?.name || id;
   }
 
+  // The whole organization at a glance: poles, teams, then agents.
+  function renderTree() {
+    const branch = (label, detail, className, children = [], onClick = null) => {
+      const item = make("li");
+      const node = onClick ? button("", "tree-node " + className, onClick) : make("div", "tree-node " + className);
+      node.append(make("strong", "", label), make("span", "", detail));
+      item.append(node);
+      if (children.length) {
+        const list = make("ul");
+        list.append(...children);
+        item.append(list);
+      }
+      return item;
+    };
+    const agent = (id) => {
+      const profile = profiles.find((item) => item.id === id);
+      const known = profile || id === ASSISTANT.id;
+      const off = !known || profile?.enabled === false;
+      return branch(agentName(id), !known ? "Introuvable" : off ? "Désactivé" : "Actif", "agent" + (off ? " off" : ""), [], profile ? () => edit(id) : null);
+    };
+    const placed = new Set(poles.flatMap((pole) => (pole.teams || []).flatMap((team) => team.agent_ids || [])));
+    const alone = profiles.filter((profile) => !placed.has(profile.id));
+    const branches = poles.map((pole) => branch(pole.name, "Pôle", "pole",
+      (pole.teams || []).map((team) => branch(team.name, "Équipe", "team", (team.agent_ids || []).map(agent)))));
+    if (alone.length) branches.push(branch("Sans équipe", plural(alone.length, "agent"), "team", alone.map((profile) => agent(profile.id))));
+    byId("organization-tree").replaceChildren(branch("Valko", "Orchestrateur", "root", branches));
+  }
+
   function renderOrganization() {
+    renderTree();
     const container = byId("pole-list");
     container.replaceChildren();
     if (!poles.length) container.append(emptyNote("Aucun pôle. Créez-en un pour regrouper vos agents en équipes."));
@@ -330,13 +359,17 @@ export function initOrganizationView() {
   });
   byId("agent-save").addEventListener("click", saveProfile);
   byId("agent-delete").addEventListener("click", deleteProfile);
+  function edit(id) {
+    if (id) selectProfile(id);
+    else byId("agent-new").click();
+    byId("agent-form").scrollIntoView({ block: "nearest" });
+  }
+
   return {
     refresh,
     async edit(id) {
       await refresh();
-      if (id) selectProfile(id);
-      else byId("agent-new").click();
-      byId("agent-form").scrollIntoView({ block: "nearest" });
+      edit(id);
     }
   };
 }

@@ -62,6 +62,7 @@ function show(state) {
   aura.setAttribute("aria-hidden", String(!voice));
   aura.title = labels[state] || "";
   aura.setAttribute("aria-label", labels[state] || "");
+  byId("aura-state").textContent = state ? labels[state].split(".")[0] : "Valko est prêt";
 }
 
 export function setAura(state) {

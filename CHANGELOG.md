@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 1.3.0
+
+- Valko change d'apparence : fond de nuit, lumières bleues et violettes, et un cerveau lumineux au centre de l'accueil et du corps. Le thème clair reste disponible dans Paramètres.
+- Le corps montre sept parties reliées au cerveau : moteur et modèles, outils, agents et équipes, mémoire, missions, sécurité et voix, chacune avec son état réel. Un clic ouvre le détail.
+- La mémoire a son propre écran : chaque souvenir est un point, rangé par catégorie, avec une recherche. Elle n'est plus dans Paramètres.
+- L'organisation s'affiche en arbre, et les missions montrent leur avancement étape par étape.
+- Pendant une conversation, un panneau montre ce que fait Valko, et les étapes quand la demande devient une mission.
+- L'animation est légère, s'arrête pendant que le modèle répond et quand l'onglet est caché, et peut être coupée dans Paramètres ou sur le corps.
+
 ## 1.2.1
 
 - Un agent désactivé ou supprimé, mais encore placé dans une équipe, ne bloque plus les conversations. Il garde sa place dans l'équipe et n'est pas utilisé tant qu'il n'est pas réactivé.

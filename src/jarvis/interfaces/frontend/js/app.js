@@ -6,6 +6,7 @@ import { byId, make, button, plural, toast } from "./ui.js";
 import { initNotifications } from "./notifications.js";
 import { initBodyView } from "./views/body.js";
 import { initHomeView } from "./views/home.js";
+import { getMemoryScope, initMemoryView } from "./views/memory.js";
 import { initMissionsView } from "./views/missions.js";
 import { initOrganizationView } from "./views/organization.js";
 import { initResourcesView } from "./views/resources.js";
@@ -19,6 +20,7 @@ const viewInfo = {
   body: ["Corps", "Tout ce qui compose Valko et son état réel. Cliquez sur un élément pour voir son détail."],
   missions: ["Missions", "Les demandes découpées en étapes et celles que Valko envoie à l’heure prévue."],
   organization: ["Organisation", "Les pôles, les équipes et vos agents. Appartenir à une équipe ne donne aucune permission."],
+  memory: ["Mémoire", "Ce que vous avez demandé à Valko de retenir. Chaque point est un souvenir."],
   resources: ["Ressources", "Ce que Valko connaît. Figurer au catalogue n’autorise pas l’exécution."],
   security: ["Sécurité", "Tout est refusé par défaut. Vous seul accordez les droits."],
   settings: ["Paramètres", "Vos préférences sur cet ordinateur."]
@@ -167,6 +169,7 @@ function clearConversation() {
   restoreTicket += 1;
   byId("conversation").querySelectorAll(".message").forEach((node) => node.remove());
   byId("chat-empty").hidden = false;
+  byId("chat-steps").replaceChildren();
 }
 
 function openSession(id) {
@@ -287,6 +290,22 @@ async function loadModelsAndAgents() {
   }
 }
 
+// A long request becomes a mission: its steps are shown beside the conversation.
+async function showSteps(request) {
+  if (sessionId !== request.sessionId) return;
+  let missions = [];
+  try { missions = (await api.missions(5)).missions || []; } catch { return; }
+  const goal = request.text.slice(0, 4000).trim();
+  const mission = missions.find((item) => item.goal === goal && Date.parse(item.updated_at) >= request.startedAt);
+  if (!mission || sessionId !== request.sessionId) return;
+  const marks = { completed: "good", running: "active", failed: "bad", cancelled: "idle", pending: "idle" };
+  byId("chat-steps").replaceChildren(...(mission.steps || []).map((step) => {
+    const row = make("li");
+    row.append(make("i", "mark " + (marks[step.status] ?? "warn")), make("span", "", step.objective || step.id));
+    return row;
+  }));
+}
+
 async function sendMessage(event) {
   event.preventDefault();
   if (busy) {
@@ -297,10 +316,10 @@ async function sendMessage(event) {
   const input = byId("message-input");
   const text = input.value;
   if (!text.trim()) return;
-  const settings = settingsView.getMemoryScope();
+  const settings = getMemoryScope();
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(settings.user_id) ||
       (settings.project_id && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(settings.project_id))) {
-    toast("Les identifiants de portée mémoire sont invalides. Vérifiez les paramètres.", true);
+    toast("Les identifiants de portée mémoire sont invalides. Vérifiez l’écran Mémoire.", true);
     return;
   }
 
@@ -313,7 +332,9 @@ async function sendMessage(event) {
   const request = { id: newId(), sessionId, text, partial: "", startedAt: Date.now(), ticket: restoreTicket };
   pending = request;
   showPending();
+  byId("chat-steps").replaceChildren();
   const timer = window.setInterval(updatePending, 1000);
+  const stepsTimer = window.setInterval(() => { if (!document.hidden) showSteps(request); }, 5000);
   updateSendButton();
   setChatStatus("Valko traite la demande…");
   stopSpeech();
@@ -372,6 +393,8 @@ async function sendMessage(event) {
     }
   } finally {
     window.clearInterval(timer);
+    window.clearInterval(stepsTimer);
+    showSteps(request);
     if (byId("aura").dataset.state !== "speaking") setAura("");
     busy = false;
     updateSendButton();
@@ -412,9 +435,10 @@ const tasksView = initTasksView({
 const organizationView = initOrganizationView();
 const resourcesView = initResourcesView();
 const securityView = initSecurityView();
+const memoryView = initMemoryView();
 const settingsView = initSettingsView();
 const homeView = initHomeView({
-  open: openView, decide: decideOnce, isActive: () => currentView === "home",
+  open: openView, decide: decideOnce, scope: getMemoryScope, isActive: () => currentView === "home", isBusy: () => busy,
   ask(text) {
     // A request already running keeps its conversation: the new text waits in the message box.
     if (!busy) openSession(newId());
@@ -429,7 +453,7 @@ const homeView = initHomeView({
   }
 });
 const bodyView = initBodyView({
-  open: openView, decide: decideOnce, scope: settingsView.getMemoryScope,
+  open: openView, decide: decideOnce, scope: getMemoryScope,
   isActive: () => currentView === "body", isBusy: () => busy,
   async chooseModel(id) {
     await loadModelsAndAgents();
@@ -452,6 +476,7 @@ async function openView(view, target) {
   if (view === "missions" && target) missionsView.select(target);
   switchView(view);
   if (view === "organization" && target !== undefined) organizationView.edit(target);
+  if (view === "memory" && target) memoryView.select(target);
   if ((view === "settings" || view === "security") && target) {
     // The lists above push the target down once they are filled.
     if (view === "security") await securityView.refresh();
@@ -496,6 +521,8 @@ function refreshCurrentView() {
     tasksView.refresh();
   } else if (currentView === "organization") {
     organizationView.refresh();
+  } else if (currentView === "memory") {
+    memoryView.refresh();
   } else if (currentView === "resources") {
     resourcesView.refresh();
   } else if (currentView === "security") {
