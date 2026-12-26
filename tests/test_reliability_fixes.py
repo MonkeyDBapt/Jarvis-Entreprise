@@ -287,8 +287,8 @@ class LaunchTests(IsolatedDataCase):
         with patch("jarvis.interfaces.session.run_cli", side_effect=RuntimeError("panne")):
             code = run_session(["--session-id", "s1"], input_fn=lambda _: next(answers), output_fn=printed.append)
         self.assertEqual(code, 0)
-        self.assertIn("JARVIS session: s1", printed)
-        self.assertIn("JARVIS error: panne", printed)
+        self.assertIn("Valko session: s1", printed)
+        self.assertIn("Valko error: panne", printed)
 
 
 if __name__ == "__main__":

@@ -70,7 +70,7 @@ export const api = {
       }
       if (done) break;
     }
-    if (!result) throw new Error("La connexion avec JARVIS a été coupée avant la fin de la réponse.");
+    if (!result) throw new Error("La connexion avec Valko a été coupée avant la fin de la réponse.");
     return result;
   },
   cancelRequest(id) {

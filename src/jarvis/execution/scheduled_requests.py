@@ -68,7 +68,7 @@ class ScheduledRequests(AutomationScheduler):
         for job, status, _ in self.store.list():
             if status is not JobStatus.RUNNING:
                 continue
-            self.store.set_metadata(job.id, job.metadata | {"last_error": "Interrompue par l'arrêt de JARVIS."})
+            self.store.set_metadata(job.id, job.metadata | {"last_error": "Interrompue par l'arrêt de Valko."})
             if job.trigger is TriggerType.INTERVAL:
                 self.store.reschedule(job.id, self.next_run(job, now), interrupted=True)
             else:

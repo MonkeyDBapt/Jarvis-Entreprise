@@ -77,7 +77,7 @@ export function initSettingsView() {
   function renderMemories(items) {
     const list = byId("memory-list");
     list.replaceChildren();
-    if (!items.length) list.append(emptyNote("Aucun souvenir. JARVIS ne retient ici que ce que vous enregistrez."));
+    if (!items.length) list.append(emptyNote("Aucun souvenir. Valko ne retient ici que ce que vous enregistrez."));
     for (const item of items) {
       list.append(listItem({
         title: item.content,
@@ -198,7 +198,7 @@ export function initSettingsView() {
     try {
       const update = await api.checkUpdates();
       if (!update.available) {
-        setStatus("update-status", "JARVIS est à jour (version " + update.installed + ").");
+        setStatus("update-status", "Valko est à jour (version " + update.installed + ").");
         return;
       }
       setStatus("update-status", "Version " + update.latest + " disponible. Vous utilisez la " + update.installed + ".");
@@ -264,7 +264,7 @@ export function initSettingsView() {
     byId("voice-status").textContent = "Synthèse locale en cours…";
     let url = null;
     try {
-      const audioBlob = await api.synthesize("La synthèse vocale locale de JARVIS Enterprise fonctionne.");
+      const audioBlob = await api.synthesize("La synthèse vocale locale de Valko fonctionne.");
       url = URL.createObjectURL(audioBlob);
       const player = new Audio(url);
       player.onended = () => URL.revokeObjectURL(url);

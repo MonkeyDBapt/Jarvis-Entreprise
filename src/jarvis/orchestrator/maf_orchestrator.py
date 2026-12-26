@@ -326,7 +326,7 @@ class JarvisOrchestrator:
     ) -> None:
         self.registry = registry or AgentRegistry()
         self.organization = OrganizationManager(
-            organization or Organization(id="jarvis", name="JARVIS Enterprise")
+            organization or Organization(id="jarvis", name="Valko")
         )
         self.lifecycle = lifecycle or AgentLifecycleManager(self.registry)
         self.assignment = assignment or AgentAssignmentManager(self.registry, self.organization)

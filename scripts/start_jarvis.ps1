@@ -87,7 +87,7 @@ if (-not (Test-Path $VenvPython)) {
     $Python = Resolve-SupportedPython
     if (-not $Python) {
         throw @"
-Python 3.10 à 3.14 est requis pour JARVIS Enterprise.
+Python 3.10 à 3.14 est requis pour Valko.
 Installe une version prise en charge, puis relance scripts\start_jarvis.ps1.
 Si plusieurs versions sont installées, le lanceur 'py' sera utilisé pour choisir une version compatible.
 Aucun Python ni modèle n'a été téléchargé automatiquement.
@@ -100,11 +100,11 @@ Aucun Python ni modèle n'a été téléchargé automatiquement.
     & $Python.Executable @VenvArgs
     if ($LASTEXITCODE -ne 0) { throw "Impossible de créer .venv avec Python $($Python.Version)." }
 
-    Write-Host "Installation de JARVIS Enterprise..."
+    Write-Host "Installation de Valko..."
     & $VenvPython -m pip install --upgrade pip
     if ($LASTEXITCODE -ne 0) { throw "La mise à jour de pip a échoué." }
     & $VenvPython -m pip install -e $Root
-    if ($LASTEXITCODE -ne 0) { throw "L'installation de JARVIS Enterprise a échoué." }
+    if ($LASTEXITCODE -ne 0) { throw "L'installation de Valko a échoué." }
 }
 
 if (-not (Test-Path $VenvPython)) {
@@ -115,7 +115,7 @@ if (-not (Test-SupportedPython -Executable $VenvPython)) {
 }
 $VenvVersion = & $VenvPython -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>$null
 if ($LASTEXITCODE -ne 0) { throw "Impossible de déterminer la version Python de .venv." }
-Write-Host "Python JARVIS : $VenvVersion"
+Write-Host "Python Valko : $VenvVersion"
 
 # Windows PowerShell 5.1 turns redirected native stderr into a terminating error.
 $PackageReady = $false
@@ -127,9 +127,9 @@ catch {
     $PackageReady = $false
 }
 if ($Update -or -not $PackageReady) {
-    Write-Host "Installation ou réparation du paquet JARVIS Enterprise..."
+    Write-Host "Installation ou réparation du paquet Valko..."
     & $VenvPython -m pip install -e $Root
-    if ($LASTEXITCODE -ne 0) { throw "L'installation de JARVIS Enterprise a échoué." }
+    if ($LASTEXITCODE -ne 0) { throw "L'installation de Valko a échoué." }
 }
 
 if ($Update -or -not (Test-Path $HermesRunner)) {
@@ -199,36 +199,36 @@ if ($ValidateProviderLive) {
 Write-Host "Vérification de l'installation locale..."
 & $VenvPython -m jarvis.doctor
 if ($LASTEXITCODE -ne 0) {
-    throw "JARVIS n'est pas prêt. Corrige les points signalés par jarvis-doctor avant de relancer."
+    throw "Valko n'est pas prêt. Corrige les points signalés par jarvis-doctor avant de relancer."
 }
 
 if ($NoStart) {
-    Write-Host "JARVIS est installé et à jour. Il n'a pas été démarré."
+    Write-Host "Valko est installé et à jour. Il n'a pas été démarré."
     return
 }
 
 $env:JARVIS_HOST = "127.0.0.1"
 $env:JARVIS_PORT = "8080"
 
-# Avoid launching a second server when JARVIS is already healthy on the default port.
+# Avoid launching a second server when Valko is already healthy on the default port.
 $ExistingListener = Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue
 if ($ExistingListener) {
     $Health = $null
     try { $Health = Invoke-RestMethod -Uri "$Url/health" -TimeoutSec 2 } catch { }
     if (-not $Health -or $Health.status -ne "ok" -or $Health.interface -ne "api") {
-        throw "Le port 8080 est déjà utilisé, mais le service ne répond pas comme JARVIS. Ferme le service concerné ou configure un autre port."
+        throw "Le port 8080 est déjà utilisé, mais le service ne répond pas comme Valko. Ferme le service concerné ou configure un autre port."
     }
 
     $InstalledVersion = & $VenvPython -c "import jarvis; print(jarvis.__version__)"
     # Several old servers can share the port on Windows, so one answer is not enough.
     $Owners = @($ExistingListener | Select-Object -ExpandProperty OwningProcess -Unique)
     if ($Health.version -eq $InstalledVersion -and $Owners.Count -eq 1) {
-        Write-Host "JARVIS Enterprise $InstalledVersion est déjà actif sur $Url."
+        Write-Host "Valko $InstalledVersion est déjà actif sur $Url."
         Start-Process $Url
         return
     }
 
-    Write-Host "Un ancien serveur JARVIS est encore ouvert. Arrêt avant de démarrer la version $InstalledVersion..."
+    Write-Host "Un ancien serveur Valko est encore ouvert. Arrêt avant de démarrer la version $InstalledVersion..."
     foreach ($Owner in $Owners) {
         $OldProcess = Get-Process -Id $Owner -ErrorAction SilentlyContinue
         if (-not $OldProcess) { continue }
@@ -243,7 +243,7 @@ if ($ExistingListener) {
     }
 }
 
-Write-Host "Démarrage de JARVIS Enterprise sur $Url..."
+Write-Host "Démarrage de Valko sur $Url..."
 $ServerProcess = Start-Process -FilePath $VenvPython -ArgumentList @(
     "-m", "jarvis.interfaces.web", "--host", "127.0.0.1", "--port", "8080"
 ) -PassThru -NoNewWindow
@@ -252,7 +252,7 @@ try {
     $Ready = $false
     for ($Attempt = 0; $Attempt -lt 60; $Attempt++) {
         if ($ServerProcess.HasExited) {
-            throw "Le serveur JARVIS s'est arrêté avant de devenir prêt. Consulte les erreurs affichées dans cette fenêtre."
+            throw "Le serveur Valko s'est arrêté avant de devenir prêt. Consulte les erreurs affichées dans cette fenêtre."
         }
         try {
             $null = Invoke-RestMethod -Uri "$Url/health" -TimeoutSec 2
@@ -265,10 +265,10 @@ try {
     }
 
     if (-not $Ready) {
-        throw "JARVIS n'a pas répondu à /health après 60 secondes. Vérifie les erreurs du serveur avant de réessayer."
+        throw "Valko n'a pas répondu à /health après 60 secondes. Vérifie les erreurs du serveur avant de réessayer."
     }
 
-    Write-Host "JARVIS est prêt. Ouverture de l'interface Web."
+    Write-Host "Valko est prêt. Ouverture de l'interface Web."
     Start-Process $Url
     Write-Host "Laisse cette fenêtre ouverte. Ctrl+C arrête le serveur."
     $ServerProcess.WaitForExit()

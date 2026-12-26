@@ -14,13 +14,13 @@ from jarvis.runtime import data_dir
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Inspect or explicitly purge expired JARVIS memory records."
+        description="Inspect or explicitly purge expired Valko memory records."
     )
     parser.add_argument(
         "--database",
         type=Path,
         default=data_dir() / "memory.sqlite3",
-        help="path to the local memory database (default: JARVIS data directory)",
+        help="path to the local memory database (default: Valko data directory)",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("inspect", help="count expired entries without changing the database")

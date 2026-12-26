@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Interface locale de pilotage JARVIS Enterprise">
-  <title>JARVIS Enterprise</title>
+  <meta name="description" content="Interface locale de pilotage Valko">
+  <title>Valko</title>
+  <link rel="icon" type="image/svg+xml" href="/static/img/valko.svg">
   <script src="/static/js/theme.js"></script>
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
@@ -15,8 +16,8 @@
   <div class="app-shell">
     <aside id="sidebar" class="sidebar" aria-label="Navigation principale">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">J</div>
-        <div class="brand-name"><strong>JARVIS</strong><span>Enterprise</span></div>
+        <img class="brand-mark" src="/static/img/valko.svg" alt="" width="32" height="32">
+        <div class="brand-name"><strong>Valko</strong></div>
         <button id="sidebar-toggle" class="icon-button" type="button" aria-label="Réduire la navigation" aria-expanded="true" aria-controls="sidebar"><svg class="icon" aria-hidden="true"><use href="#i-panel"/></svg></button>
       </div>
       <button id="new-session" class="new-session" type="button" title="Nouvelle conversation"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span>Nouvelle conversation</span></button>
@@ -48,7 +49,7 @@
           <div id="chat-empty" class="welcome">
             <span class="aura-orb" aria-hidden="true"><i></i><i></i><i></i></span>
             <h2>Que souhaitez-vous accomplir ?</h2>
-            <p>Décrivez l’objectif. JARVIS choisit les agents et les ressources, dans la limite des permissions que vous avez accordées.</p>
+            <p>Décrivez l’objectif. Valko choisit les agents et les ressources, dans la limite des permissions que vous avez accordées.</p>
             <ul class="suggestions">
               <li><button type="button" data-prompt="Résume le texte suivant en cinq points, puis liste les décisions à prendre :&#10;&#10;">Résumer un document<span>Points clés et décisions à prendre</span></button></li>
               <li><button type="button" data-prompt="Prépare l’ordre du jour d’une réunion de 30 minutes sur ">Préparer une réunion<span>Ordre du jour et questions à trancher</span></button></li>
@@ -59,10 +60,10 @@
         </div>
         <button id="aura" class="aura" type="button" aria-hidden="true" disabled><span class="aura-orb" aria-hidden="true"><i></i><i></i><i></i></span></button>
         <form id="request-form" class="composer" method="dialog">
-          <p id="boot-error" class="notice boot-error" role="alert">L’interface n’a pas pu démarrer. Fermez toutes les fenêtres JARVIS, relancez-le, puis rechargez cette page.</p>
+          <p id="boot-error" class="notice boot-error" role="alert">L’interface n’a pas pu démarrer. Fermez toutes les fenêtres Valko, relancez-le, puis rechargez cette page.</p>
           <p id="model-note" class="notice" hidden></p>
           <div class="composer-box">
-            <textarea id="message-input" rows="1" maxlength="20000" placeholder="Écrivez votre demande à JARVIS" aria-label="Message à JARVIS" required></textarea>
+            <textarea id="message-input" rows="1" maxlength="20000" placeholder="Écrivez votre demande à Valko" aria-label="Message à Valko" required></textarea>
             <div class="composer-bottom">
               <select id="model-select" class="composer-select" aria-label="Modèle"><option value="">Modèle : auto</option></select>
               <select id="agent-select" class="composer-select" aria-label="Agent"><option value="">Agent : auto</option></select>
@@ -112,7 +113,7 @@
             <div id="agent-profile-list" class="stack-list"></div>
             <div id="agent-form" class="editor" hidden>
               <h3 id="agent-form-title">Nouvel agent</h3>
-              <div class="form-grid"><label>Nom<input id="agent-name" maxlength="120" placeholder="Analyste financier"></label><label>Identifiant<input id="agent-id" placeholder="custom/analyste" maxlength="128"></label><label>Rôle<input id="agent-role" maxlength="120" value="general assistant"></label><label>Modèle par défaut (facultatif)<input id="agent-model" maxlength="200"></label><label class="full">Description<textarea id="agent-description" rows="2" maxlength="500"></textarea></label><fieldset class="full tool-choice"><legend>Outils de lecture</legend><div id="agent-tools"></div><p class="hint">À la première utilisation, JARVIS demande votre accord dans l’écran Sécurité.</p></fieldset><label class="full">Capacités déclarées, séparées par des virgules<input id="agent-capabilities" placeholder="analysis, research.summarize"></label><label class="checkbox-line full"><input id="agent-enabled" type="checkbox" checked> Agent activé</label></div>
+              <div class="form-grid"><label>Nom<input id="agent-name" maxlength="120" placeholder="Analyste financier"></label><label>Identifiant<input id="agent-id" placeholder="custom/analyste" maxlength="128"></label><label>Rôle<input id="agent-role" maxlength="120" value="general assistant"></label><label>Modèle par défaut (facultatif)<input id="agent-model" maxlength="200"></label><label class="full">Description<textarea id="agent-description" rows="2" maxlength="500"></textarea></label><fieldset class="full tool-choice"><legend>Outils de lecture</legend><div id="agent-tools"></div><p class="hint">À la première utilisation, Valko demande votre accord dans l’écran Sécurité.</p></fieldset><label class="full">Capacités déclarées, séparées par des virgules<input id="agent-capabilities" placeholder="analysis, research.summarize"></label><label class="checkbox-line full"><input id="agent-enabled" type="checkbox" checked> Agent activé</label></div>
               <div class="form-actions"><button id="agent-save" class="primary-button" type="button">Enregistrer l’agent</button><button id="agent-cancel" class="quiet-button" type="button">Fermer</button><button id="agent-delete" class="danger-button push" type="button" hidden>Supprimer</button></div>
             </div>
           </article>
@@ -191,7 +192,7 @@
               <header class="surface-heading"><h2>Mises à jour</h2><button id="update-check" class="secondary-button" type="button">Rechercher des mises à jour</button></header>
               <p id="update-status" class="status-line" role="status"></p>
               <div id="update-detail" hidden></div>
-              <p class="hint">JARVIS consulte GitHub seulement quand vous cliquez. Rien n’est installé automatiquement.</p>
+              <p class="hint">Valko consulte GitHub seulement quand vous cliquez. Rien n’est installé automatiquement.</p>
             </article>
           </div>
           <article class="surface">

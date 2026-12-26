@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 1.0.1
+
+- L'application s'appelle désormais Valko, avec un nouveau logo dans la barre latérale et dans l'onglet du navigateur. L'assistant se présente aussi sous ce nom.
+- Rien ne change pour l'installation : la commande, le dossier, les réglages et les conversations restent les mêmes. Les commandes et les variables techniques gardent le préfixe `jarvis`.
+
 ## 1.0.0
 
 - L'aura a deux couleurs : bleu et vert quand JARVIS parle, orange et rose quand il écoute une dictée. Des barres autour d'elle bougent au rythme de la voix, et ses ondes partent vers l'extérieur ou reviennent vers le centre.

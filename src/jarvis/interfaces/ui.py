@@ -14,7 +14,7 @@ _HTML = r'''<!doctype html>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1020">
-  <title>JARVIS Enterprise</title>
+  <title>Valko</title>
   <style>
     :root {
       color-scheme: dark;
@@ -98,7 +98,7 @@ _HTML = r'''<!doctype html>
 <div class="app">
   <aside aria-label="Navigation des conversations">
     <div class="brand">
-      <h1>JARVIS Enterprise</h1>
+      <h1>Valko</h1>
       <p class="muted">Assistant personnel</p>
     </div>
     <button id="new-session" type="button">＋ Nouvelle session · Nouvelle conversation</button>
@@ -106,13 +106,13 @@ _HTML = r'''<!doctype html>
       <summary>Personnalisation</summary>
       <label class="setting" for="preference-model">Modèle de réponse
         <select id="preference-model">
-          <option value="">Automatique (JARVIS)</option>
+          <option value="">Automatique (Valko)</option>
         </select>
       </label>
       <div id="model-status" class="hint">Chargement des modèles déclarés…</div>
       <label class="setting" for="preference-agent">Agent de réponse
         <select id="preference-agent">
-          <option value="">Automatique (JARVIS Assistant)</option>
+          <option value="">Automatique (Valko Assistant)</option>
         </select>
       </label>
       <div id="agent-status" class="hint">Chargement des agents personnalisés…</div>
@@ -190,7 +190,7 @@ _HTML = r'''<!doctype html>
           <option value="detailed">Détaillé</option>
         </select>
       </label>
-      <p class="hint">Ces préférences sont conservées dans ce navigateur et ne changent pas les permissions de JARVIS.</p>
+      <p class="hint">Ces préférences sont conservées dans ce navigateur et ne changent pas les permissions de Valko.</p>
     </details>
     <details class="settings mission-panel">
       <summary>Suivi des missions</summary>
@@ -226,7 +226,7 @@ _HTML = r'''<!doctype html>
     <nav id="sessions" aria-label="Conversations enregistrées">
       <p class="muted" id="sessions-empty">Chargement des conversations…</p>
     </nav>
-    <div class="sidebar-bottom">Les conversations sont stockées localement dans la base de données JARVIS.</div>
+    <div class="sidebar-bottom">Les conversations sont stockées localement dans la base de données Valko.</div>
   </aside>
   <main>
     <header>
@@ -240,7 +240,7 @@ _HTML = r'''<!doctype html>
       <div id="empty" class="empty">Que souhaitez-vous faire ?<br>Posez une question, demandez une analyse ou décrivez une tâche.</div>
     </section>
     <form id="request-form">
-      <textarea id="message" name="message" placeholder="Écrivez votre demande à JARVIS…" aria-label="Message à JARVIS" required></textarea>
+      <textarea id="message" name="message" placeholder="Écrivez votre demande à Valko…" aria-label="Message à Valko" required></textarea>
       <div class="composer">
         <div>
           <div id="status">Prêt.</div>
@@ -740,7 +740,7 @@ _HTML = r'''<!doctype html>
       modelSelect.value = available ? saved : '';
       modelStatus.textContent = models.length
         ? models.length + ' modèle(s) de génération déclarés.'
-        : 'Aucun modèle déclaré : JARVIS utilisera le modèle configuré par défaut.';
+        : 'Aucun modèle déclaré : Valko utilisera le modèle configuré par défaut.';
       if (saved && !available) {
         localStorage.removeItem(modelStorageKey);
         status.textContent = 'Le modèle précédemment choisi n’est plus disponible ; retour à la sélection automatique.';
@@ -762,7 +762,7 @@ _HTML = r'''<!doctype html>
       agentSelect.replaceChildren();
       const defaultOption = document.createElement('option');
       defaultOption.value = '';
-      defaultOption.textContent = 'Automatique (JARVIS Assistant)';
+      defaultOption.textContent = 'Automatique (Valko Assistant)';
       agentSelect.appendChild(defaultOption);
       agents.forEach(agent => {
         if (!agent || typeof agent.id !== 'string' || typeof agent.name !== 'string') return;
@@ -776,13 +776,13 @@ _HTML = r'''<!doctype html>
       agentSelect.value = available ? saved : '';
       agentStatus.textContent = agents.length
         ? agents.length + ' agent(s) personnalisé(s) disponibles.'
-        : 'Aucun agent personnalisé : JARVIS conserve son comportement par défaut.';
+        : 'Aucun agent personnalisé : Valko conserve son comportement par défaut.';
       if (saved && !available) {
         localStorage.removeItem(agentStorageKey);
-        status.textContent = 'L’agent précédemment choisi n’est plus disponible ; retour à JARVIS Assistant.';
+        status.textContent = 'L’agent précédemment choisi n’est plus disponible ; retour à Valko Assistant.';
       }
     } catch (_) {
-      agentStatus.textContent = 'Liste des agents indisponible. JARVIS Assistant reste disponible.';
+      agentStatus.textContent = 'Liste des agents indisponible. Valko Assistant reste disponible.';
     }
   }
 
@@ -847,7 +847,7 @@ _HTML = r'''<!doctype html>
         ? editableAgentProfiles.length + ' profil(s) enregistré(s). Les capacités restent déclaratives et ne donnent aucun droit.'
         : 'Aucun profil personnalisé. Crée un agent pour l’ajouter au sélecteur.';
     } catch (_) {
-      agentManagementStatus.textContent = 'Gestion désactivée : démarre JARVIS sur une adresse loopback et vérifie le registre local.';
+      agentManagementStatus.textContent = 'Gestion désactivée : démarre Valko sur une adresse loopback et vérifie le registre local.';
       [agentProfilePicker, agentProfileId, agentProfileName, agentProfileRole, agentProfileDescription,
         agentProfileCapabilities, agentProfileModel, agentProfileEnabled, agentProfileNewButton,
         agentProfileSaveButton, agentProfileDeleteButton].forEach(control => { control.disabled = true; });
@@ -935,7 +935,7 @@ _HTML = r'''<!doctype html>
     localStorage.setItem(agentStorageKey, agentSelect.value);
     status.textContent = agentSelect.value
       ? 'Agent personnalisé sélectionné sur cet appareil.'
-      : 'JARVIS Assistant sélectionné.';
+      : 'Valko Assistant sélectionné.';
   }
 
   agentSelect.addEventListener('change', saveAgentSelection);
@@ -1427,7 +1427,7 @@ _HTML = r'''<!doctype html>
     addMessage(text, 'user');
     message.value = '';
     send.disabled = true;
-    status.textContent = 'JARVIS traite la demande…';
+    status.textContent = 'Valko traite la demande…';
 
     try {
       const result = await fetch('/v1/requests', {
@@ -1468,6 +1468,7 @@ _HTML = r'''<!doctype html>
 
 _STATIC_ASSETS = {
     "css/app.css": "text/css; charset=utf-8",
+    "img/valko.svg": "image/svg+xml",
     "js/api.js": "text/javascript; charset=utf-8",
     "js/app.js": "text/javascript; charset=utf-8",
     "js/aura.js": "text/javascript; charset=utf-8",

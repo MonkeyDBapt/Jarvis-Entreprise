@@ -14,7 +14,7 @@ from jarvis.runtime.services import _load_or_create_owner_approval_token
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="jarvis-permissions",
-        description="Gestion locale des permissions et approbations humaines JARVIS.",
+        description="Gestion locale des permissions et approbations humaines Valko.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("pending", help="Lister les demandes en attente.")
@@ -188,7 +188,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("Révocation appliquée.")
             return 0
     except Exception as exc:
-        print(f"Erreur permissions JARVIS : {type(exc).__name__}: {exc}")
+        print(f"Erreur permissions Valko : {type(exc).__name__}: {exc}")
         return 1
     return 2
 
