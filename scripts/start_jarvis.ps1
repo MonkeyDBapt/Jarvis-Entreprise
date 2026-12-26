@@ -3,6 +3,7 @@ param(
     [switch]$InstallHermes,
     [switch]$Update,
     [switch]$NoStart,
+    [switch]$NoBrowser,
     [switch]$CheckPythonOnly,
     [switch]$ConfigureModel,
     [switch]$DiscoverOllama,
@@ -232,7 +233,7 @@ if ($ExistingListener) {
     $Owners = @($ExistingListener | Select-Object -ExpandProperty OwningProcess -Unique)
     if ($Health.version -eq $InstalledVersion -and $Owners.Count -eq 1) {
         Write-Host "Valko $InstalledVersion est déjà actif sur $Url."
-        Start-Process $Url
+        if (-not $NoBrowser) { Start-Process $Url }
         return
     }
 
@@ -276,8 +277,8 @@ try {
         throw "Valko n'a pas répondu à /health après 60 secondes. Vérifie les erreurs du serveur avant de réessayer."
     }
 
-    Write-Host "Valko est prêt. Ouverture de l'interface Web."
-    Start-Process $Url
+    Write-Host "Valko est prêt : $Url"
+    if (-not $NoBrowser) { Start-Process $Url }
     Write-Host "Laisse cette fenêtre ouverte. Ctrl+C arrête le serveur."
     $ServerProcess.WaitForExit()
 }

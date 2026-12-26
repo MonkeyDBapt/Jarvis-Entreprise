@@ -5,6 +5,7 @@ import os
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -78,9 +79,31 @@ class LocalManagementApiTests(unittest.TestCase):
         for path in ("/v1/services", "/v1/security/approvals", "/v1/security/grants", "/v1/security/audit"):
             status, _, body = self.request(path, origin=self.origin)
             self.assertEqual(status, 200, body.decode("utf-8"))
-        for path in ("/v1/services", "/v1/updates"):
+        for path in ("/v1/services", "/v1/system", "/v1/updates"):
             status, _, _ = self.request(path, origin="http://example.invalid")
             self.assertEqual(status, 403)
+
+    def test_system_status_describes_the_computer_without_exposing_paths(self) -> None:
+        with patch("jarvis.interfaces.api.ollama_status", return_value={"reachable": False, "models": []}) as ollama:
+            status, _, body = self.request("/v1/system", origin=self.origin)
+        self.assertEqual(status, 200, body.decode("utf-8"))
+        payload = json.loads(body)
+        self.assertEqual(set(payload), {"version", "engine", "memory", "ollama"})
+        self.assertEqual(set(payload["engine"]), {"ready", "version"})
+        ollama.assert_called_once()
+
+    def test_the_update_starts_only_from_the_page_and_when_idle(self) -> None:
+        path = "/v1/updates/install"
+        with patch("jarvis.interfaces.api.start_update") as start:
+            status, _, _ = self.request(path, method="POST", origin="http://example.invalid", body={})
+            self.assertEqual(status, 403)
+            with patch("jarvis.interfaces.api.ApiApplication.is_busy", return_value=True):
+                status, _, _ = self.request(path, method="POST", origin=self.origin, body={})
+            self.assertEqual(status, 409)
+            start.assert_not_called()
+            status, _, body = self.request(path, method="POST", origin=self.origin, body={})
+            self.assertEqual(status, 202, body.decode("utf-8"))
+            start.assert_called_once()
 
     def test_owner_grant_and_revocation_do_not_expose_owner_token(self) -> None:
         status, _, body = self.request(

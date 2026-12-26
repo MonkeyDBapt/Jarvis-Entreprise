@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { button, byId, confirmAction, emptyNote, formatDate, listItem, make, setStatus } from "../ui.js";
+import { button, byId, confirmAction, emptyNote, formatDate, listItem, make, setStatus, toast } from "../ui.js";
 
 const subjectLabels = {
   principal: "Principal", agent: "Agent", team: "Équipe", tool: "Outil", service: "Service", user: "Utilisateur"
@@ -35,16 +35,6 @@ export function initSecurityView() {
     byId("approval-count").hidden = count === 0;
   }
 
-  async function refreshPendingCount() {
-    // Keep the navigation badge visible without opening the security view.
-    try {
-      const data = await api.approvals();
-      showPendingCount(Array.isArray(data.approvals) ? data.approvals.length : 0);
-    } catch {
-      showPendingCount(0);
-    }
-  }
-
   function renderApprovals() {
     const list = byId("approval-list");
     list.replaceChildren();
@@ -75,6 +65,12 @@ export function initSecurityView() {
     }
   }
 
+  // The home and body screens decide too: they have no status line of their own.
+  function report(message, isError) {
+    status(message, isError);
+    if (byId("panel-security").hidden) toast(message, isError);
+  }
+
   async function decide(item, approve, mode, duration) {
     const extent = { permanent: "sans limite de durée", temporary: "pendant une heure", once: "une seule fois" }[mode];
     if (!await confirmAction({
@@ -82,17 +78,18 @@ export function initSecurityView() {
       text: subject(item) + " : " + right(item) + "." + (approve ? " L’action ne démarre pas toute seule, il faudra renvoyer la demande." : ""),
       action: approve ? "Autoriser" : "Refuser",
       danger: !approve
-    })) return;
+    })) return false;
     try {
       await api.decideApproval(item.request_id, {
         approve, grant_mode: mode, duration_seconds: duration,
         reason: "Décision explicite depuis l’interface locale."
       });
       await refresh();
-      status(approve ? "Autorisation enregistrée. Renvoyez la demande pour lancer l’action." : "Demande refusée.");
+      report(approve ? "Autorisation enregistrée. Renvoyez la demande pour lancer l’action." : "Demande refusée.");
     } catch (error) {
-      status(error.message, true);
+      report(error.message, true);
     }
+    return true;
   }
 
   async function changeTool(grant, label, detail, open, seconds) {
@@ -229,5 +226,5 @@ export function initSecurityView() {
   }
 
   byId("grant-create").addEventListener("click", createGrant);
-  return { refresh, refreshPendingCount };
+  return { refresh, showPendingCount, decide };
 }

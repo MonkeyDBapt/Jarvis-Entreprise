@@ -79,6 +79,12 @@ export const api = {
   checkUpdates() {
     return request("/v1/updates");
   },
+  installUpdate() {
+    return request("/v1/updates/install", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  },
+  updateStatus() {
+    return request("/v1/updates/status");
+  },
   sessions() {
     return request("/v1/sessions");
   },
@@ -115,8 +121,8 @@ export const api = {
   deleteTask(id) {
     return request("/v1/tasks/" + encodeURIComponent(id), { method: "DELETE" });
   },
-  missions() {
-    return request("/v1/missions?limit=100");
+  missions(limit = 100) {
+    return request("/v1/missions?limit=" + encodeURIComponent(limit));
   },
   mission(id) {
     return request("/v1/missions/" + encodeURIComponent(id));
@@ -138,6 +144,9 @@ export const api = {
   },
   saveToolProfiles(tools) {
     return request("/v1/tools/manage", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tools }) });
+  },
+  system() {
+    return request("/v1/system");
   },
   services() {
     return request("/v1/services");

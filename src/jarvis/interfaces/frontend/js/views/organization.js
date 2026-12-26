@@ -330,5 +330,13 @@ export function initOrganizationView() {
   });
   byId("agent-save").addEventListener("click", saveProfile);
   byId("agent-delete").addEventListener("click", deleteProfile);
-  return { refresh };
+  return {
+    refresh,
+    async edit(id) {
+      await refresh();
+      if (id) selectProfile(id);
+      else byId("agent-new").click();
+      byId("agent-form").scrollIntoView({ block: "nearest" });
+    }
+  };
 }
