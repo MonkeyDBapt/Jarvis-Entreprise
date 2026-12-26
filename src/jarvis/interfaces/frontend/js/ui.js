@@ -16,6 +16,16 @@ export function button(label, className, onClick) {
   return node;
 }
 
+export function icon(name) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", "#i-" + name);
+  node.setAttribute("class", "icon");
+  node.setAttribute("aria-hidden", "true");
+  node.append(use);
+  return node;
+}
+
 export function formatDate(value) {
   if (!value) return "date inconnue";
   const parsed = new Date(value);

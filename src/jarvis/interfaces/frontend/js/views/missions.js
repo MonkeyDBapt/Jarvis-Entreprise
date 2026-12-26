@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { button, byId, confirmAction, emptyNote, formatDate, listItem, make, toast } from "../ui.js";
+import { button, byId, confirmAction, emptyNote, formatDate, listItem, make, plural, toast } from "../ui.js";
 
 export function initMissionsView() {
   const list = byId("mission-list");
@@ -52,6 +52,13 @@ export function initMissionsView() {
       const meta = make("small");
       meta.append(badge(statusLabels, mission.status), formatDate(mission.updated_at));
       row.append(make("strong", "", mission.goal || "Mission sans titre"), meta);
+      const steps = mission.steps || [];
+      if (steps.length) {
+        const track = make("span", "step-track " + (tones[mission.status] || ""));
+        track.title = steps.filter((step) => step.status === "completed").length + " sur " + plural(steps.length, "étape");
+        track.append(...steps.map((step) => make("i", step.status === "completed" ? "done" : step.status === "running" ? "now" : "")));
+        row.append(track);
+      }
       list.append(row);
     }
   }

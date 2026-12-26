@@ -45,13 +45,15 @@ const readers = {
   voice: () => api.voiceStatus()
 };
 
+const memoryReader = (scope) => async () => list((await api.memories(scope.user_id, scope.project_id)).memories);
+
 export function readActivity() {
   const { approvals, missions, tasks, agents } = readers;
   return readAll({ approvals, missions, tasks, agents });
 }
 
-export function readHome() {
-  return readAll(readers);
+export function readHome(scope) {
+  return readAll({ ...readers, memories: memoryReader(scope) });
 }
 
 export function readBody(scope) {
@@ -62,7 +64,7 @@ export function readBody(scope) {
     grants: async () => list((await api.grants()).grants),
     services: async () => list((await api.services()).services),
     tools: async () => list((await api.toolProfiles()).tools),
-    memories: async () => list((await api.memories(scope.user_id, scope.project_id)).memories),
+    memories: memoryReader(scope),
     audit: async () => list((await api.audit(1)).events)
   });
 }

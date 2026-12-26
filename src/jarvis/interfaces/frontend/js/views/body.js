@@ -1,25 +1,32 @@
-import { ASSISTANT, agentName, assistantTools, clock, describeApproval, gigabytes, isToday, modelsInMemory, readBody, readTools } from "../overview.js";
-import { button, byId, emptyNote, formatDate, make, plural } from "../ui.js";
+import { ASSISTANT, agentName, assistantTools, clock, describeApproval, gigabytes, isToday, missionStates, modelsInMemory, readBody, readTools, shorten } from "../overview.js";
+import { createScene, motionWanted, setMotion, watchMotion } from "../scene.js";
+import { button, byId, emptyNote, formatDate, icon, make, plural } from "../ui.js";
 
 // "ok": usable now. "ask": waits for the owner. "off": idle or closed. "bad": broken.
 const tones = { ok: "good", ask: "warn", off: "", bad: "bad" };
-const order = { ask: 0, bad: 1, ok: 2, off: 3 };
-const SHOWN = { agents: 4, engine: 4, tools: 5, services: 6 };
-const MAX_TEAMS = 4;
+const urgency = ["ask", "bad", "ok", "off"];
+const MAX_MISSIONS = 6;
+// Where each part stands on the scene, x and y from 0 to 1.
+const places = {
+  models: { x: .15, y: .24, icon: "chip" }, tools: { x: .85, y: .24, icon: "tool" },
+  agents: { x: .12, y: .55, icon: "agent" }, memory: { x: .88, y: .55, icon: "memory" },
+  missions: { x: .21, y: .83, icon: "missions" }, security: { x: .79, y: .83, icon: "security" },
+  voice: { x: .5, y: .85, icon: "voice" }
+};
 const serviceNames = { audit_recorder: "Journal", mission_manager: "Missions", security_store: "Permissions", tool_environment: "Outils internes" };
 
 function agentNodes({ agents, approvals, organization }, open) {
-  const places = new Map();
+  const teams = new Map();
   for (const pole of organization || []) {
     for (const team of pole.teams || []) {
-      for (const id of team.agent_ids || []) places.set(id, [...(places.get(id) || []), { pole, team }]);
+      for (const id of team.agent_ids || []) teams.set(id, [...(teams.get(id) || []), { pole, team }]);
     }
   }
   const nodes = new Map();
   for (const agent of agents || []) {
     const waiting = (approvals || []).filter((item) => item.subject_id === agent.id);
     const enabled = agent.enabled !== false;
-    const where = places.get(agent.id) || [];
+    const where = teams.get(agent.id) || [];
     const tools = readTools.filter((tool) => (agent.capabilities || []).includes(tool.id)).map((tool) => tool.label);
     nodes.set(agent.id, {
       key: "agent:" + agent.id, label: agent.name, tone: !enabled ? "off" : waiting.length ? "ask" : "ok",
@@ -38,24 +45,19 @@ function agentNodes({ agents, approvals, organization }, open) {
   return nodes;
 }
 
-function agentGroups(data, nodes, open) {
-  const groups = [];
+// The agents by pole, then those without a team.
+function agentSections(data, open) {
+  const nodes = agentNodes(data, open);
+  const sections = [];
   const placed = new Set();
   for (const pole of data.organization || []) {
     const ids = [...new Set((pole.teams || []).flatMap((team) => team.agent_ids || []))].filter((id) => nodes.has(id));
     ids.forEach((id) => placed.add(id));
-    groups.push({ id: "pole:" + pole.id, title: pole.name, empty: "Aucun agent", nodes: ids.map((id) => nodes.get(id)) });
+    if (ids.length) sections.push({ title: pole.name, nodes: ids.map((id) => nodes.get(id)) });
   }
   const alone = [...nodes].filter(([id]) => !placed.has(id)).map(([, node]) => node);
-  if (alone.length) groups.push({ id: "alone", title: groups.length ? "Sans équipe" : "Agents", nodes: alone });
-  if (!groups.length) groups.push({
-    id: "alone", title: "Agents", nodes: [],
-    empty: data.agents ? "Valko Assistant répond seul pour l’instant." : "Agents indisponibles.",
-    action: data.agents && ["Créer un agent", () => open("organization", null)]
-  });
-  if (groups.length <= MAX_TEAMS) return groups;
-  const rest = groups.slice(MAX_TEAMS - 1);
-  return [...groups.slice(0, MAX_TEAMS - 1), { id: "rest", title: plural(rest.length, "autre groupe", "autres groupes"), nodes: [...new Set(rest.flatMap((group) => group.nodes))] }];
+  if (alone.length) sections.push({ title: sections.length ? "Sans équipe" : "", nodes: alone });
+  return sections;
 }
 
 function engineNodes({ system, models }, open, chooseModel) {
@@ -145,144 +147,188 @@ function toolNodes({ grants, approvals, agents, tools }, open) {
 
 function serviceNodes(data, open) {
   const { services, missions, memories, voice, approvals, grants, audit } = data;
-  const nodes = [];
+  const nodes = { missions: [], memory: [], voice: [], security: [], tools: [] };
   const health = new Map((services || []).map((service) => [service.id, service]));
-  const add = (id, node) => {
+  const add = (family, id, node) => {
     const service = id && health.get(id);
     // A service that is merely not started yet is not a failure.
     const broken = service && ["unavailable", "error"].includes(service.status);
-    nodes.push(broken ? { ...node, tone: "bad", state: "En panne" } : node);
+    nodes[family].push(broken ? { ...node, tone: "bad", state: "En panne" } : node);
   };
   const running = (missions || []).filter((mission) => mission.status === "running").length;
-  add("mission_manager", {
-    key: "missions", label: "Missions", tone: missions ? "ok" : "bad", state: !missions ? "Indisponible" : running ? running + " en cours" : "Disponible",
+  add("missions", "mission_manager", {
+    key: "service:missions", label: "Suivi des missions", tone: missions ? "ok" : "bad", state: !missions ? "Indisponible" : running ? running + " en cours" : "Disponible",
     detail: "Découpe une demande en étapes et suit leur avancement.",
     facts: missions ? [["Aujourd’hui", missions.filter((mission) => isToday(mission.updated_at)).length], ["En cours", running]] : [],
     actions: [["Ouvrir les missions", () => open("missions")]]
   });
+  for (const mission of (missions || []).slice(0, MAX_MISSIONS)) {
+    const [state, tone] = missionStates[mission.status] || [mission.status, ""];
+    const steps = mission.steps || [];
+    nodes.missions.push({
+      key: "mission:" + mission.id, label: shorten(mission.goal, 70), state,
+      tone: { good: "ok", active: "ok", warn: "ask", bad: "bad" }[tone] || "off", detail: shorten(mission.goal, 300),
+      facts: [["Étapes", steps.filter((step) => step.status === "completed").length + " sur " + steps.length], ["Mise à jour", formatDate(mission.updated_at)]],
+      actions: [["Ouvrir la mission", () => open("missions", mission.id)]]
+    });
+  }
   const count = memories && (memories.length >= 100 ? "100 souvenirs ou plus" : memories.length ? plural(memories.length, "souvenir") : "Vide");
-  add(null, {
-    key: "memory", label: "Mémoire", tone: memories ? "ok" : "bad", state: count || "Indisponible",
-    detail: "Ce que vous avez demandé à Valko de retenir.", facts: [], actions: [["Ouvrir la mémoire", () => open("settings", "memory-list")]]
+  add("memory", null, {
+    key: "service:memory", label: "Souvenirs", tone: memories ? "ok" : "bad", state: count || "Indisponible",
+    detail: "Ce que vous avez demandé à Valko de retenir.", facts: [], actions: [["Ouvrir la mémoire", () => open("memory")]]
   });
-  add(null, {
-    key: "voice", label: "Voix", tone: !voice ? "bad" : voice.synthesis_available ? "ok" : "off", state: !voice ? "Indisponible" : voice.synthesis_available ? "Prête" : "Navigateur",
-    detail: "Lit les réponses à voix haute.",
-    facts: voice ? [["Voix naturelle", voice.synthesis_available ? "Installée" : "Non installée"], ["Dictée locale", voice.transcription_available ? "Installée" : "Non installée"]] : [],
-    actions: [["Régler la voix", () => open("settings", "voice-status")]]
+  const speech = [["Régler la voix", () => open("settings", "voice-status")]];
+  add("voice", null, {
+    key: "service:voice", label: "Voix naturelle", tone: !voice ? "bad" : voice.synthesis_available ? "ok" : "off",
+    state: !voice ? "Indisponible" : voice.synthesis_available ? "Prête" : "Non installée",
+    detail: voice && !voice.synthesis_available ? "La voix du navigateur lit les réponses à sa place." : "Lit les réponses à voix haute, sur ce PC.", facts: [], actions: speech
+  });
+  add("voice", null, {
+    key: "service:dictation", label: "Dictée locale", tone: voice?.transcription_available ? "ok" : "off",
+    state: !voice ? "Indisponible" : voice.transcription_available ? "Prête" : "Non installée",
+    detail: voice?.transcription_available ? "Écrit ce que vous dites, sur ce PC." : "La dictée du navigateur la remplace quand il en propose une.", facts: [], actions: speech
   });
   const waiting = (approvals || []).length;
-  add("security_store", {
-    key: "permissions", label: "Permissions", tone: !approvals ? "bad" : waiting ? "ask" : "ok", state: !approvals ? "Indisponible" : waiting ? plural(waiting, "demande") : "À jour",
+  add("security", "security_store", {
+    key: "service:permissions", label: "Permissions", tone: !approvals ? "bad" : waiting ? "ask" : "ok", state: !approvals ? "Indisponible" : waiting ? plural(waiting, "demande") : "À jour",
     detail: "Tout est refusé par défaut. Vous seul accordez les droits.", approvals: approvals || [],
     facts: [["Droits actifs", (grants || []).length], ["En attente", waiting]], actions: [["Ouvrir la sécurité", () => open("security")]]
   });
-  add("audit_recorder", {
-    key: "audit", label: "Journal", tone: audit ? "ok" : "bad", state: audit ? "Disponible" : "Indisponible",
+  add("security", "audit_recorder", {
+    key: "service:audit", label: "Journal", tone: audit ? "ok" : "bad", state: audit ? "Disponible" : "Indisponible",
     detail: "Garde la trace des accords, des refus et des actions.",
     facts: [["Dernière entrée", audit?.length ? formatDate(audit[audit.length - 1].timestamp) : "Aucune"]], actions: [["Lire le journal", () => open("security", "audit-list")]]
   });
   for (const service of services || []) {
-    if (["unavailable", "error"].includes(service.status) && service.id === "tool_environment") add(service.id, {
-      key: service.id, label: serviceNames[service.id], detail: "Fait fonctionner les outils de Valko.", facts: [], actions: [["Voir les services", () => open("resources")]]
+    if (["unavailable", "error"].includes(service.status) && service.id === "tool_environment") add("tools", service.id, {
+      key: "service:" + service.id, label: serviceNames[service.id], detail: "Fait fonctionner les outils de Valko.", facts: [], actions: [["Voir les services", () => open("resources")]]
     });
   }
   return nodes;
 }
 
+// Everything Valko is made of, in the seven parts shown on the scene.
+function readParts(data, open, chooseModel) {
+  const services = serviceNodes(data, open);
+  const count = (services.memory[0] || {}).state;
+  const running = (data.missions || []).filter((mission) => mission.status === "running").length;
+  const parts = {
+    models: { label: "Moteur et modèles", detail: "Ce qui réfléchit, et l’endroit où il tourne.", sections: [{ title: "", nodes: engineNodes(data, open, chooseModel) }], empty: "État indisponible.", action: ["Ouvrir les ressources", () => open("resources")] },
+    agents: {
+      label: "Agents et équipes", detail: "Les spécialistes que Valko peut appeler.", sections: agentSections(data, open), summary: data.agents ? "" : "Indisponible",
+      empty: data.agents ? "Valko Assistant répond seul pour l’instant." : "Agents indisponibles.",
+      action: data.agents?.length ? ["Ouvrir l’organisation", () => open("organization")] : ["Créer un agent", () => open("organization", null)]
+    },
+    missions: { label: "Missions", detail: "Les demandes découpées en étapes, les plus récentes d’abord.", sections: [{ title: "", nodes: services.missions }], summary: running ? running + " en cours" : "", action: ["Ouvrir les missions", () => open("missions")] },
+    tools: { label: "Outils", detail: "Ce que Valko peut utiliser, avec votre accord.", sections: [{ title: "", nodes: [...toolNodes(data, open), ...services.tools] }], action: ["Voir les permissions", () => open("security")] },
+    memory: { label: "Mémoire", detail: "Ce que vous avez demandé à Valko de retenir.", sections: [{ title: "", nodes: services.memory }], summary: count, action: ["Ouvrir la mémoire", () => open("memory")] },
+    security: { label: "Sécurité", detail: "Tout est refusé par défaut. Vous seul accordez les droits.", sections: [{ title: "", nodes: services.security }], action: ["Ouvrir la sécurité", () => open("security")] },
+    voice: { label: "Voix", detail: "Parler à Valko et l’entendre répondre.", sections: [{ title: "", nodes: services.voice }], action: ["Régler la voix", () => open("settings", "voice-status")] }
+  };
+  for (const part of Object.values(parts)) {
+    part.nodes = part.sections.flatMap((section) => section.nodes);
+    const total = (tone) => part.nodes.filter((node) => node.tone === tone).length;
+    const [ask, bad, ok] = [total("ask"), total("bad"), total("ok")];
+    part.tone = ask ? "ask" : bad ? "bad" : ok ? "ok" : "off";
+    part.state = ask ? ask + " en attente" : bad ? plural(bad, "problème") : part.summary || (part.nodes.length ? ok + " sur " + plural(part.nodes.length, "actif") : "Aucun");
+  }
+  return parts;
+}
+
 export function initBodyView({ open, chooseModel, decide, scope, isActive, isBusy }) {
   const map = byId("body-map");
-  const lines = byId("body-lines");
-  let nodes = new Map();
-  let links = [];
+  const detail = byId("body-detail");
+  const core = byId("body-core");
+  let parts = {};
+  let nucleus = null;
   let selected = null;
+  let child = null;
   let ticket = 0;
   let drawn = "";
   let agents = [];
 
-  function nodeButton(node) {
-    const item = button("", "body-node", () => select(node.key));
-    const text = make("span");
-    text.append(make("strong", "", node.label), make("small", "", node.state));
-    item.append(make("i", "mark " + (tones[node.tone] || "idle")), text);
-    item.title = node.label;
-    item.dataset.key = node.key;
-    item.setAttribute("aria-pressed", "false");
-    return item;
-  }
+  const stands = new Map(Object.entries(places).map(([id, place]) => {
+    const item = button("", "body-part", () => select(id));
+    const [name, state] = [make("strong"), make("span")];
+    item.append(icon(place.icon), make("i"), name, state);
+    item.dataset.key = id;
+    item.style.left = place.x * 100 + "%";
+    map.append(item);
+    return [id, { item, name, state }];
+  }));
 
-  function group({ id, title, nodes: content, empty, action }, area, limit) {
-    const box = make("section", "body-group " + area);
-    box.append(make("h2", "", title));
-    const holder = make("div", "body-nodes");
-    // Sorting first keeps what needs attention visible when the group is cut.
-    const sorted = content.length > limit ? content.slice().sort((a, b) => order[a.tone] - order[b.tone]) : content;
-    const shown = sorted.length > limit ? sorted.slice(0, limit - 1) : sorted;
-    for (const node of content) nodes.set(node.key, node);
-    for (const node of shown) {
-      const item = nodeButton(node);
-      holder.append(item);
-      links.push({ item, node, area });
+  const scene = createScene(map, {
+    isBusy,
+    spots: () => Object.entries(places).map(([id, place]) => ({
+      x: place.x, y: place.y, selected: selected === id, waiting: parts[id]?.tone === "ask",
+      // Past twelve lights the pedestal is unreadable: what needs attention comes first.
+      tones: (parts[id]?.nodes || []).map((node) => node.tone).sort((a, b) => urgency.indexOf(a) - urgency.indexOf(b)).slice(0, 12)
+    })),
+    onLayout({ height, small, step, core: { x, y, size } }) {
+      for (const [id, { item }] of stands) {
+        item.style.top = places[id].y * height - (small ? 26 : 34) - step * .62 + "px";
+        item.style.setProperty("--stand", step * 1.62 + "px");
+      }
+      core.style.left = x + "px";
+      core.style.top = y + "px";
+      core.style.width = size * 2.1 + "px";
+      core.style.height = size * 1.7 + "px";
     }
-    if (shown.length < sorted.length) {
-      const more = {
-        key: "more:" + id, label: "+ " + plural(sorted.length - shown.length, "autre"), state: "Tout afficher", tone: "off",
-        title, detail: "", facts: [], actions: [], content: sorted
-      };
-      nodes.set(more.key, more);
-      holder.append(nodeButton(more));
+  });
+
+  function select(id, node = null) {
+    const moved = selected !== id;
+    selected = id;
+    child = node;
+    renderSelection(moved);
+    // On a narrow screen the details are below the scene.
+    if (window.matchMedia("(max-width: 1180px)").matches) detail.scrollIntoView({ block: "nearest" });
+  }
+
+  function renderSelection(repaint = true) {
+    core.setAttribute("aria-pressed", String(selected === "core"));
+    for (const [id, { item }] of stands) item.setAttribute("aria-pressed", String(selected === id));
+    const part = parts[selected];
+    const node = part?.nodes.find((item) => item.key === child);
+    if (!node) child = null;
+    if (node) renderNode(node, part);
+    else if (part) renderPart(part);
+    else renderNode(nucleus);
+    if (repaint) scene.paint();
+  }
+
+  function renderPart(part) {
+    detail.replaceChildren(make("h2", "", part.label), make("p", "body-about", part.detail));
+    for (const section of part.sections) {
+      if (section.title) detail.append(make("h3", "", section.title));
+      const list = make("div", "body-nodes");
+      list.append(...section.nodes.map((node) => {
+        const item = button("", "body-node", () => {
+          select(selected, node.key);
+          detail.querySelector("button").focus();
+        });
+        const text = make("span");
+        text.append(make("strong", "", node.label), make("small", tones[node.tone], node.state));
+        item.append(make("i", "mark " + (tones[node.tone] || "idle")), text);
+        item.dataset.key = node.key;
+        return item;
+      }));
+      detail.append(list);
     }
-    if (!content.length && empty) holder.append(emptyNote(empty));
-    if (action) holder.append(button(action[0], "secondary-button", action[1]));
-    box.append(holder);
-    return box;
+    if (!part.nodes.length) detail.append(emptyNote(part.empty || "Rien à afficher."));
+    detail.append(button(part.action[0], "secondary-button body-action", part.action[1]));
   }
 
-  function drawLines() {
-    const frame = map.getBoundingClientRect();
-    if (!frame.width || getComputedStyle(lines).display === "none") return;
-    const core = byId("body-core").getBoundingClientRect();
-    const x = core.left + core.width / 2 - frame.left;
-    const y = core.top + core.height / 2 - frame.top;
-    lines.setAttribute("viewBox", "0 0 " + frame.width + " " + frame.height);
-    lines.replaceChildren(...links.map(({ item, node, area }) => {
-      const box = item.getBoundingClientRect();
-      const side = area === "left" || area === "right";
-      const tx = (area === "left" ? box.right : area === "right" ? box.left : box.left + box.width / 2) - frame.left;
-      const ty = (area === "top" ? box.bottom : area === "bottom" ? box.top : box.top + box.height / 2) - frame.top;
-      const mx = (x + tx) / 2;
-      // Turning close to the node keeps the line clear of the groups on each side.
-      const near = area === "top" ? 1 : -1;
-      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      path.setAttribute("d", side ? `M${x} ${y}C${mx} ${y} ${mx} ${ty} ${tx} ${ty}` : `M${x} ${y}C${x} ${ty + near * 20} ${tx} ${ty + near * 60} ${tx} ${ty}`);
-      path.setAttribute("class", node.tone + (node.key === selected ? " selected" : ""));
-      return path;
-    }));
-  }
-
-  function select(key) {
-    selected = key;
-    renderSelection();
-    // On a narrow screen the details are below the map.
-    if (window.matchMedia("(max-width: 1180px)").matches) byId("body-detail").scrollIntoView({ block: "nearest" });
-  }
-
-  function renderSelection() {
-    for (const item of map.querySelectorAll("[data-key]")) item.setAttribute("aria-pressed", String(item.dataset.key === selected));
-    renderDetail(nodes.get(selected));
-    drawLines();
-  }
-
-  function renderDetail(node) {
-    const detail = byId("body-detail");
-    detail.replaceChildren(make("h2", "", node.title || node.label));
-    if (node.content) {
-      const holder = make("div", "body-nodes");
-      holder.append(...node.content.map(nodeButton));
-      detail.append(holder);
-      return;
+  function renderNode(node, part) {
+    detail.replaceChildren();
+    if (part) {
+      detail.append(button("Retour : " + part.label, "quiet-button body-back", () => {
+        const key = child;
+        select(selected);
+        [...detail.querySelectorAll("[data-key]")].find((item) => item.dataset.key === key)?.focus();
+      }));
     }
-    detail.append(make("span", "badge " + (tones[node.tone] || ""), node.state), make("p", "body-about", node.detail));
+    detail.append(make("h2", "", node.label), make("span", "badge " + (tones[node.tone] || ""), node.state), make("p", "body-about", node.detail));
     const facts = make("dl", "body-facts");
     for (const [label, value] of node.facts) {
       const row = make("div");
@@ -303,32 +349,23 @@ export function initBodyView({ open, chooseModel, decide, scope, isActive, isBus
   }
 
   function render(data) {
-    nodes = new Map();
-    links = [];
     agents = data.agents || [];
+    parts = readParts(data, open, chooseModel);
     const ready = data.system?.engine.ready;
-    const busy = isBusy();
     const model = modelsInMemory(data.system)[0];
-    const waiting = (data.approvals || []).filter((item) => item.subject_id === ASSISTANT);
-    const core = {
-      key: "core", label: "Noyau de Valko", tone: ready ? "ok" : "bad", state: !data.system ? "Ne répond pas" : !ready ? "Moteur manquant" : busy ? "Traite votre demande" : "Prêt",
+    nucleus = {
+      key: "core", label: "Noyau de Valko", tone: ready ? "ok" : "bad", state: !data.system ? "Ne répond pas" : !ready ? "Moteur manquant" : isBusy() ? "Traite votre demande" : "Prêt",
       detail: "Choisit l’agent, le modèle et les étapes de chaque demande, dans la limite de vos permissions.",
       facts: [["Agent par défaut", "Valko Assistant"], ["Modèle en mémoire", model?.name || "Aucun"], ["Version", data.system?.version || "Inconnue"]],
-      approvals: waiting, actions: [["Ouvrir la conversation", () => open("chat")]]
+      approvals: (data.approvals || []).filter((item) => item.subject_id === ASSISTANT), actions: [["Ouvrir la conversation", () => open("chat")]]
     };
-    nodes.set(core.key, core);
-    byId("body-core").querySelector("span").textContent = busy ? "Au travail" : "Noyau";
-
-    const top = make("div", "body-top");
-    top.append(...agentGroups(data, agentNodes(data, open), open).map((item) => group(item, "top", SHOWN.agents)));
-    map.querySelectorAll(".body-top, .body-group").forEach((node) => node.remove());
-    map.prepend(top);
-    byId("body-core").before(group({ id: "engine", title: "Moteur et modèles", empty: "État indisponible.", nodes: engineNodes(data, open, chooseModel) }, "left", SHOWN.engine));
-    map.append(
-      group({ id: "tools", title: "Outils", nodes: toolNodes(data, open) }, "right", SHOWN.tools),
-      group({ id: "services", title: "Services", nodes: serviceNodes(data, open) }, "bottom", SHOWN.services)
-    );
-    if (!nodes.has(selected)) selected = [...nodes.values()].find((node) => node.key.startsWith("agent:") && node.tone === "ask")?.key || "core";
+    core.setAttribute("aria-label", "Noyau de Valko, " + nucleus.state);
+    for (const [id, { name, state }] of stands) {
+      name.textContent = parts[id].label;
+      state.textContent = parts[id].state;
+      state.className = tones[parts[id].tone];
+    }
+    if (!selected) selected = nucleus.approvals.length ? "core" : parts.agents.tone === "ask" ? "agents" : "core";
     renderSelection();
   }
 
@@ -340,12 +377,15 @@ export function initBodyView({ open, chooseModel, decide, scope, isActive, isBus
     const signature = JSON.stringify([{ ...data, system: { ...data.system, memory: null } }, isBusy()]);
     if (signature === drawn) return;
     drawn = signature;
-    const focused = map.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+    const focused = detail.contains(document.activeElement) ? document.activeElement : null;
+    const [key, label] = [focused?.dataset.key, focused?.textContent];
     render(data);
-    if (focused) [...map.querySelectorAll("[data-key]")].find((item) => item.dataset.key === focused)?.focus();
+    if (focused) [...detail.querySelectorAll("button")].find((item) => (key ? item.dataset.key === key : item.textContent === label))?.focus();
   }
 
-  byId("body-core").addEventListener("click", () => select("core"));
-  new ResizeObserver(drawLines).observe(map);
+  core.addEventListener("click", () => select("core"));
+  const motion = byId("body-motion");
+  watchMotion((active) => motion.setAttribute("aria-checked", String(active)));
+  motion.addEventListener("click", () => setMotion(!motionWanted()));
   return { refresh };
 }

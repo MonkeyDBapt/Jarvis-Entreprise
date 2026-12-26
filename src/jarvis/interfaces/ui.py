@@ -1468,10 +1468,12 @@ _HTML = r'''<!doctype html>
 
 _STATIC_ASSETS = {
     "css/app.css": "text/css; charset=utf-8",
+    "fonts/chakra-petch-600.woff2": "font/woff2",
     "img/valko.svg": "image/svg+xml",
     "js/api.js": "text/javascript; charset=utf-8",
     "js/app.js": "text/javascript; charset=utf-8",
     "js/aura.js": "text/javascript; charset=utf-8",
+    "js/scene.js": "text/javascript; charset=utf-8",
     "js/speech.js": "text/javascript; charset=utf-8",
     "js/markdown.js": "text/javascript; charset=utf-8",
     "js/notifications.js": "text/javascript; charset=utf-8",
@@ -1480,6 +1482,7 @@ _STATIC_ASSETS = {
     "js/ui.js": "text/javascript; charset=utf-8",
     "js/views/body.js": "text/javascript; charset=utf-8",
     "js/views/home.js": "text/javascript; charset=utf-8",
+    "js/views/memory.js": "text/javascript; charset=utf-8",
     "js/views/missions.js": "text/javascript; charset=utf-8",
     "js/views/tasks.js": "text/javascript; charset=utf-8",
     "js/views/organization.js": "text/javascript; charset=utf-8",

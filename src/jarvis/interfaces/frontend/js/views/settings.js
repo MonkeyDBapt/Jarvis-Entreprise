@@ -1,34 +1,21 @@
 import { api } from "../api.js";
 import { renderMarkdown } from "../markdown.js";
 import { speak, stopSpeech } from "../speech.js";
-import { button, byId, confirmAction, emptyNote, listItem, make, plural, setStatus, toast } from "../ui.js";
+import { setMotion, watchMotion } from "../scene.js";
+import { button, byId, confirmAction, make, setStatus, toast } from "../ui.js";
 
-const categoryLabels = { preference: "Préférence", profile: "Profil", project: "Projet", conversation: "Conversation" };
-const memoryStatus = (message, isError) => setStatus("memory-status", message, isError);
 const PREF_KEY = "jarvis-interaction-preferences";
 const VOICE_KEY = "jarvis-voice";
 // Hermes can take long to download on a slow connection.
 const UPDATE_LIMIT = 40 * 60 * 1000;
-const SCOPE_KEY = "jarvis-memory-scope";
 let speakResponses = localStorage.getItem("jarvis-speak-responses") === "true";
 let localVoice = false;
-
-function validScope(value) {
-  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value);
-}
 
 export function getPreferences() {
   return {
     language: byId("pref-language").value,
     tone: byId("pref-tone").value,
     detail: byId("pref-detail").value
-  };
-}
-
-export function getMemoryScope() {
-  return {
-    user_id: byId("memory-user-id").value.trim(),
-    project_id: byId("memory-project-id").value.trim()
   };
 }
 
@@ -44,140 +31,21 @@ export function initSettingsView() {
     });
   }
 
-  function loadScope() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(SCOPE_KEY) || "{}");
-      if (typeof saved.user_id === "string") byId("memory-user-id").value = saved.user_id;
-      if (typeof saved.project_id === "string") byId("memory-project-id").value = saved.project_id;
-    } catch {}
-    [ "memory-user-id", "memory-project-id" ].forEach((id) => {
-      byId(id).addEventListener("change", () => {
-        const scope = getMemoryScope();
-        if (!validScope(scope.user_id) || (scope.project_id && !validScope(scope.project_id))) {
-          memoryStatus("Identifiants invalides.", true);
-          return;
-        }
-        localStorage.setItem(SCOPE_KEY, JSON.stringify(scope));
-        refreshMemories();
-      });
-    });
-  }
-
   function loadTheme() {
     const select = byId("pref-theme");
     const root = document.documentElement;
     select.value = root.dataset.theme || "auto";
     select.addEventListener("change", () => {
-      if (select.value === "auto") {
-        delete root.dataset.theme;
-        localStorage.removeItem("jarvis-theme");
-      } else {
-        root.dataset.theme = select.value;
-        localStorage.setItem("jarvis-theme", select.value);
-      }
+      if (select.value === "auto") delete root.dataset.theme;
+      else root.dataset.theme = select.value;
+      localStorage.setItem("jarvis-theme", select.value);
     });
   }
 
-  function renderMemories(items) {
-    const list = byId("memory-list");
-    list.replaceChildren();
-    if (!items.length) list.append(emptyNote("Aucun souvenir. Valko ne retient ici que ce que vous enregistrez."));
-    for (const item of items) {
-      list.append(listItem({
-        title: item.content,
-        lines: [(categoryLabels[item.category] || item.category || "Souvenir") + (item.project_id ? ", projet " + item.project_id : ", tous les projets")],
-        actions: [button("Oublier", "danger-button", async () => {
-          if (!await confirmAction({ title: "Oublier ce souvenir ?", text: item.content, action: "Oublier", danger: true })) return;
-          const scope = getMemoryScope();
-          try {
-            await api.forgetMemory(item.id, scope.user_id, scope.project_id);
-            await refreshMemories();
-          } catch (error) {
-            memoryStatus(error.message, true);
-          }
-        })]
-      }));
-    }
-  }
-
-  async function refreshMemories() {
-    const scope = getMemoryScope();
-    if (!validScope(scope.user_id) || (scope.project_id && !validScope(scope.project_id))) {
-      memoryStatus("Renseignez des identifiants de profil et de projet valides.", true);
-      return;
-    }
-    try {
-      const data = await api.memories(scope.user_id, scope.project_id);
-      const items = Array.isArray(data.memories) ? data.memories : [];
-      renderMemories(items);
-      memoryStatus("");
-    } catch (error) {
-      renderMemories([]);
-      memoryStatus("Mémoire indisponible : " + error.message, true);
-    }
-  }
-
-  async function saveMemory() {
-    const scope = getMemoryScope();
-    const content = byId("memory-content").value.trim();
-    if (!validScope(scope.user_id) || (scope.project_id && !validScope(scope.project_id)) || !content) {
-      memoryStatus("Identifiants valides et contenu non vide requis.", true);
-      return;
-    }
-    byId("memory-save").disabled = true;
-    try {
-      await api.saveMemory({
-        user_id: scope.user_id, project_id: scope.project_id || null,
-        content, category: byId("memory-category").value
-      });
-      byId("memory-content").value = "";
-      await refreshMemories();
-      memoryStatus("Souvenir enregistré.");
-    } catch (error) {
-      memoryStatus(error.message, true);
-    } finally {
-      byId("memory-save").disabled = false;
-    }
-  }
-
-  async function exportMemory() {
-    const scope = getMemoryScope();
-    if (!validScope(scope.user_id)) {
-      memoryStatus("Identifiant de profil invalide.", true);
-      return;
-    }
-    try {
-      const data = await api.exportMemories(scope.user_id);
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "jarvis-memory-" + scope.user_id + ".json";
-      link.click();
-      URL.revokeObjectURL(url);
-      memoryStatus(plural((data.memories || []).length, "souvenir exporté", "souvenirs exportés") + ".");
-    } catch (error) {
-      memoryStatus(error.message, true);
-    }
-  }
-
-  async function deleteMemories(projectOnly) {
-    const scope = getMemoryScope();
-    if (!validScope(scope.user_id) || (projectOnly && !validScope(scope.project_id))) {
-      memoryStatus("Identifiants invalides pour cette suppression.", true);
-      return;
-    }
-    const target = projectOnly ? "les souvenirs du projet " + scope.project_id : "tous les souvenirs du profil " + scope.user_id;
-    if (!await confirmAction({
-      title: "Effacer " + target + " ?", text: "Cette suppression est définitive.", action: "Effacer", danger: true
-    })) return;
-    try {
-      const result = await api.deleteMemories(scope.user_id, projectOnly ? scope.project_id : null);
-      await refreshMemories();
-      memoryStatus(plural(result.deleted_count, "souvenir supprimé", "souvenirs supprimés") + ".");
-    } catch (error) {
-      memoryStatus(error.message, true);
-    }
+  function loadMotion() {
+    const select = byId("pref-motion");
+    watchMotion((active) => { select.value = active ? "on" : "off"; });
+    select.addEventListener("change", () => setMotion(select.value === "on"));
   }
 
   async function refreshVoice() {
@@ -317,10 +185,6 @@ export function initSettingsView() {
     byId("voice-toggle").disabled = !localVoice && !("speechSynthesis" in window);
   }
 
-  byId("memory-save").addEventListener("click", saveMemory);
-  byId("memory-export").addEventListener("click", exportMemory);
-  byId("memory-delete-project").addEventListener("click", () => deleteMemories(true));
-  byId("memory-delete-all").addEventListener("click", () => deleteMemories(false));
   byId("update-check").addEventListener("click", checkUpdates);
   byId("aura").addEventListener("click", stopSpeech);
   byId("voice-choice").addEventListener("change", () => localStorage.setItem(VOICE_KEY, byId("voice-choice").value));
@@ -340,16 +204,14 @@ export function initSettingsView() {
   });
 
   loadTheme();
+  loadMotion();
   loadPreferences();
-  loadScope();
   updateVoiceButton();
   refreshVoice();
-  refreshMemories();
 
   return {
     getPreferences,
-    getMemoryScope,
-    refresh: refreshMemories,
+    refresh: refreshVoice,
     speak(text) {
       if (!speakResponses || !text) return;
       speak(text, voiceOptions()).catch((error) => toast("Valko n’a pas pu lire sa réponse : " + error.message, true));

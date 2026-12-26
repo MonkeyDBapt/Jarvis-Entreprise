@@ -64,7 +64,8 @@ Le serveur sert ces fichiers depuis le package installé, jamais depuis un chemi
 - **Organisation** — pôles, équipes et profils d’agents.
 - **Ressources** — modèles, capacités, outils et services.
 - **Sécurité** — demandes d’approbation, droits actifs et audit.
-- **Paramètres** — préférences, mémoire, voix et configuration locale non sensible.
+- **Mémoire** — carte et liste des souvenirs, recherche, ajout, export et suppression.
+- **Paramètres** — préférences, animation, voix et configuration locale non sensible.
 
 La navigation est persistante sur ordinateur et repliable. Sur petit écran, elle devient un panneau de navigation compact.
 
@@ -73,7 +74,7 @@ La cloche de la barre supérieure réunit les accords en attente et les résulta
 ### Accueil et Corps
 
 - Les deux écrans réutilisent les routes existantes ; `overview.js` rassemble les lectures. Une lecture en échec est affichée comme indisponible, jamais comme une absence.
-- Le schéma est fixe, sans animation. Il n’est redessiné que si une donnée change, et rien n’est interrogé quand l’onglet est caché.
+- Le décor est peint une seule fois (`js/scene.js`) et repeint seulement si la taille ou une donnée change. Seules de petites lumières bougent, à 15 images par seconde au plus. Elles s’arrêtent pendant qu’un modèle répond, quand l’onglet est caché, si le système demande moins d’animations ou si l’utilisateur coupe l’animation. Rien n’est interrogé quand l’onglet est caché.
 - Les accords donnés depuis ces écrans sont limités à une utilisation ; la portée complète se règle dans Sécurité.
 
 ### Conversation
