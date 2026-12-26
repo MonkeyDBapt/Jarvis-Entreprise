@@ -71,9 +71,9 @@ def create_first_operational_agent(
     """Create the first concrete JARVIS agent used by the operational pipeline."""
     definition = Agent(
         id="jarvis-assistant",
-        name="JARVIS Assistant",
+        name="Valko Assistant",
         role="general assistant",
-        description="First operational JARVIS agent connected to the orchestration runtime.",
+        description="First operational Valko agent connected to the orchestration runtime.",
         configuration={"model": model} if model else {},
     )
     return OperationalAgent(definition=definition, orchestrator=orchestrator)

@@ -47,7 +47,7 @@ def describe(tool_ids: Sequence[str]) -> str:
     return (
         "\n\n<jarvis_tools>\n"
         "Si tu dois lire une source pour répondre, réponds uniquement avec l'une de ces lignes JSON, "
-        "adaptée à la demande. JARVIS te donnera le résultat. Sinon, réponds normalement.\n"
+        "adaptée à la demande. Valko te donnera le résultat. Sinon, réponds normalement.\n"
         + "\n".join(lines)
         + "\n</jarvis_tools>"
     )

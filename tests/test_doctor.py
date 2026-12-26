@@ -136,9 +136,9 @@ class DoctorTests(unittest.TestCase):
                 result = main([])
 
         self.assertEqual(result, 0)
-        self.assertIn("JARVIS local readiness: READY", output.getvalue())
+        self.assertIn("Valko local readiness: READY", output.getvalue())
         self.assertIn("provider not probed", output.getvalue())
-        self.assertNotIn("JARVIS readiness: READY", output.getvalue())
+        self.assertNotIn("Valko readiness: READY", output.getvalue())
 
     def test_live_diagnostic_marks_provider_probe_as_passed(self):
         output = StringIO()
@@ -150,7 +150,7 @@ class DoctorTests(unittest.TestCase):
                 result = main(["--live"])
 
         self.assertEqual(result, 0)
-        self.assertIn("JARVIS readiness: READY (live provider probe passed)", output.getvalue())
+        self.assertIn("Valko readiness: READY (live provider probe passed)", output.getvalue())
 
 
 if __name__ == "__main__":

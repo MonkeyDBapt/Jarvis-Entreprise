@@ -11,9 +11,9 @@ import { initTasksView } from "./views/tasks.js";
 
 const viewInfo = {
   chat: ["Conversation", ""],
-  missions: ["Missions", "Les demandes découpées en étapes et celles que JARVIS envoie à l’heure prévue."],
+  missions: ["Missions", "Les demandes découpées en étapes et celles que Valko envoie à l’heure prévue."],
   organization: ["Organisation", "Les pôles, les équipes et vos agents. Appartenir à une équipe ne donne aucune permission."],
-  resources: ["Ressources", "Ce que JARVIS connaît. Figurer au catalogue n’autorise pas l’exécution."],
+  resources: ["Ressources", "Ce que Valko connaît. Figurer au catalogue n’autorise pas l’exécution."],
   security: ["Sécurité", "Tout est refusé par défaut. Vous seul accordez les droits."],
   settings: ["Paramètres", "Vos préférences sur cet ordinateur."]
 };
@@ -50,7 +50,7 @@ function addMessage(role, content, note) {
   if (!text) return;
   byId("chat-empty").hidden = true;
   const message = make("article", "message " + role);
-  message.append(make("div", "message-role", role === "user" ? "Vous" : role === "error" ? "Erreur" : "JARVIS"));
+  message.append(make("div", "message-role", role === "user" ? "Vous" : role === "error" ? "Erreur" : "Valko"));
   const body = make("div", "message-content");
   if (role === "assistant") {
     body.classList.add("markdown");
@@ -130,7 +130,7 @@ function showPending() {
   byId("chat-empty").hidden = true;
   const message = make("article", "message assistant pending");
   message.id = "pending-message";
-  message.append(make("div", "message-role", "JARVIS"), make("div", "message-content", "Traitement en cours…"));
+  message.append(make("div", "message-role", "Valko"), make("div", "message-content", "Traitement en cours…"));
   const conversation = byId("conversation");
   conversation.append(message);
   conversation.scrollTop = conversation.scrollHeight;
@@ -228,7 +228,7 @@ async function restoreSession() {
       // This exchange is persisted only once answered, so redraw it from memory.
       addMessage("user", pending.text);
       showPending();
-      setChatStatus("JARVIS traite la demande…");
+      setChatStatus("Valko traite la demande…");
       return;
     }
     setChatStatus(DEFAULT_STATUS);
@@ -258,11 +258,11 @@ async function loadModelsAndAgents() {
       groups.get(provider).append(option);
     }
     byId("model-note").hidden = true;
-    modelSelect.title = models.length ? plural(models.length, "modèle déclaré", "modèles déclarés") : "Aucun modèle déclaré : JARVIS utilise celui de Hermes.";
+    modelSelect.title = models.length ? plural(models.length, "modèle déclaré", "modèles déclarés") : "Aucun modèle déclaré : Valko utilise celui de Hermes.";
     const saved = localStorage.getItem("jarvis-selected-model") || "";
     modelSelect.value = models.some((item) => item.id === saved) ? saved : "";
   } catch (error) {
-    byId("model-note").textContent = error.message.replace(/^JARVIS model registry error:\s*/, "Modèles non configurés. ");
+    byId("model-note").textContent = error.message.replace(/^Valko model registry error:\s*/, "Modèles non configurés. ");
     byId("model-note").hidden = false;
   }
 
@@ -309,7 +309,7 @@ async function sendMessage(event) {
   showPending();
   const timer = window.setInterval(updatePending, 1000);
   updateSendButton();
-  setChatStatus("JARVIS traite la demande…");
+  setChatStatus("Valko traite la demande…");
   window.speechSynthesis?.cancel();
   setAura("thinking");
   try {
@@ -342,7 +342,7 @@ async function sendMessage(event) {
     if (sessionId === request.sessionId) {
       hidePending();
       if (restoreTicket === request.ticket) {
-        addMessage("assistant", answer || "JARVIS a terminé la requête sans texte de réponse.", modelNote(result.payload?.model));
+        addMessage("assistant", answer || "Valko a terminé la requête sans texte de réponse.", modelNote(result.payload?.model));
       } else {
         // The user left and came back meanwhile: the saved history is the reference.
         await restoreSession();
@@ -390,7 +390,7 @@ async function refreshRuntime() {
     byId("runtime-label").textContent = ready ? "Moteur prêt" : "Moteur Hermes non installé";
   } catch {
     byId("runtime-dot").className = "status-dot error";
-    byId("runtime-label").textContent = "JARVIS ne répond plus";
+    byId("runtime-label").textContent = "Valko ne répond plus";
   }
 }
 
@@ -423,7 +423,7 @@ function switchView(view) {
     else button.removeAttribute("aria-current");
   });
   byId("main").scrollTop = 0;
-  document.title = view === "chat" ? "JARVIS Enterprise" : viewInfo[view][0] + " · JARVIS Enterprise";
+  document.title = view === "chat" ? "Valko" : viewInfo[view][0] + " · Valko";
   byId("view-title").textContent = viewInfo[view][0];
   byId("view-subtitle").textContent = viewInfo[view][1];
   refreshCurrentView();
@@ -585,7 +585,7 @@ function initBrowserDictation() {
       browserRecognition.stop();
       return;
     }
-    // The microphone would otherwise hear JARVIS reading its answer.
+    // The microphone would otherwise hear Valko reading its answer.
     window.speechSynthesis?.cancel();
     browserRecognition.lang = settingsView.getPreferences().language === "en" ? "en-US" : "fr-FR";
     try { browserRecognition.start(); } catch { setChatStatus("Impossible de démarrer la dictée navigateur."); }

@@ -550,9 +550,9 @@ def configure(path: Path, input_fn: Callable[[str], str] = input) -> int:
             print("Identifiant invalide. Aucun modèle n'a été enregistré.", file=sys.stderr)
             return 1
         default_id = "local-" + _slug(name)
-        stable_id = input_fn(f"Identifiant stable JARVIS [{default_id}] : ").strip() or default_id
+        stable_id = input_fn(f"Identifiant stable Valko [{default_id}] : ").strip() or default_id
         if any(isinstance(item, dict) and item.get("id") == stable_id for item in entries):
-            print(f"L'identifiant JARVIS '{stable_id}' existe déjà.", file=sys.stderr)
+            print(f"L'identifiant Valko '{stable_id}' existe déjà.", file=sys.stderr)
             return 1
         model_type = _choose_model_type(input_fn)
         capabilities = _choose_capabilities(
@@ -606,7 +606,7 @@ def configure(path: Path, input_fn: Callable[[str], str] = input) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Gérer le registre local de modèles JARVIS.")
+    parser = argparse.ArgumentParser(description="Gérer le registre local de modèles Valko.")
     parser.add_argument("--path", type=Path, help="chemin du registre JSON (par défaut : JARVIS_MODELS_CONFIG ou .data/models.json)")
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("configure", help="ajouter un modèle par questions guidées")
@@ -626,7 +626,7 @@ def main(argv: list[str] | None = None) -> int:
         help="découvrir des modèles depuis un endpoint explicitement choisi compatible OpenAI",
     )
     compatible_parser.add_argument("--url", required=True, help="URL de base, par exemple http://127.0.0.1:1234/v1")
-    compatible_parser.add_argument("--provider", default="custom", help="étiquette JARVIS du fournisseur")
+    compatible_parser.add_argument("--provider", default="custom", help="étiquette Valko du fournisseur")
     compatible_parser.add_argument("--hermes-provider", default="openai-api", help="identifiant de fournisseur Hermes")
     compatible_parser.add_argument("--api-mode", default="chat_completions", help="mode API Hermes")
     compatible_parser.add_argument("--api-key-env", help="nom de variable d'environnement contenant la clé API (jamais enregistrée)")

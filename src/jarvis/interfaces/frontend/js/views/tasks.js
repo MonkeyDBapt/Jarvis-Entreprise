@@ -40,7 +40,7 @@ export function initTasksView({ openConversation }) {
     const repeat = byId("task-repeat").value;
     if (!await confirmAction({
       title: "Planifier cette tâche ?",
-      text: "JARVIS enverra cette demande sans vous, " + (repeat ? repeatLabels[repeat].toLowerCase() + " à partir du " : "le ") +
+      text: "Valko enverra cette demande sans vous, " + (repeat ? repeatLabels[repeat].toLowerCase() + " à partir du " : "le ") +
         formatDate(start) + ". Les outils qui agissent sur ce PC restent fermés pendant une tâche planifiée.",
       action: "Planifier"
     })) return;
@@ -53,7 +53,7 @@ export function initTasksView({ openConversation }) {
       });
       form.reset();
       showForm(false);
-      status("Tâche planifiée. JARVIS doit être ouvert à l’heure prévue.");
+      status("Tâche planifiée. Valko doit être ouvert à l’heure prévue.");
       await refresh();
     } catch (error) {
       status(error.message, true);
@@ -73,7 +73,7 @@ export function initTasksView({ openConversation }) {
   function render(tasks) {
     const list = byId("task-list");
     list.replaceChildren();
-    if (!tasks.length) list.append(emptyNote("Aucune tâche. JARVIS peut envoyer une demande à votre place, une fois ou régulièrement."));
+    if (!tasks.length) list.append(emptyNote("Aucune tâche. Valko peut envoyer une demande à votre place, une fois ou régulièrement."));
     for (const task of tasks) {
       const [label, tone] = statusLabels[task.status] || [task.status, ""];
       const actions = [];

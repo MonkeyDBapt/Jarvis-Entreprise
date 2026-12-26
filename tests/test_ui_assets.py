@@ -15,6 +15,7 @@ class FrontendAssetTests(unittest.TestCase):
     def test_every_declared_frontend_asset_is_packaged(self) -> None:
         assets = (
             "css/app.css",
+            "img/valko.svg",
             "js/api.js",
             "js/app.js",
             "js/markdown.js",
@@ -41,7 +42,7 @@ class FrontendAssetTests(unittest.TestCase):
 
     def test_legacy_document_remains_available_as_fallback(self) -> None:
         document = legacy_content_bytes().decode("utf-8")
-        self.assertIn("JARVIS Enterprise", document)
+        self.assertIn("<title>Valko</title>", document)
         self.assertIn("request-form", document)
 
 

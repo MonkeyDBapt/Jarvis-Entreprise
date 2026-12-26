@@ -6,7 +6,7 @@ from jarvis.personality import PersonalityManager, PersonalityProfile, profile_f
 class PersonalityTests(unittest.TestCase):
     def test_identity_is_stable_and_explicit(self):
         text = PersonalityManager().build_context()
-        self.assertIn("Identité : JARVIS.", text)
+        self.assertIn("Identité : Valko.", text)
         self.assertIn("assistant cognitif", text)
         self.assertIn("n'accorde aucune permission", text)
 
@@ -18,7 +18,7 @@ class PersonalityTests(unittest.TestCase):
 
     def test_capability_claims_must_be_grounded_in_current_runtime_context(self):
         text = PersonalityManager().build_context()
-        self.assertIn("Distinguer le rôle prévu de JARVIS Enterprise", text)
+        self.assertIn("Distinguer le rôle prévu de Valko", text)
         self.assertIn("son existence et son état actif sont confirmés", text)
         self.assertIn("outil explicite et autorisé", text)
 

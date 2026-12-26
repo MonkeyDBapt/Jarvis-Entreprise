@@ -172,7 +172,7 @@ def save_organization_manifest(
 def build_organization(manifest: dict[str, Any] | None = None) -> Organization:
     """Build an in-memory organization skeleton; agent definitions are resolved separately."""
     validated = validate_organization_manifest(manifest or {"version": 1, "poles": []})
-    organization = Organization(id="jarvis", name="JARVIS Enterprise")
+    organization = Organization(id="jarvis", name="Valko")
     for pole_data in validated["poles"]:
         pole = Pole(
             id=pole_data["id"],

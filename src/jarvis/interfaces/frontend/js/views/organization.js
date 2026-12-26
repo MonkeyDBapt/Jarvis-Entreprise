@@ -8,7 +8,7 @@ const READ_TOOLS = [
   ["system_info", "Informations système du PC"]
 ];
 const isTool = (capability) => READ_TOOLS.some(([id]) => id === capability);
-const ASSISTANT = { id: "jarvis-assistant", name: "JARVIS Assistant" };
+const ASSISTANT = { id: "jarvis-assistant", name: "Valko Assistant" };
 
 export function initOrganizationView() {
   const list = byId("agent-profile-list");
@@ -81,7 +81,7 @@ export function initOrganizationView() {
 
   function renderProfiles() {
     list.replaceChildren();
-    if (!profiles.length) list.append(emptyNote("Aucun agent pour l’instant. JARVIS Assistant répond par défaut."));
+    if (!profiles.length) list.append(emptyNote("Aucun agent pour l’instant. Valko Assistant répond par défaut."));
     for (const profile of profiles) {
       list.append(listItem({
         title: profile.name,
