@@ -49,7 +49,7 @@ class SpokenFrenchTests(unittest.TestCase):
             "le 01/12/2026": "le premier décembre 2026",
             "-5 °C et 30 %": "moins 5 degrés et 30 pour cent",
             "version 1.1, 4,7 Go": "version 1 point 1, 4 virgule 7 gigaoctets",
-            "Bonjour Jarvis.": "Bonjour Jarvis.",
+            "Bonjour Valko.": "Bonjour Valko.",
         }.items():
             with self.subTest(written):
                 self.assertEqual(spoken_french(written), spoken)

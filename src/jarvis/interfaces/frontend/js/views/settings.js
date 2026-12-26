@@ -79,7 +79,7 @@ export function initSettingsView() {
   function renderMemories(items) {
     const list = byId("memory-list");
     list.replaceChildren();
-    if (!items.length) list.append(emptyNote("Aucun souvenir. JARVIS ne retient ici que ce que vous enregistrez."));
+    if (!items.length) list.append(emptyNote("Aucun souvenir. Valko ne retient ici que ce que vous enregistrez."));
     for (const item of items) {
       list.append(listItem({
         title: item.content,
@@ -221,7 +221,7 @@ export function initSettingsView() {
     try {
       const update = await api.checkUpdates();
       if (!update.available) {
-        setStatus("update-status", "JARVIS est à jour (version " + update.installed + ").");
+        setStatus("update-status", "Valko est à jour (version " + update.installed + ").");
         return;
       }
       setStatus("update-status", "Version " + update.latest + " disponible. Vous utilisez la " + update.installed + ".");
@@ -283,7 +283,7 @@ export function initSettingsView() {
   byId("voice-local-status").addEventListener("click", async () => {
     const english = getPreferences().language === "en";
     try {
-      await speak(english ? "Hello, I am Jarvis. Here is my voice." : "Bonjour, je suis Jarvis. Voici ma voix.", voiceOptions());
+      await speak(english ? "Hello, I am Valko. Here is my voice." : "Bonjour, je suis Valko. Voici ma voix.", voiceOptions());
     } catch (error) {
       byId("voice-status").textContent = "Lecture impossible : " + error.message;
     }
@@ -302,7 +302,7 @@ export function initSettingsView() {
     refresh: refreshMemories,
     speak(text) {
       if (!speakResponses || !text) return;
-      speak(text, voiceOptions()).catch((error) => toast("JARVIS n’a pas pu lire sa réponse : " + error.message, true));
+      speak(text, voiceOptions()).catch((error) => toast("Valko n’a pas pu lire sa réponse : " + error.message, true));
     }
   };
 }

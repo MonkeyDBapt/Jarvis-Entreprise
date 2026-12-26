@@ -9,7 +9,11 @@ Le cycle contrôlé est intégré : analyse de l'objectif, planification, décom
 
 L'évolution contrôlée réutilise les mécanismes de la Phase 11 et ajoute une approbation explicite pour les évolutions nécessitant une revue. Les changements restent soumis aux contrôles de gouvernance, aux validations et au versionnement/rollback explicite. Voir docs/bloc-13-evolution-controlee.md.
 
-# JARVIS Enterprise
+# Valko
+
+<img src="src/jarvis/interfaces/frontend/img/valko.svg" alt="" width="72">
+
+Valko est le nouveau nom de JARVIS Enterprise. Le dépôt, le paquet Python, les commandes `jarvis-*` et les variables `JARVIS_*` gardent leur nom.
 
 ## Bloc 9 — Autonomie adaptative
 
@@ -74,7 +78,7 @@ Le runtime réel reste conditionné à l’installation de Hermes et à la confi
 
 Le parcours d'installation et de configuration facultative des modèles est documenté dans [Installation guidée sous Windows](docs/installation-windows.md).
 
-Pour installer JARVIS, ou mettre à jour JARVIS et Hermes, en une commande PowerShell :
+Pour installer Valko, ou mettre à jour Valko et Hermes, en une commande PowerShell :
 
 ```powershell
 irm https://raw.githubusercontent.com/MonkeyDBapt/Jarvis-Entreprise/main/scripts/install.ps1 | iex

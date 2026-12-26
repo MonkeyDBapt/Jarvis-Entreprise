@@ -11,7 +11,7 @@ from jarvis.runtime import bind_host, bind_port
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="jarvis-web",
-        description="Serve the JARVIS Enterprise browser interface.",
+        description="Serve the Valko browser interface.",
     )
     parser.add_argument("--host", default=bind_host(), help="Host to bind.")
     parser.add_argument("--port", type=int, default=bind_port(), help="TCP port to bind.")
@@ -23,9 +23,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         server = create_server(args.host, args.port)
     except OSError as exc:
-        print(f"JARVIS error: impossible d'écouter sur {args.host}:{args.port} ({exc.strerror or exc}).")
+        print(f"Valko error: impossible d'écouter sur {args.host}:{args.port} ({exc.strerror or exc}).")
         return 1
-    print(f"JARVIS Enterprise UI: http://{args.host}:{server.server_port}")
+    print(f"Valko UI: http://{args.host}:{server.server_port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

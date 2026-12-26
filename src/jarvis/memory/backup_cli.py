@@ -33,7 +33,7 @@ def _validate_database(path: Path) -> None:
             ).fetchall()
         }
         if "memories" not in tables:
-            raise ValueError(f"Le fichier ne contient pas la table JARVIS 'memories' : {path}")
+            raise ValueError(f"Le fichier ne contient pas la table Valko 'memories' : {path}")
 
 
 def create_backup(source_path: Path, destination_path: Path, *, overwrite: bool = False) -> Path:
@@ -71,7 +71,7 @@ def create_backup(source_path: Path, destination_path: Path, *, overwrite: bool 
                 ).fetchall()
             }
             if "memories" not in tables:
-                raise ValueError("La base source ne contient pas la table JARVIS 'memories'.")
+                raise ValueError("La base source ne contient pas la table Valko 'memories'.")
         if destination_path.exists() and not overwrite:
             raise FileExistsError(f"La sauvegarde existe déjà : {destination_path}")
         os.replace(temporary_path, destination_path)
@@ -144,12 +144,12 @@ def restore_backup(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Sauvegarder ou restaurer la base SQLite locale de JARVIS.")
+    parser = argparse.ArgumentParser(description="Sauvegarder ou restaurer la base SQLite locale de Valko.")
     parser.add_argument(
         "--database",
         type=Path,
         default=data_dir() / "memory.sqlite3",
-        help="chemin de la base active (défaut : dossier de données JARVIS)",
+        help="chemin de la base active (défaut : dossier de données Valko)",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
     backup_parser = subparsers.add_parser("backup", help="créer une sauvegarde vérifiée")
@@ -171,14 +171,14 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         print(
-            "AVERTISSEMENT : arrête JARVIS avant de restaurer sa base SQLite.",
+            "AVERTISSEMENT : arrête Valko avant de restaurer sa base SQLite.",
             file=sys.stderr,
         )
         pre_restore = restore_backup(args.input, args.database, confirm=args.confirm)
         if pre_restore is not None:
             print(f"Base actuelle sauvegardée avant restauration : {pre_restore}")
         print(f"Restauration vérifiée : {args.database}")
-        print("Redémarre JARVIS uniquement après avoir vérifié que la restauration a réussi.")
+        print("Redémarre Valko uniquement après avoir vérifié que la restauration a réussi.")
         return 0
     except (OSError, ValueError, sqlite3.Error, PermissionError) as exc:
         print(f"Opération de sauvegarde/restauration impossible : {exc}", file=sys.stderr)

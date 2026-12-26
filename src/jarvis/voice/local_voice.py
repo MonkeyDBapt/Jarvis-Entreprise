@@ -1,7 +1,7 @@
 """Offline speech: the natural voice, or Whisper.cpp and Piper executables set by the user.
 
 Whisper.cpp and Piper paths come from environment variables; subprocesses are invoked
-without a shell. JARVIS downloads nothing while it runs.
+without a shell. Valko downloads nothing while it runs.
 """
 
 from __future__ import annotations
@@ -149,7 +149,7 @@ class LocalVoiceService:
         }
 
     def _custom_synthesis(self) -> bool:
-        """A voice the user has set up comes before the one JARVIS installs."""
+        """A voice the user has set up comes before the one Valko installs."""
         return bool(self.config.piper_executable or self.config.piper_model)
 
     @staticmethod

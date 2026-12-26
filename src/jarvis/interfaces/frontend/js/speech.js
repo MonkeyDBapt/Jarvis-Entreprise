@@ -42,7 +42,7 @@ function cut(sentence) {
   return parts;
 }
 
-// Short parts first: JARVIS starts to speak quickly, and each part is ready
+// Short parts first: Valko starts to speak quickly, and each part is ready
 // before the previous one ends, even on a slow PC.
 export function speechParts(text) {
   const sentences = text.split(/\n|(?<=[.!?…])\s+(?=[\p{Lu}\p{N}«"])/u).map((part) => part.trim()).filter(Boolean).flatMap(cut);
@@ -150,7 +150,7 @@ function speakWithBrowser(text, language) {
 // its own, because some browser voices send the text to an online service.
 export async function speak(markdown, { language, voice, natural }) {
   stopSpeech();
-  // JARVIS never talks over a dictation: the microphone would hear it.
+  // Valko never talks over a dictation: the microphone would hear it.
   if (isListening()) return;
   const text = spokenText(markdown);
   if (!text) return;

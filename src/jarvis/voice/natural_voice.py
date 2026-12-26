@@ -1,7 +1,7 @@
 """Natural local voice: Supertonic 3 run by sherpa-onnx, on the processor only.
 
 ``python -m jarvis.voice.install`` puts the engine and the voice on this computer.
-Nothing is downloaded while JARVIS runs, and no text leaves the machine.
+Nothing is downloaded while Valko runs, and no text leaves the machine.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ LANGUAGES = ("fr", "en")
 # Below 5 steps, words start to be distorted.
 STEPS = 5
 SPEED = 1.1
-# The voice holds about 370 MB: give them back to the model once JARVIS is quiet.
+# The voice holds about 370 MB: give them back to the model once Valko is quiet.
 IDLE_SECONDS = 120
 
 

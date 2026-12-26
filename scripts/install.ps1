@@ -1,7 +1,7 @@
-# Installe JARVIS Enterprise, ou met à jour la copie présente, puis le démarre :
+# Installe Valko, ou met à jour la copie présente, puis le démarre :
 #   irm https://raw.githubusercontent.com/MonkeyDBapt/Jarvis-Entreprise/main/scripts/install.ps1 | iex
 #
-# Dossier choisi : $env:JARVIS_DIR, sinon le dossier courant s'il contient JARVIS,
+# Dossier choisi : $env:JARVIS_DIR, sinon le dossier courant s'il contient Valko,
 # sinon la copie déjà installée, sinon un nouveau dossier Jarvis-Entreprise.
 # $env:JARVIS_NO_START = "1" installe sans démarrer.
 #
@@ -61,7 +61,7 @@
             }
         )
         if ($Found.Count -gt 1) {
-            throw "Plusieurs copies de JARVIS existent :`n  $($Found -join "`n  ")`nOuvre PowerShell dans celle à mettre à jour (cd 'dossier'), puis relance la commande."
+            throw "Plusieurs copies de Valko existent :`n  $($Found -join "`n  ")`nOuvre PowerShell dans celle à mettre à jour (cd 'dossier'), puis relance la commande."
         }
         if ($Found.Count -eq 1) { return $Found[0] }
         return (Join-Path $HOME "Jarvis-Entreprise")
@@ -83,7 +83,7 @@
     Write-Host "Git, uv et Python sont prêts."
 
     if (Test-JarvisFolder $Folder) {
-        Write-Step "Mise à jour de JARVIS dans $Folder"
+        Write-Step "Mise à jour de Valko dans $Folder"
         if (-not (Test-Path -LiteralPath (Join-Path $Folder ".git"))) {
             throw "Cette copie vient d'un fichier ZIP et ne peut pas être mise à jour. Renomme le dossier, puis relance la commande."
         }
@@ -98,14 +98,14 @@
         }
     }
     else {
-        Write-Step "Téléchargement de JARVIS dans $Folder"
+        Write-Step "Téléchargement de Valko dans $Folder"
         git clone $Repository $Folder
-        if ($LASTEXITCODE -ne 0) { throw "Le téléchargement de JARVIS a échoué." }
+        if ($LASTEXITCODE -ne 0) { throw "Le téléchargement de Valko a échoué." }
     }
 
     # A script file can be blocked by the execution policy: this applies to this run only.
     $Arguments = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $Folder "scripts\start_jarvis.ps1"), "-Update")
     if ($env:JARVIS_NO_START -eq "1") { $Arguments += "-NoStart" }
     powershell.exe @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "JARVIS n'a pas pu être installé ou démarré. Consulte le message ci-dessus." }
+    if ($LASTEXITCODE -ne 0) { throw "Valko n'a pas pu être installé ou démarré. Consulte le message ci-dessus." }
 }

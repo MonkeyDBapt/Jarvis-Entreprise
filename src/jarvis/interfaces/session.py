@@ -62,7 +62,7 @@ class UserSession:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="jarvis-session", description="Conversation interactive avec JARVIS Enterprise."
+        prog="jarvis-session", description="Conversation interactive avec Valko."
     )
     parser.add_argument("--session-id", default=None, help="Reprendre une session existante.")
     parser.add_argument("--model", default="", help="Identifiant du modèle à utiliser.")
@@ -82,7 +82,7 @@ def run_session(
     session = UserSession(
         session_id=options.session_id, user_id=options.user_id, project_id=options.project_id
     )
-    output_fn(f"JARVIS session: {session.session_id}")
+    output_fn(f"Valko session: {session.session_id}")
     output_fn("Tapez /exit pour quitter.")
 
     while True:
@@ -104,12 +104,12 @@ def run_session(
             continue
         except Exception as exc:
             # One failed request must not end the whole conversation.
-            output_fn(f"JARVIS error: {exc}")
+            output_fn(f"Valko error: {exc}")
             continue
         if result.success:
-            output_fn(f"JARVIS > {result.payload['response']}")
+            output_fn(f"Valko > {result.payload['response']}")
         else:
-            output_fn(f"JARVIS error: {result.error}")
+            output_fn(f"Valko error: {result.error}")
 
 
 def main() -> int:

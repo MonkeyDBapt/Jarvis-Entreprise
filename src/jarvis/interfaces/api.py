@@ -585,9 +585,9 @@ class ApiApplication:
         agents.register(
             Agent(
                 id="jarvis-assistant",
-                name="JARVIS Assistant",
+                name="Valko Assistant",
                 role="general assistant",
-                description="First operational JARVIS agent connected to the orchestration runtime.",
+                description="First operational Valko agent connected to the orchestration runtime.",
                 capabilities=[capability.id for capability in BUILTIN_CAPABILITIES],
             )
         )
@@ -869,7 +869,7 @@ class ApiApplication:
                 request_id=request_id,
                 payload={},
                 success=False,
-                error=f"JARVIS execution error: {exc}",
+                error=f"Valko execution error: {exc}",
                 metadata={"error_type": "execution"},
             )
         finally:
@@ -951,7 +951,7 @@ def make_handler(application: ApiApplication):
             if not trusted:
                 self._send_json(
                     HTTPStatus.FORBIDDEN,
-                    {"error": "The JARVIS API accepts only same-origin requests."},
+                    {"error": "The Valko API accepts only same-origin requests."},
                 )
             return not trusted
 
@@ -1220,7 +1220,7 @@ def make_handler(application: ApiApplication):
                 except Exception as exc:
                     self._send_json(
                         HTTPStatus.INTERNAL_SERVER_ERROR,
-                        {"error": f"JARVIS model registry error: {exc}"},
+                        {"error": f"Valko model registry error: {exc}"},
                     )
                     return
                 self._send_json(HTTPStatus.OK, {"models": models})
@@ -1260,7 +1260,7 @@ def make_handler(application: ApiApplication):
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
                     return
                 except Exception as exc:
-                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS memory export error: {exc}"})
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"Valko memory export error: {exc}"})
                     return
                 self._send_json(
                     HTTPStatus.OK,
@@ -1284,7 +1284,7 @@ def make_handler(application: ApiApplication):
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
                     return
                 except Exception as exc:
-                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS memory listing error: {exc}"})
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"Valko memory listing error: {exc}"})
                     return
                 self._send_json(HTTPStatus.OK, {"memories": memories})
                 return
@@ -1294,7 +1294,7 @@ def make_handler(application: ApiApplication):
                 except Exception as exc:
                     self._send_json(
                         HTTPStatus.INTERNAL_SERVER_ERROR,
-                        {"error": f"JARVIS session listing error: {exc}"},
+                        {"error": f"Valko session listing error: {exc}"},
                     )
                     return
                 self._send_json(HTTPStatus.OK, {"sessions": sessions})
@@ -1313,7 +1313,7 @@ def make_handler(application: ApiApplication):
                 except Exception as exc:
                     self._send_json(
                         HTTPStatus.INTERNAL_SERVER_ERROR,
-                        {"error": f"JARVIS session history error: {exc}"},
+                        {"error": f"Valko session history error: {exc}"},
                     )
                     return
                 self._send_json(HTTPStatus.OK, {"session_id": session_id, "messages": messages})
@@ -1611,7 +1611,7 @@ def make_handler(application: ApiApplication):
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
                     return
                 except Exception as exc:
-                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS memory save error: {exc}"})
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"Valko memory save error: {exc}"})
                     return
                 self._send_json(HTTPStatus.CREATED, {"memory": memory})
                 return
@@ -1801,7 +1801,7 @@ def make_handler(application: ApiApplication):
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
                     return
                 except Exception as exc:
-                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS memory deletion error: {exc}"})
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"Valko memory deletion error: {exc}"})
                     return
                 self._send_json(
                     HTTPStatus.OK,
@@ -1821,7 +1821,7 @@ def make_handler(application: ApiApplication):
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
                 return
             except Exception as exc:
-                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"JARVIS memory deletion error: {exc}"})
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"Valko memory deletion error: {exc}"})
                 return
             if not deleted:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "memory not found"})
@@ -1877,7 +1877,7 @@ def main(argv: list[str] | None = None) -> int:
     """Run the local JARVIS HTTP API server."""
     import argparse
 
-    parser = argparse.ArgumentParser(prog="jarvis-api", description="JARVIS Enterprise HTTP API.")
+    parser = argparse.ArgumentParser(prog="jarvis-api", description="Valko HTTP API.")
     parser.add_argument("--host", default=bind_host(), help="Bind address (default: 127.0.0.1).")
     parser.add_argument("--port", type=int, default=bind_port(), help="TCP port (default: 8080).")
     args = parser.parse_args(argv)
@@ -1885,9 +1885,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         server = create_server(args.host, args.port)
     except OSError as exc:
-        print(f"JARVIS error: impossible d'écouter sur {args.host}:{args.port} ({exc.strerror or exc}).")
+        print(f"Valko error: impossible d'écouter sur {args.host}:{args.port} ({exc.strerror or exc}).")
         return 1
-    print(f"JARVIS API listening on http://{args.host}:{server.server_port}")
+    print(f"Valko API listening on http://{args.host}:{server.server_port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

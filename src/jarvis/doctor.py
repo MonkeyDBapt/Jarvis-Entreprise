@@ -124,7 +124,7 @@ def check_model_registry() -> tuple[bool, str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="jarvis-doctor", description="Check JARVIS operational readiness.")
+    parser = argparse.ArgumentParser(prog="jarvis-doctor", description="Check Valko operational readiness.")
     parser.add_argument("--live", action="store_true", help="Perform a real provider/model probe.")
     parser.add_argument(
         "--model-selection",
@@ -154,12 +154,12 @@ def main(argv: list[str] | None = None) -> int:
         failed = failed or not ok
 
     if failed:
-        print("JARVIS readiness: NOT READY")
+        print("Valko readiness: NOT READY")
         return 1
     if args.live:
-        print("JARVIS readiness: READY (live provider probe passed)")
+        print("Valko readiness: READY (live provider probe passed)")
     else:
-        print("JARVIS local readiness: READY (provider not probed; use --live to test a real response)")
+        print("Valko local readiness: READY (provider not probed; use --live to test a real response)")
     return 0
 
 

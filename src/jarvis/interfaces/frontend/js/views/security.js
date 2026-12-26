@@ -20,7 +20,7 @@ const outcomeLabels = {
 const actionLabels = {
   "permission.grant": "Permission accordée", "permission.revoke": "Permission révoquée",
   "permission.check": "Contrôle de permission", "permission.approval_request": "Demande d’approbation",
-  "hermes.tool": "Outil de l’assistant", orchestrate: "Demande à JARVIS", "permission.approval_decision": "Décision d’approbation"
+  "hermes.tool": "Outil de l’assistant", orchestrate: "Demande à Valko", "permission.approval_decision": "Décision d’approbation"
 };
 const status = (message, isError) => setStatus("security-status", message, isError);
 const subject = (item) => (subjectLabels[item.subject_type] || item.subject_type) + " " + item.subject_id;
@@ -51,7 +51,7 @@ export function initSecurityView() {
     byId("pending-count").textContent = String(approvals.length);
     byId("pending-count").hidden = !approvals.length;
     showPendingCount(approvals.length);
-    if (!approvals.length) list.append(emptyNote("Aucune demande. JARVIS vous sollicitera ici quand une action demande votre accord."));
+    if (!approvals.length) list.append(emptyNote("Aucune demande. Valko vous sollicitera ici quand une action demande votre accord."));
     for (const item of approvals) {
       const actions = [button("Refuser", "danger-button", () => decide(item, false, "once", 900))];
       if (item.kind !== "action") {

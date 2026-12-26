@@ -98,10 +98,9 @@ label input, label select, label textarea { font-size: .9375rem; font-weight: 40
 .app-shell { display: grid; grid-template-columns: 256px minmax(0, 1fr); height: 100vh; height: 100dvh; }
 .sidebar { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 14px 12px; background: var(--rail); border-right: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 0 14px 6px; }
-.brand-mark { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.brand-mark { display: block; width: 32px; height: 32px; flex: none; }
 .brand-name { flex: 1; min-width: 0; line-height: 1.2; }
-.brand-name strong { display: block; letter-spacing: .04em; }
-.brand-name span { font-size: .8125rem; color: var(--muted); }
+.brand-name strong { display: block; font-size: 1.25rem; letter-spacing: -.01em; }
 .new-session { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 11px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); font-weight: 600; font-size: .875rem; white-space: nowrap; }
 .new-session:hover { border-color: var(--accent); color: var(--accent); }
 .primary-nav { display: grid; gap: 2px; margin-top: 14px; }
@@ -150,7 +149,7 @@ label input, label select, label textarea { font-size: .9375rem; font-weight: 40
 .suggestions button:hover { border-color: var(--accent); }
 .suggestions span { display: block; font-size: .8125rem; font-weight: 400; color: var(--muted); }
 /* Aura : seuls transform, scale et opacity sont animés en continu, pour ménager le processeur.
-   Couleurs froides quand JARVIS parle, chaudes quand il écoute. Les ondes sortent ou rentrent. */
+   Couleurs froides quand Valko parle, chaudes quand il écoute. Les ondes sortent ou rentrent. */
 @property --aura-a { syntax: "<color>"; inherits: true; initial-value: #19c2a4; }
 @property --aura-b { syntax: "<color>"; inherits: true; initial-value: #2f8fe0; }
 @property --aura-c { syntax: "<color>"; inherits: true; initial-value: #f0b84a; }

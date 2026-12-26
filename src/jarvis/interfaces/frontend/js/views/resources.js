@@ -17,9 +17,9 @@ const adapterLabels = {
 };
 // The built-in registry is described in English; the interface is in French.
 const builtins = {
-  "agent/jarvis-assistant": ["JARVIS Assistant", "Répond par défaut quand aucun agent n’est choisi."],
+  "agent/jarvis-assistant": ["Valko Assistant", "Répond par défaut quand aucun agent n’est choisi."],
   "capability/calculator": ["Calculatrice", "Évalue un calcul sans exécuter de code."],
-  "capability/response": ["Réponse", "Renvoie une réponse déjà produite par JARVIS."],
+  "capability/response": ["Réponse", "Renvoie une réponse déjà produite par Valko."],
   "capability/time_now": ["Heure actuelle", "Donne l’heure UTC."],
   "capability/unit_convert": ["Conversion d’unités", "Convertit longueurs, masses et températures."],
   "tool/file_read": ["Lecture de fichiers", "Lit du texte dans le dossier autorisé."],
@@ -178,7 +178,7 @@ export function initResourcesView() {
       clearToolForm();
       showForm(false);
       await refresh();
-      toolStatus("Outil enregistré." + (result.restart_required ? " Redémarrez JARVIS pour l’utiliser." : ""));
+      toolStatus("Outil enregistré." + (result.restart_required ? " Redémarrez Valko pour l’utiliser." : ""));
     } catch (error) {
       toolStatus(error.message, true);
     } finally {
@@ -201,7 +201,7 @@ export function initResourcesView() {
       clearToolForm();
       showForm(false);
       await refresh();
-      toolStatus("Outil supprimé. Redémarrez JARVIS pour appliquer le changement.");
+      toolStatus("Outil supprimé. Redémarrez Valko pour appliquer le changement.");
     } catch (error) {
       toolStatus(error.message, true);
       byId("tool-delete").disabled = false;

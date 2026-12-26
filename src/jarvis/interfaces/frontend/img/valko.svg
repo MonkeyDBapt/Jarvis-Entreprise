@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="54 54 404 404">
+  <defs>
+    <linearGradient id="valko-1" x1="110" y1="90" x2="230" y2="350" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffb03a"/>
+      <stop offset="0.5" stop-color="#ff6a3c"/>
+      <stop offset="1" stop-color="#e8336d"/>
+    </linearGradient>
+    <linearGradient id="valko-2" x1="256" y1="430" x2="400" y2="90" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2b6fff"/>
+      <stop offset="0.55" stop-color="#1fa3e0"/>
+      <stop offset="1" stop-color="#14c8a4"/>
+    </linearGradient>
+  </defs>
+  <title>Valko</title>
+  <g>
+    <path d="M100.66 79 C124.408 67.214 153.214 76.912 165 100.66 L245.955 263.778 L196.88 362.66 C195.24 365.964 193.903 369.339 192.858 372.754 L79 143.34 C67.214 119.592 76.912 90.786 100.66 79 Z" fill="url(#valko-1)"/>
+    <path d="M347 100.66 C358.786 76.912 387.592 67.214 411.34 79 C435.088 90.786 444.786 119.592 433 143.34 L299 413.34 C287.214 437.088 258.408 446.786 234.66 435 C210.912 423.214 201.214 394.408 213 370.66 Z" fill="url(#valko-2)"/>
+  </g>
+</svg>

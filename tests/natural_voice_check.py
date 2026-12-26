@@ -16,7 +16,7 @@ def main() -> int:
     assert status["synthesis_available"] and len(status["voices"]) == 10, status
     for voice in ("homme-1", "femme-1"):
         started = time.perf_counter()
-        audio = service.synthesize("Bonjour, je suis Jarvis. Il est 14 h 30 et tout est prêt.", voice=voice)
+        audio = service.synthesize("Bonjour, je suis Valko. Il est 14 h 30 et tout est prêt.", voice=voice)
         elapsed = time.perf_counter() - started
         with wave.open(io.BytesIO(audio)) as wav:
             seconds = wav.getnframes() / wav.getframerate()

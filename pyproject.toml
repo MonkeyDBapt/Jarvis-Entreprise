@@ -31,6 +31,7 @@ where = ["src"]
 "jarvis.interfaces" = [
     "frontend/index.html",
     "frontend/css/*.css",
+    "frontend/img/*.svg",
     "frontend/js/*.js",
     "frontend/js/views/*.js",
 ]

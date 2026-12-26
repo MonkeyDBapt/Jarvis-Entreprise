@@ -1,12 +1,12 @@
 import { byId } from "./ui.js";
 
-// Presence of JARVIS above the message box. Only transforms and opacity are
+// Presence of Valko above the message box. Only transforms and opacity are
 // animated, so the effect stays light while a local model uses the processor.
 const labels = {
-  thinking: "JARVIS réfléchit",
-  answering: "JARVIS répond",
-  speaking: "JARVIS parle. Cliquez pour couper la voix.",
-  listening: "JARVIS écoute. Cliquez pour arrêter la dictée."
+  thinking: "Valko réfléchit",
+  answering: "Valko répond",
+  speaking: "Valko parle. Cliquez pour couper la voix.",
+  listening: "Valko écoute. Cliquez pour arrêter la dictée."
 };
 const VOICE_BARS = 32;
 let bars = [];

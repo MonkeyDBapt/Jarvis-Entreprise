@@ -18,9 +18,9 @@ _DEFAULT_ORCHESTRATOR = JarvisOrchestrator
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="jarvis",
-        description="JARVIS Enterprise command-line interface.",
+        description="Valko command-line interface.",
     )
-    parser.add_argument("message", help="Message à transmettre à JARVIS.")
+    parser.add_argument("message", help="Message à transmettre à Valko.")
     parser.add_argument("--model", default="", help="Identifiant du modèle à utiliser.")
     parser.add_argument("--agent-id", default=None, help="Identifiant explicite d’agent, par exemple custom/researcher.")
     parser.add_argument("--session-id", default=None, help="Identifiant de session.")
@@ -81,12 +81,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         output = asyncio.run(run_cli(value))
     except Exception as exc:
-        print(f"JARVIS error: {exc}", flush=True)
+        print(f"Valko error: {exc}", flush=True)
         return 1
     if output.success:
         print(output.payload["response"])
         return 0
-    print(f"JARVIS error: {output.error}", flush=True)
+    print(f"Valko error: {output.error}", flush=True)
     return 1
 
 
