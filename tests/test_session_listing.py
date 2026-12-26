@@ -117,7 +117,8 @@ class SessionListingTests(unittest.TestCase):
         self.assertIn('request("/v1/sessions")', api_js)
         self.assertNotIn("planning: true", app_js)
         self.assertIn("voice-toggle", html)
-        self.assertIn("speechSynthesis", settings_js)
+        self.assertIn("voice-toggle", settings_js)
+        self.assertIn("speechSynthesis", static_asset("js/speech.js")[1].decode("utf-8"))
 
 
 

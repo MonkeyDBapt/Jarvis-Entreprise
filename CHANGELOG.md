@@ -1,5 +1,13 @@
 # Journal des versions
 
+## 1.1.0
+
+- Valko a une voix naturelle, calculée sur le PC : gratuite, sans abonnement et sans envoyer le texte des réponses sur Internet. La commande d'installation la télécharge une seule fois (129 Mo).
+- La voix par défaut est « Homme 2 ». Dix voix au choix dans Paramètres, cinq d'homme et cinq de femme, avec un bouton pour les écouter.
+- L'aura suit le volume réel de la voix, et Valko commence à parler dès que sa première phrase est prête.
+- Les heures, les prix, les dates et les unités sont lus en toutes lettres. Les signes de mise en forme, les adresses et le code ne sont plus lus.
+- Si la voix ne peut pas être installée, Valko garde celle du navigateur.
+
 ## 1.0.1
 
 - L'application s'appelle désormais Valko, avec un nouveau logo dans la barre latérale et dans l'onglet du navigateur. L'assistant se présente aussi sous ce nom.

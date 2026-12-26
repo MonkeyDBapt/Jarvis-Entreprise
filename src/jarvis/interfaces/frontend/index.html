@@ -185,8 +185,9 @@
             <article class="surface">
               <header class="surface-heading"><h2>Voix</h2></header>
               <p id="voice-status" class="status-line" role="status"></p>
-              <div class="form-actions"><button id="voice-toggle" class="secondary-button" type="button">Lire les réponses à voix haute</button><button id="voice-local-status" class="secondary-button" type="button" hidden>Tester la voix locale</button></div>
-              <p class="hint">La dictée et la voix locales demandent Whisper.cpp et Piper, installés par vos soins.</p>
+              <div id="voice-choice-field" class="form-grid" hidden><label>Voix de Valko<select id="voice-choice"></select></label></div>
+              <div class="form-actions"><button id="voice-toggle" class="secondary-button" type="button">Lire les réponses à voix haute</button><button id="voice-local-status" class="secondary-button" type="button" hidden>Écouter cette voix</button></div>
+              <p id="voice-hint" class="hint" hidden>Pour une voix plus naturelle, gratuite et sans connexion, mettez Valko à jour avec la commande d’installation.</p>
             </article>
             <article class="surface">
               <header class="surface-heading"><h2>Mises à jour</h2><button id="update-check" class="secondary-button" type="button">Rechercher des mises à jour</button></header>

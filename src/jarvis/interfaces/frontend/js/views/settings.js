@@ -1,13 +1,15 @@
 import { api } from "../api.js";
-import { setAura, speakWithAura } from "../aura.js";
 import { renderMarkdown } from "../markdown.js";
-import { button, byId, confirmAction, emptyNote, listItem, make, plural, setStatus } from "../ui.js";
+import { speak, stopSpeech } from "../speech.js";
+import { button, byId, confirmAction, emptyNote, listItem, make, plural, setStatus, toast } from "../ui.js";
 
 const categoryLabels = { preference: "Préférence", profile: "Profil", project: "Projet", conversation: "Conversation" };
 const memoryStatus = (message, isError) => setStatus("memory-status", message, isError);
 const PREF_KEY = "jarvis-interaction-preferences";
+const VOICE_KEY = "jarvis-voice";
 const SCOPE_KEY = "jarvis-memory-scope";
 let speakResponses = localStorage.getItem("jarvis-speak-responses") === "true";
+let localVoice = false;
 
 function validScope(value) {
   return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value);
@@ -177,16 +179,37 @@ export function initSettingsView() {
   }
 
   async function refreshVoice() {
+    let voices = [];
+    let fallback = "";
     try {
       const status = await api.voiceStatus();
-      byId("voice-status").textContent =
-        "Dictée locale " + (status.transcription_available ? "disponible" : "non installée") +
-        ", voix locale " + (status.synthesis_available ? "disponible" : "non installée") + ".";
-      byId("voice-local-status").hidden = !status.synthesis_available;
+      localVoice = status.synthesis_available === true;
+      voices = status.voices || [];
+      fallback = status.default_voice;
+      byId("voice-status").textContent = (localVoice
+        ? "La voix installée sur ce PC lit les réponses."
+        : "La voix du navigateur lit les réponses.") +
+        (status.transcription_available ? " La dictée locale est disponible." : "");
     } catch {
+      localVoice = false;
       byId("voice-status").textContent = "État vocal local indisponible.";
-      byId("voice-local-status").hidden = true;
     }
+    const choice = byId("voice-choice");
+    const saved = localStorage.getItem(VOICE_KEY);
+    choice.replaceChildren(...voices.map((id) => {
+      const option = make("option", "", id.replace("homme-", "Homme ").replace("femme-", "Femme "));
+      option.value = id;
+      return option;
+    }));
+    choice.value = voices.includes(saved) ? saved : fallback;
+    byId("voice-choice-field").hidden = !voices.length;
+    byId("voice-local-status").hidden = !localVoice;
+    byId("voice-hint").hidden = localVoice;
+    updateVoiceButton();
+  }
+
+  function voiceOptions() {
+    return { language: getPreferences().language, voice: byId("voice-choice").value, natural: localVoice };
   }
 
   async function checkUpdates() {
@@ -241,7 +264,7 @@ export function initSettingsView() {
   function updateVoiceButton() {
     byId("voice-toggle").textContent = speakResponses ? "Lecture à voix haute activée" : "Lire les réponses à voix haute";
     byId("voice-toggle").setAttribute("aria-pressed", String(speakResponses));
-    byId("voice-toggle").disabled = !("speechSynthesis" in window);
+    byId("voice-toggle").disabled = !localVoice && !("speechSynthesis" in window);
   }
 
   byId("memory-save").addEventListener("click", saveMemory);
@@ -249,33 +272,20 @@ export function initSettingsView() {
   byId("memory-delete-project").addEventListener("click", () => deleteMemories(true));
   byId("memory-delete-all").addEventListener("click", () => deleteMemories(false));
   byId("update-check").addEventListener("click", checkUpdates);
-  byId("aura").addEventListener("click", () => {
-    window.speechSynthesis?.cancel();
-    setAura("");
-  });
+  byId("aura").addEventListener("click", stopSpeech);
+  byId("voice-choice").addEventListener("change", () => localStorage.setItem(VOICE_KEY, byId("voice-choice").value));
   byId("voice-toggle").addEventListener("click", () => {
     speakResponses = !speakResponses;
     localStorage.setItem("jarvis-speak-responses", String(speakResponses));
-    if (!speakResponses && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (!speakResponses) stopSpeech();
     updateVoiceButton();
   });
   byId("voice-local-status").addEventListener("click", async () => {
-    byId("voice-local-status").disabled = true;
-    byId("voice-status").textContent = "Synthèse locale en cours…";
-    let url = null;
+    const english = getPreferences().language === "en";
     try {
-      const audioBlob = await api.synthesize("La synthèse vocale locale de Valko fonctionne.");
-      url = URL.createObjectURL(audioBlob);
-      const player = new Audio(url);
-      player.onended = () => URL.revokeObjectURL(url);
-      player.onerror = () => URL.revokeObjectURL(url);
-      await player.play();
-      byId("voice-status").textContent = "La voix locale fonctionne.";
+      await speak(english ? "Hello, I am Valko. Here is my voice." : "Bonjour, je suis Valko. Voici ma voix.", voiceOptions());
     } catch (error) {
-      if (url) URL.revokeObjectURL(url);
-      byId("voice-status").textContent = "Synthèse locale impossible : " + error.message;
-    } finally {
-      byId("voice-local-status").disabled = false;
+      byId("voice-status").textContent = "Lecture impossible : " + error.message;
     }
   });
 
@@ -291,9 +301,8 @@ export function initSettingsView() {
     getMemoryScope,
     refresh: refreshMemories,
     speak(text) {
-      if (!speakResponses || !("speechSynthesis" in window)) return;
-      if (!text) return;
-      speakWithAura(String(text), getPreferences().language === "en" ? "en-US" : "fr-FR");
+      if (!speakResponses || !text) return;
+      speak(text, voiceOptions()).catch((error) => toast("Valko n’a pas pu lire sa réponse : " + error.message, true));
     }
   };
 }
