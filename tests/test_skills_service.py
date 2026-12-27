@@ -23,6 +23,9 @@ from jarvis.skills.mail import MailAccount
 from jarvis.skills.service import ASSISTANT_ID, SkillError
 from jarvis.skills.web import WebResult
 
+# Windows keeps its temporary files among the program data, which Valko refuses to open.
+PROGRAMS = {"APPDATA": "", "LOCALAPPDATA": ""}
+
 
 def message(number: int, sender: str, subject: str, body: str = "Bonjour", **headers: str) -> bytes:
     built = EmailMessage()
@@ -108,7 +111,7 @@ class SkillServiceTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.base = Path(directory.name).resolve()
-        self._patch(patch.dict(os.environ, {"JARVIS_DATA_DIR": str(self.base / "data")}))
+        self._patch(patch.dict(os.environ, {"JARVIS_DATA_DIR": str(self.base / "data"), **PROGRAMS}))
         self._patch(patch.object(mail.imaplib, "IMAP4_SSL", FakeImap))
         self._patch(patch("jarvis.skills.service.standard_folders", lambda: []))
         FakeImap.capabilities = b"IMAP4rev1 MOVE"
@@ -286,7 +289,7 @@ class SkillApiTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.folder = Path(directory.name).resolve() / "Papiers"
         self.folder.mkdir()
-        environment = patch.dict(os.environ, {"JARVIS_DATA_DIR": str(Path(directory.name, "data"))})
+        environment = patch.dict(os.environ, {"JARVIS_DATA_DIR": str(Path(directory.name, "data")), **PROGRAMS})
         environment.start()
         self.addCleanup(environment.stop)
         self.server = create_server("127.0.0.1", 0)

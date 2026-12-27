@@ -6,6 +6,7 @@ import time
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 from jarvis.skills.documents import UnreadableDocument, read_document
 from jarvis.skills.files import FileLibrary, apply_tidy, check_folder, plan_tidy, undo_tidy
@@ -75,6 +76,11 @@ class TidyTests(_Folder):
         for value in (self.root.anchor, str(Path.home()), "relatif", str(self.root / "absent"), str(self.root / ".cles"), "", None):
             with self.subTest(value), self.assertRaises(ValueError):
                 check_folder(value)
+
+    def test_program_folders_are_refused(self) -> None:
+        (self.root / "Programme").mkdir()
+        with patch.dict(os.environ, {"LOCALAPPDATA": str(self.root)}), self.assertRaisesRegex(ValueError, "système"):
+            check_folder(str(self.root / "Programme"))
 
 
 class LibraryTests(_Folder):
