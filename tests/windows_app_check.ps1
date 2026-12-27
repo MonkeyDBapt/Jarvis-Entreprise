@@ -25,11 +25,6 @@ function Save-Screen([string]$Name) {
     $Pen = [Drawing.Graphics]::FromImage($Image)
     $Pen.CopyFromScreen($Area.Location, [Drawing.Point]::Empty, $Area.Size)
     $Image.Save((Join-Path $Captures "$Name.png"))
-    # TEMPORAIRE : relecture des captures dans le journal.
-    $Memory = New-Object IO.MemoryStream
-    $Image.Save($Memory, [Drawing.Imaging.ImageFormat]::Jpeg)
-    $Text = [Convert]::ToBase64String($Memory.ToArray())
-    for ($i = 0; $i -lt $Text.Length; $i += 8000) { Write-Output "IMG|$Name|$($Text.Substring($i, [Math]::Min(8000, $Text.Length - $i)))" | Out-Host }
     $Pen.Dispose(); $Image.Dispose()
 }
 # The names read by a screen reader: proof that the interface is displayed in the window.
