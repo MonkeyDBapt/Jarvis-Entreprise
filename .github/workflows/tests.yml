@@ -194,6 +194,7 @@ jobs:
           }
           # The launcher ends once Valko.exe is open.
           if (-not $ready) { try { $ready = (Invoke-RestMethod -Uri "http://127.0.0.1:8080/health" -TimeoutSec 5).version -eq $expected } catch { } }
+          $null = $launcher.WaitForExit(30000)
           if (-not $launcher.HasExited) { cmd /c "taskkill /PID $($launcher.Id) /T /F >nul 2>&1" }
           Get-Content launch.log, launch.err -Tail 80
           if (-not $ready) { throw "JARVIS did not become ready." }
