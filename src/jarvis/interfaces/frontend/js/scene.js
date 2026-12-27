@@ -1,4 +1,4 @@
-// The scenes made of light: the network of the body, the galaxy of the memory, and a small brain.
+// The scenes made of light: the brain of the home screen and the galaxy of the memory. The body has its own file.
 // A scene is painted once. After that only a few small lights move, at most
 // 15 times per second, and never while a model needs the processor.
 const MOTION_KEY = "valko-animation";
@@ -104,7 +104,7 @@ export function neon(g, stroke, color, width, alpha = 1) {
   g.globalAlpha = 1;
 }
 
-export function drawBrain(g, x, y, size) {
+function drawBrain(g, x, y, size) {
   halo(g, x, y - .1 * size, 1.6 * size, 1.35 * size, "#2f6bff", .42);
   halo(g, x + .3 * size, y, 1.1 * size, size, "#a03cff", .3);
   g.save();
@@ -152,97 +152,11 @@ export function fitCanvas(canvas, width, height) {
   return context;
 }
 
-// The web of threads behind the elements. Always the same drawing for the same size.
-function drawWeb(g, width, height, { x: cx, y: cy }, nodes) {
-  const random = seeded(7);
-  const rx = width * .5;
-  const ry = height * .5;
-  const small = width < 560;
-  const at = (x, y) => [cx + x * rx, cy + y * ry];
-  halo(g, cx, cy, rx * 1.4, ry * 1.5, "#0a4a78", .6);
-  g.globalCompositeOperation = "lighter";
-  for (let index = 0; index < 220; index += 1) {
-    g.globalAlpha = .1 + .3 * random();
-    g.fillStyle = random() > .9 ? "#ffcf9b" : "#4fbfe8";
-    g.fillRect(random() * width, random() * height, 2 + random() * 9, 1.3);
-  }
-  g.strokeStyle = "#2fa9de";
-  g.lineWidth = .8;
-  for (const [side, target] of [[1, .4], [1, -.5], [-1, .35], [-1, -.3]]) {
-    for (let index = 0; index < 18; index += 1) {
-      const [x1, y1] = at(side * .3, (random() - .5) * .5);
-      const [x2, y2] = at(side * 1.05, target + (random() - .5) * .4);
-      g.globalAlpha = .08 + .14 * random();
-      g.beginPath();
-      g.moveTo(x1, y1);
-      g.bezierCurveTo(x1 + (x2 - x1) * .4, y1 + (random() - .5) * 90, x1 + (x2 - x1) * .6, y2 + (random() - .5) * 50, x2, y2);
-      g.stroke();
-    }
-  }
-  const points = nodes.map(({ x, y }) => [x, y]);
-  for (let index = 0; index < (small ? 80 : 150); index += 1) {
-    const angle = random() * TURN;
-    const reach = random() ** .75 * .84;
-    points.push(at(Math.cos(angle) * reach * .9, Math.sin(angle) * reach));
-  }
-  g.strokeStyle = "#38bdf0";
-  points.forEach((from, index) => {
-    const near = points.map((to) => [Math.hypot(from[0] - to[0], from[1] - to[1]), to]).sort((a, b) => a[0] - b[0]);
-    g.globalAlpha = .27;
-    g.beginPath();
-    for (const step of [1, 2, 3, 4, 8 + Math.floor(random() * 30), 8 + Math.floor(random() * 30)]) {
-      if (!near[step]) continue;
-      g.moveTo(...from);
-      g.lineTo(...near[step][1]);
-    }
-    g.stroke();
-    if (index % 2) {
-      g.globalAlpha = .13;
-      g.beginPath();
-      g.moveTo(...from);
-      g.lineTo(cx, cy);
-      g.stroke();
-    }
-    g.globalAlpha = .7;
-    g.fillStyle = "#9be8ff";
-    g.beginPath();
-    g.arc(...from, 1.2 + random() * 1.5, 0, TURN);
-    g.fill();
-  });
-  // The large loops around the core, then the beam that crosses the scene.
-  const loop = ([tx, ty], [a, b, c, d], [e, f, h, i]) => {
-    for (let index = -2; index < 3; index += 1) {
-      const shift = index * .022;
-      neon(g, () => {
-        g.beginPath();
-        g.moveTo(cx, cy);
-        g.bezierCurveTo(...at(a + shift, b + shift), ...at(c + shift, d - shift), ...at(tx, ty));
-        g.bezierCurveTo(...at(e - shift, f + shift), ...at(h, i - shift), cx, cy);
-        g.stroke();
-      }, "#7fdcff", index ? .7 : 1.8, index ? .3 : .7);
-    }
-  };
-  loop([-.84, -.62], [-.4, -.2, -1, -.35], [-.72, -.84, -.3, -.6]);
-  loop([.74, .82], [.35, .2, .75, .5], [.6, 1.02, .14, .82]);
-  loop([-.9, .78], [-.2, .35, -.88, .2], [-.95, .75, -.7, .65]);
-  loop([.86, -.76], [.2, -.35, .86, -.2], [.9, -.75, .7, -.65]);
-  for (let index = -3; index < 4; index += 1) {
-    neon(g, () => {
-      g.beginPath();
-      g.moveTo(...at(-1.06, .98));
-      g.quadraticCurveTo(cx + index * 9, cy + index * 9, ...at(1.06, -.98));
-      g.stroke();
-    }, "#a5ebff", index ? .7 : small ? 2 : 3.4, index ? .35 : .8);
-  }
-  halo(g, cx, cy, 120, 120, "#8fe6ff", .85);
-  halo(g, cx, cy, 40, 40, "#ffffff", .9);
-  g.globalCompositeOperation = "source-over";
-}
-
-// layout({ width, height }) places the buttons and returns { core, nodes, links }, in pixels.
-// chosen() returns the links to light up: [{ x1, y1, x2, y2 }].
-export function createNetwork(box, { layout, chosen, isBusy = () => false }) {
-  const canvases = [0, 1, 2].map(() => {
+// What every scene shares: canvases of the right size, painted when the box appears or
+// changes, and a last layer where only a few small lights move.
+// paint(contexts, width, height) draws; move(put, time) places the lights with put(x, y, size, alpha, sprite).
+export function createScene(box, { layers = 1, paint, move, isBusy = () => false }) {
+  const canvases = Array.from({ length: layers + 1 }, () => {
     const canvas = document.createElement("canvas");
     canvas.className = "scene-layer";
     canvas.setAttribute("aria-hidden", "true");
@@ -250,89 +164,152 @@ export function createNetwork(box, { layout, chosen, isBusy = () => false }) {
   });
   box.prepend(...canvases);
   let context = null;
-  let lit = [];
   let dirty = [];
   let timer = 0;
+  let size = "";
 
-  function paint() {
-    const width = box.clientWidth;
-    const height = box.clientHeight;
-    // A hidden panel has no size: it is painted when it opens.
-    if (!width || !height) return;
-    const { core, nodes, links } = layout({ width, height });
-    const g = fitCanvas(canvases[0], width, height);
-    drawWeb(g, width, height, core, nodes);
-    g.globalCompositeOperation = "lighter";
-    for (const link of links) line(g, link, "#4cc8f5", 1, .55);
-    context = fitCanvas(canvases[2], width, height);
-    dirty = [];
-    choose();
-  }
-
-  function line(g, { x1, y1, x2, y2 }, color, width, alpha) {
-    neon(g, () => {
-      g.beginPath();
-      g.moveTo(x1, y1);
-      g.lineTo(x2, y2);
-      g.stroke();
-    }, color, width, alpha);
-  }
-
-  // Choosing an element only redraws its links, not the web.
-  function choose() {
-    if (!context) return;
-    const g = fitCanvas(canvases[1], box.clientWidth, box.clientHeight);
-    lit = chosen();
-    for (const link of lit) line(g, link, "#dff8ff", 1.8, 1);
-  }
-
-  function put(sprite, x, y, size, alpha) {
+  function put(x, y, size, alpha, sprite = sprites.cyan) {
     context.globalAlpha = alpha;
     context.drawImage(sprite, x - size / 2, y - size / 2, size, size);
     dirty.push([x - size / 2 - 2, y - size / 2 - 2, size + 4]);
   }
 
-  function move(time) {
+  function clear() {
+    for (const [x, y, size] of dirty) context.clearRect(x, y, size, size);
+    dirty = [];
+  }
+
+  function frame(time) {
     timer = 0;
     if (!running()) return;
     // The lights stand still while Valko answers: the processor belongs to the model.
     if (!isBusy()) {
-      for (const [x, y, size] of dirty) context.clearRect(x, y, size, size);
-      dirty = [];
-      const width = box.clientWidth;
-      const height = box.clientHeight;
-      for (const shift of [0, .5]) {
-        const done = (time / 6000 + shift) % 1;
-        put(sprites.cyan, width * (1.03 * done - .03 * (1 - done)), height * (.99 * (1 - done) + .01 * done), 34, Math.sin(done * Math.PI));
-      }
-      for (const [index, link] of lit.slice(0, 16).entries()) {
-        const done = (time / 2200 + index * .29) % 1;
-        put(sprites.cyan, link.x1 + (link.x2 - link.x1) * done, link.y1 + (link.y2 - link.y1) * done, 22, Math.sin(done * Math.PI));
-      }
+      clear();
+      move(put, time);
     }
     schedule();
   }
 
   const running = () => context && box.clientWidth > 0 && !document.hidden && !reduced.matches && motionWanted();
-  const schedule = () => { timer = window.setTimeout(() => window.requestAnimationFrame(move), isBusy() ? 1000 : FRAME); };
+  const schedule = () => { timer = window.setTimeout(() => window.requestAnimationFrame(frame), isBusy() ? 1000 : FRAME); };
 
   const scene = {
-    choose,
     paint() {
-      paint();
+      const [width, height] = [box.clientWidth, box.clientHeight];
+      // A hidden panel has no size: it is painted when it opens.
+      if (!width || !height) return;
+      size = width + "x" + height;
+      const contexts = canvases.map((canvas) => fitCanvas(canvas, width, height));
+      context = contexts.pop();
+      dirty = [];
+      paint(contexts, width, height);
       scene.restart();
     },
     restart() {
-      if (context) {
-        context.clearRect(0, 0, box.clientWidth, box.clientHeight);
-        dirty = [];
-      }
+      if (context) clear();
       if (!timer && running()) schedule();
     }
   };
   scenes.add(scene);
-  new ResizeObserver(() => scene.paint()).observe(box);
+  // Coming back to a screen changes nothing: only the lights start again.
+  new ResizeObserver(() => (size === box.clientWidth + "x" + box.clientHeight ? scene.restart() : scene.paint())).observe(box);
   return scene;
+}
+
+function ring(g, x, y, radius, flat, from = 0, to = TURN) {
+  g.beginPath();
+  g.ellipse(x, y, radius, radius * flat, 0, from, to);
+  g.stroke();
+}
+
+function drawFloor(g, width, height, horizon) {
+  const depth = height - horizon;
+  g.save();
+  g.strokeStyle = "#5a48d8";
+  g.lineWidth = 1;
+  for (let index = 1; index < 14; index += 1) {
+    const near = (index / 14) ** 2;
+    g.globalAlpha = .05 + .2 * near;
+    g.beginPath();
+    g.moveTo(0, horizon + depth * near);
+    g.lineTo(width, horizon + depth * near);
+    g.stroke();
+  }
+  g.globalAlpha = .13;
+  g.beginPath();
+  for (let index = -16; index <= 16; index += 1) {
+    g.moveTo(width / 2 + index * width * .035, horizon);
+    g.lineTo(width / 2 + index * width * .17, height);
+  }
+  g.stroke();
+  g.restore();
+  const mist = g.createLinearGradient(0, horizon - 2, 0, horizon + depth * .5);
+  mist.addColorStop(0, "#060817");
+  mist.addColorStop(1, "#06081700");
+  g.fillStyle = mist;
+  g.fillRect(0, horizon - 2, width, depth * .5);
+}
+
+function drawPlatform(g, x, y, radius, flat) {
+  halo(g, x, y, radius * 1.9, radius * 1.2, "#2a6cff", .45);
+  g.fillStyle = "#090c26";
+  g.beginPath();
+  g.ellipse(x, y + radius * .14, radius, radius * flat, 0, 0, TURN);
+  g.fill();
+  const top = g.createLinearGradient(x - radius, 0, x + radius, 0);
+  top.addColorStop(0, "#142a66");
+  top.addColorStop(.5, "#1d3f95");
+  top.addColorStop(1, "#3a1c78");
+  g.fillStyle = top;
+  g.beginPath();
+  g.ellipse(x, y, radius, radius * flat, 0, 0, TURN);
+  g.fill();
+  g.save();
+  g.globalCompositeOperation = "lighter";
+  neon(g, () => ring(g, x, y + radius * .14, radius, flat, 0, Math.PI), PINK, 2);
+  neon(g, () => ring(g, x, y, radius, flat), CYAN, 2.4);
+  neon(g, () => ring(g, x, y, radius * .76, flat), "#9a78ff", 1.6);
+  neon(g, () => ring(g, x, y, radius * .46, flat), "#9beeff", 1.5);
+  g.setLineDash([3, 9]);
+  neon(g, () => ring(g, x, y, radius * .88, flat), CYAN, 1.6, .6);
+  g.setLineDash([]);
+  halo(g, x, y, radius * .7, radius * .7 * flat, "#8ff0ff", .75);
+  const rise = g.createLinearGradient(0, y - radius * .95, 0, y);
+  rise.addColorStop(0, CYAN + "00");
+  rise.addColorStop(1, CYAN);
+  g.globalAlpha = .24;
+  g.fillStyle = rise;
+  g.beginPath();
+  g.moveTo(x - radius * .62, y - radius * .95);
+  g.lineTo(x + radius * .62, y - radius * .95);
+  g.lineTo(x + radius * .4, y);
+  g.lineTo(x - radius * .4, y);
+  g.fill();
+  g.restore();
+}
+
+// The heart of the home screen: the brain above its platform.
+export function createBrain(box, isBusy) {
+  let twinkles = [];
+  return createScene(box, {
+    isBusy,
+    paint([g], width, height) {
+      const [cx, cy] = [width / 2, height * .645];
+      const size = Math.min(width * .3, 118, height * .235);
+      const top = cy - size * .98;
+      drawFloor(g, width, height, height * .5);
+      drawPlatform(g, cx, cy, Math.min(width * .33, 130), .36);
+      drawBrain(g, cx, top, size);
+      twinkles = neurons.filter((point) => point.light > .72)
+        .map((point, index) => ({ x: cx + point.x * size, y: top + point.y * size, start: index * 1.7, sprite: neuronSprite(point) }));
+    },
+    move(put, time) {
+      for (const light of twinkles) {
+        const level = Math.sin(time / 700 + light.start);
+        if (level > .35) put(light.x, light.y, 20, (level - .35) * 1.4, light.sprite);
+      }
+    }
+  });
 }
 
 // The galaxy: a bright heart, green and gold threads, and one globe for each real memory.

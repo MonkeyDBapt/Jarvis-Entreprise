@@ -59,7 +59,7 @@ Le serveur sert ces fichiers depuis le package installé, jamais depuis un chemi
 
 - **Accueil** — surface par défaut : demande, accords en attente, activité du jour, état du système.
 - **Conversation** — historique et sessions.
-- **Corps** — schéma cliquable des composants et de leur état réel.
+- **Corps** — réseau cliquable des composants, de leurs connexions et de leur état réel.
 - **Missions** — suivi détaillé des missions et de leurs événements.
 - **Agents** — pôles, équipes et profils d’agents.
 - **Mémoire** — carte et liste des souvenirs, recherche, ajout, export et suppression.
@@ -73,7 +73,7 @@ La cloche de la barre supérieure réunit les accords en attente et les résulta
 
 - Les deux écrans réutilisent les routes existantes ; `overview.js` rassemble les lectures. Une lecture en échec est affichée comme indisponible, jamais comme une absence.
 - Le corps dessine un bouton par élément réel et ses connexions lues dans les données. Le rôle d’un agent et la composition d’une équipe passent par les mêmes routes que l’écran Agents.
-- Le décor est peint une seule fois (`js/scene.js`) et repeint seulement si la taille ou une donnée change. Seules de petites lumières bougent, à 15 images par seconde au plus. Elles s’arrêtent pendant qu’un modèle répond, quand l’onglet est caché, si le système demande moins d’animations ou si l’utilisateur coupe l’animation. Rien n’est interrogé quand l’onglet est caché.
+- Le décor est peint une seule fois (`js/scene.js` pour l’accueil et la mémoire, `js/network.js` pour le corps) et repeint seulement si la taille ou une donnée change. Seules de petites lumières bougent, à 15 images par seconde au plus. Elles s’arrêtent pendant qu’un modèle répond, quand l’onglet est caché, si le système demande moins d’animations ou si l’utilisateur coupe l’animation. Rien n’est interrogé quand l’onglet est caché.
 - Les accords donnés depuis ces écrans sont limités à une utilisation ; la portée complète se règle dans Sécurité.
 
 ### Conversation
