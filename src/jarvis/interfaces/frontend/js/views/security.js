@@ -1,16 +1,10 @@
 import { api } from "../api.js";
+import { ASSISTANT, assistantTools } from "../overview.js";
 import { button, byId, confirmAction, emptyNote, formatDate, listItem, make, setStatus, toast } from "../ui.js";
 
 const subjectLabels = {
   principal: "Principal", agent: "Agent", team: "Équipe", tool: "Outil", service: "Service", user: "Utilisateur"
 };
-const ASSISTANT = "jarvis-assistant";
-const hermesTools = [
-  ["terminal", "Terminal", "Lancer des commandes sur ce PC. Celles que Hermes juge dangereuses restent bloquées."],
-  ["file", "Fichiers", "Lire, créer et modifier tous les fichiers accessibles à votre compte."],
-  ["browser", "Navigateur", "Ouvrir des pages web et agir dessus."],
-  ["code_execution", "Exécution de code", "Lancer des programmes. Lève aussi le blocage des commandes dangereuses."]
-];
 const outcomeLabels = {
   executed: ["Exécuté", "good"],
   allowed: ["Autorisé", "good"], success: ["Réussi", "good"], completed: ["Terminé", "good"],
@@ -25,6 +19,16 @@ const actionLabels = {
 const status = (message, isError) => setStatus("security-status", message, isError);
 const subject = (item) => (subjectLabels[item.subject_type] || item.subject_type) + " " + item.subject_id;
 const right = (item) => item.action + " sur " + item.resource + (item.scope && item.scope !== "global" ? ", portée " + item.scope : "");
+
+const assistantGrant = (tool) => ({ subject_type: "principal", subject_id: ASSISTANT, action: "execute", resource: "hermes:" + tool.id, scope: "global" });
+
+// until is empty when the access has no end.
+export function toolState(tool, grants) {
+  const wanted = assistantGrant(tool);
+  const active = grants.filter((item) => Object.keys(wanted).every((key) => item[key] === wanted[key]));
+  const permanent = active.some((item) => !item.expires_at);
+  return { open: active.length > 0, until: permanent ? "" : active.map((item) => item.expires_at).sort().pop() || "" };
+}
 
 export function initSecurityView() {
   let approvals = [];
@@ -92,44 +96,39 @@ export function initSecurityView() {
     return true;
   }
 
-  async function changeTool(grant, label, detail, open, seconds) {
+  async function changeTool(tool, open, seconds) {
     if (!await confirmAction({
-      title: open ? "Ouvrir « " + label + " » à l’assistant ?" : "Fermer « " + label + " » ?",
-      text: open ? detail + (seconds ? " Autorisation valable 1 heure." : " Autorisation sans limite de durée.") : "",
+      title: open ? "Ouvrir « " + tool.label + " » à l’assistant ?" : "Fermer « " + tool.label + " » ?",
+      text: open ? tool.detail + (seconds ? " Autorisation valable 1 heure." : " Autorisation sans limite de durée.") : "",
       action: open ? "Ouvrir" : "Fermer",
       danger: open
     })) return;
     try {
-      if (open) await api.createGrant({ ...grant, expires_in_seconds: seconds });
-      else await api.revokeGrant(grant);
+      if (open) await api.createGrant({ ...assistantGrant(tool), expires_in_seconds: seconds });
+      else await api.revokeGrant(assistantGrant(tool));
       await refresh();
-      status(open ? "Outil ouvert : " + label + "." : "Outil fermé : " + label + ".");
+      report(open ? "Outil ouvert : " + tool.label + "." : "Outil fermé : " + tool.label + ".");
     } catch (error) {
-      status(error.message, true);
+      report(error.message, true);
     }
   }
 
   function renderHermesTools() {
-    const list = byId("hermes-tool-list");
-    list.replaceChildren();
-    for (const [group, label, detail] of hermesTools) {
-      const grant = { subject_type: "principal", subject_id: ASSISTANT, action: "execute", resource: "hermes:" + group, scope: "global" };
-      const active = grants.filter((item) => Object.keys(grant).every((key) => item[key] === grant[key]));
-      const permanent = active.some((item) => !item.expires_at);
-      const until = active.map((item) => item.expires_at).filter(Boolean).sort().pop();
-      list.append(listItem({
-        title: label,
-        badge: active.length ? "Ouvert" : "Fermé",
-        tone: active.length ? "warn" : "",
-        lines: [detail, active.length && !permanent && "Jusqu’au " + formatDate(until)],
-        actions: active.length
-          ? [button("Fermer", "danger-button", () => changeTool(grant, label, detail, false))]
+    byId("hermes-tool-list").replaceChildren(...assistantTools.map((tool) => {
+      const { open, until } = toolState(tool, grants);
+      return listItem({
+        title: tool.label,
+        badge: open ? "Ouvert" : "Fermé",
+        tone: open ? "warn" : "",
+        lines: [tool.detail, until && "Jusqu’au " + formatDate(until)],
+        actions: open
+          ? [button("Fermer", "danger-button", () => changeTool(tool, false))]
           : [
-              button("Toujours", "secondary-button", () => changeTool(grant, label, detail, true, null)),
-              button("Ouvrir 1 h", "secondary-button", () => changeTool(grant, label, detail, true, 3600))
+              button("Toujours", "secondary-button", () => changeTool(tool, true, null)),
+              button("Ouvrir 1 h", "secondary-button", () => changeTool(tool, true, 3600))
             ]
-      }));
-    }
+      });
+    }));
   }
 
   function renderGrants() {
@@ -226,5 +225,5 @@ export function initSecurityView() {
   }
 
   byId("grant-create").addEventListener("click", createGrant);
-  return { refresh, showPendingCount, decide };
+  return { refresh, showPendingCount, decide, changeTool };
 }

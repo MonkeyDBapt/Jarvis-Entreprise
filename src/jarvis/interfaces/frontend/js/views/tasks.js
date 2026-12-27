@@ -25,6 +25,7 @@ export function initTasksView({ openConversation }) {
     byId("task-start").value = new Date(start.getTime() - start.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     byId("task-agent").replaceChildren(new Option("Automatique", ""));
     showForm(true);
+    form.closest(".surface").scrollIntoView({ block: "nearest" });
     byId("task-message").focus();
     try {
       const data = await api.agents();
@@ -122,5 +123,5 @@ export function initTasksView({ openConversation }) {
   byId("task-new").addEventListener("click", openForm);
   byId("task-cancel").addEventListener("click", () => showForm(false));
   form.addEventListener("submit", create);
-  return { refresh };
+  return { refresh, create: openForm };
 }

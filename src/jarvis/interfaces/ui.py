@@ -1468,10 +1468,10 @@ _HTML = r'''<!doctype html>
 
 _STATIC_ASSETS = {
     "css/app.css": "text/css; charset=utf-8",
-    "fonts/chakra-petch-600.woff2": "font/woff2",
     "img/valko.svg": "image/svg+xml",
     "js/api.js": "text/javascript; charset=utf-8",
     "js/app.js": "text/javascript; charset=utf-8",
+    "js/charts.js": "text/javascript; charset=utf-8",
     "js/aura.js": "text/javascript; charset=utf-8",
     "js/scene.js": "text/javascript; charset=utf-8",
     "js/speech.js": "text/javascript; charset=utf-8",

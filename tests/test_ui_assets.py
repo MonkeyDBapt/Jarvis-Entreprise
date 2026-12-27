@@ -17,7 +17,7 @@ class FrontendAssetTests(unittest.TestCase):
     def test_every_declared_frontend_asset_is_packaged(self) -> None:
         assets = (
             "css/app.css",
-            "fonts/chakra-petch-600.woff2",
+            "js/charts.js",
             "img/valko.svg",
             "js/api.js",
             "js/app.js",

@@ -145,4 +145,15 @@ def ollama_status(base_urls: Iterable[str] = ()) -> dict[str, object]:
         return status
 
 
-__all__ = ["hermes_version", "memory_usage", "ollama_roots", "ollama_status"]
+def find_ollama_model(name: str, base_urls: Iterable[str] = ()) -> str | None:
+    """Return the address of the Ollama server that has this model, or None."""
+    for root in ollama_roots(base_urls):
+        try:
+            if any(model["name"] == name for model in _read_ollama(root)):
+                return root
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+__all__ = ["find_ollama_model", "hermes_version", "memory_usage", "ollama_roots", "ollama_status"]

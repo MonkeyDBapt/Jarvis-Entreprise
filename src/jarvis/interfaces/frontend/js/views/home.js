@@ -1,12 +1,18 @@
+import { gauge } from "../charts.js";
 import { ASSISTANT, clock, describeApproval, gigabytes, isToday, missionStates, modelsInMemory, readHome, shorten } from "../overview.js";
-import { createScene } from "../scene.js";
-import { button, byId, emptyNote, icon, make, plural } from "../ui.js";
+import { drawBrain, fitCanvas } from "../scene.js";
+import { button, byId, emptyNote, formatDate, icon, make, plural } from "../ui.js";
 import { categoryColor } from "./memory.js";
 
 const NEARLY_FULL = .85;
 const MAX_APPROVALS = 3;
 const MAX_AGENTS = 8;
 const MAX_MEMORIES = 3;
+const MAX_NEWS = 3;
+const MAX_TASKS = 5;
+const MAX_UPCOMING = 5;
+const taskStates = { active: ["Active", "good"], running: ["En cours", "active"], paused: ["En pause", ""], succeeded: ["Terminée", ""], failed: ["Échec", "bad"] };
+const repeats = { hourly: "Toutes les heures", daily: "Tous les jours", weekly: "Toutes les semaines" };
 
 function dayRow(time, title, detail, [label, tone], onClick) {
   const row = button("", "day-row " + tone, onClick);
@@ -23,27 +29,7 @@ function stateRow(label, value, detail, tone = "") {
   return row;
 }
 
-// Three quarters of a circle, filled like the memory of the PC.
-function gauge(share, full) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 120 120");
-  svg.setAttribute("class", "gauge" + (full ? " full" : ""));
-  svg.setAttribute("aria-hidden", "true");
-  for (const [name, length] of [["track", 75], ["fill", 75 * share]]) {
-    const arc = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    for (const [key, value] of Object.entries({ cx: 60, cy: 60, r: 50, pathLength: 100, transform: "rotate(135 60 60)", class: name, "stroke-dasharray": length + " 100" })) arc.setAttribute(key, value);
-    svg.append(arc);
-  }
-  const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
-  text.setAttribute("x", 60);
-  text.setAttribute("y", 68);
-  text.textContent = Math.round(share * 100) + " %";
-  svg.append(text);
-  return svg;
-}
-
-export function initHomeView({ open, ask, decide, scope, isActive, isBusy }) {
-  createScene(byId("home-scene"), { isBusy });
+export function initHomeView({ open, ask, decide, scope, isActive }) {
   let ticket = 0;
   const drawn = {};
 
@@ -57,7 +43,7 @@ export function initHomeView({ open, ask, decide, scope, isActive, isBusy }) {
 
   function approvalCard(item, data) {
     const { who, wish } = describeApproval(item, data.agents);
-    const card = make("section", "surface request-card");
+    const card = make("section", "home-line request-card");
     const actions = make("div", "form-actions");
     const answer = async (approve) => {
       if (await decide(item, approve)) refresh();
@@ -67,15 +53,61 @@ export function initHomeView({ open, ask, decide, scope, isActive, isBusy }) {
       button("Refuser", "secondary-button", () => answer(false)),
       button("Autres choix", "quiet-button", () => open("security"))
     );
-    card.append(make("h2", "", who + " attend votre accord"), make("p", "", wish + " Rien n’est fait avant votre réponse."), actions);
+    card.append(make("strong", "", who + " attend votre accord"), make("p", "", wish + " Rien n’est fait avant votre réponse."), actions);
     return card;
   }
 
+  function line(title, detail, tone, onClick) {
+    const row = button("", "home-line", onClick);
+    const text = make("span");
+    text.append(make("strong", "", title), make("small", "", detail));
+    row.append(make("i", "mark " + tone), text);
+    return row;
+  }
+
+  // What needs an answer first, then what ended lately.
   function renderWaiting(data) {
     const cards = (data.approvals || []).slice(0, MAX_APPROVALS).map((item) => approvalCard(item, data));
     const hidden = (data.approvals || []).length - cards.length;
     if (hidden > 0) cards.push(button("Voir " + plural(hidden, "autre demande", "autres demandes"), "secondary-button", () => open("security")));
+    const titles = { completed: ["Mission terminée", "good"], failed: ["Mission en échec", "bad"], timed_out: ["Mission hors délai", "bad"], waiting_approval: ["Mission en attente d’un accord", "warn"], waiting_reconciliation: ["Mission à vérifier", "warn"], running: ["Mission en cours", ""] };
+    for (const mission of (data.missions || []).filter((item) => titles[item.status]).slice(0, MAX_NEWS)) {
+      const [title, tone] = titles[mission.status];
+      cards.push(line(title, shorten(mission.goal), tone, () => open("missions", mission.id)));
+    }
     byId("home-waiting").replaceChildren(...cards);
+    if (!cards.length) byId("home-waiting").append(emptyNote(data.missions ? "Rien à voir. Les accords à donner et les missions apparaîtront ici." : "Activité indisponible."));
+  }
+
+  function renderTasks({ tasks }) {
+    const holder = byId("home-tasks");
+    holder.replaceChildren(...(tasks || []).slice(0, MAX_TASKS).map((task) => {
+      const row = make("div", "home-row");
+      const [picture, text] = [make("i"), make("span")];
+      const [label, tone] = taskStates[task.status] || [task.status, ""];
+      picture.append(icon(task.repeat ? "clock" : "doc"));
+      text.append(make("strong", "", shorten(task.message)), make("small", "", (repeats[task.repeat] || "Une seule fois") +
+        (task.status === "active" && task.next_run_at ? ", prochaine le " + formatDate(task.next_run_at) : "")));
+      row.append(picture, text, make("span", "badge " + tone, label));
+      return row;
+    }));
+    if (!tasks?.length) holder.append(emptyNote(tasks ? "Aucune automatisation. Valko peut envoyer une demande à votre place, une fois ou régulièrement." : "Tâches indisponibles."));
+  }
+
+  function renderUpcoming({ tasks }) {
+    const holder = byId("home-upcoming");
+    const next = (tasks || []).filter((task) => task.status === "active" && task.next_run_at)
+      .sort((a, b) => Date.parse(a.next_run_at) - Date.parse(b.next_run_at)).slice(0, MAX_UPCOMING);
+    holder.replaceChildren(...next.map((task) => line(shorten(task.message, 70), isToday(task.next_run_at)
+      ? "Aujourd’hui à " + clock(task.next_run_at)
+      : new Date(task.next_run_at).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }), "", () => open("missions"))));
+    if (!next.length) holder.append(emptyNote(tasks ? "Rien de prévu pour les prochains jours." : "Rappels indisponibles."));
+  }
+
+  function paintPicture() {
+    const canvas = byId("home-picture");
+    const [width, height] = [canvas.clientWidth, canvas.clientHeight];
+    if (width) drawBrain(fitCanvas(canvas, width, height), width / 2, height / 2 + 5, height * .52);
   }
 
   function renderDay(data) {
@@ -178,12 +210,6 @@ export function initHomeView({ open, ask, decide, scope, isActive, isBusy }) {
     if (!memories?.length) holder.append(emptyNote(memories ? "Rien à retenir pour l’instant. Ajoutez ce que Valko doit savoir de vous." : "Mémoire indisponible."));
   }
 
-  function renderCore(data) {
-    const model = modelsInMemory(data.system)[0];
-    byId("home-core-title").textContent = !data.system ? "Valko ne répond plus" : !data.system.engine.ready ? "Moteur manquant" : isBusy() ? "Valko travaille" : "Valko est prêt";
-    byId("home-core-note").textContent = model ? model.name + " en mémoire, sur ce PC" : "Aucun modèle en mémoire pour l’instant";
-  }
-
   function summary({ system, approvals }) {
     if (!system) return "Valko ne répond plus. Relancez-le, puis rechargez cette page.";
     const waiting = approvals?.length
@@ -198,14 +224,17 @@ export function initHomeView({ open, ask, decide, scope, isActive, isBusy }) {
     if (current !== ticket || !isActive()) return;
     byId("view-title").textContent = new Date().getHours() >= 18 ? "Bonsoir" : "Bonjour";
     byId("view-subtitle").textContent = summary(data);
-    draw("waiting", renderWaiting, data, data.approvals, data.agents);
+    draw("waiting", renderWaiting, data, data.approvals, data.agents, data.missions);
     draw("day", renderDay, data, new Date().toDateString(), data.missions, data.tasks);
+    draw("tasks", renderTasks, data, data.tasks);
+    draw("upcoming", renderUpcoming, data, new Date().toDateString(), data.tasks);
     draw("state", renderState, data, data.system, data.voice);
     draw("agents", renderAgents, data, data.agents, data.approvals);
     draw("memories", renderMemories, data, data.memories);
-    renderCore(data);
   }
 
+  byId("home-task-new").addEventListener("click", () => open("missions", { newTask: true }));
+  new ResizeObserver(paintPicture).observe(byId("home-picture"));
   byId("home-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const input = byId("home-input");

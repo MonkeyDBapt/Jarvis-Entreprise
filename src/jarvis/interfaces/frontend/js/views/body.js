@@ -1,21 +1,40 @@
+import { api } from "../api.js";
 import { ASSISTANT, agentName, assistantTools, clock, describeApproval, gigabytes, isToday, missionStates, modelsInMemory, readBody, readTools, shorten } from "../overview.js";
-import { createScene, motionWanted, setMotion, watchMotion } from "../scene.js";
-import { button, byId, emptyNote, formatDate, icon, make, plural } from "../ui.js";
+import { createNetwork, motionWanted, setMotion, watchMotion } from "../scene.js";
+import { button, byId, emptyNote, formatDate, make, plural, toast } from "../ui.js";
 
 // "ok": usable now. "ask": waits for the owner. "off": idle or closed. "bad": broken.
 const tones = { ok: "good", ask: "warn", off: "", bad: "bad" };
-const urgency = ["ask", "bad", "ok", "off"];
 const MAX_MISSIONS = 6;
-// Where each part stands on the scene, x and y from 0 to 1.
-const places = {
-  models: { x: .15, y: .24, icon: "chip" }, tools: { x: .85, y: .24, icon: "tool" },
-  agents: { x: .12, y: .55, icon: "agent" }, memory: { x: .88, y: .55, icon: "memory" },
-  missions: { x: .21, y: .83, icon: "missions" }, security: { x: .79, y: .83, icon: "security" },
-  voice: { x: .5, y: .85, icon: "voice" }
-};
+// The circles around the core: how far they stand, and what each one carries.
+const rings = [
+  { parts: ["models"], reach: .4, start: -.5 },
+  { parts: ["agents"], reach: .67, start: -2.5 },
+  { parts: ["tools", "missions", "memory", "security", "voice"], reach: .95, start: -1.45 }
+];
+const MAX_ON_RING = 22;
+const TURN = Math.PI * 2;
 const serviceNames = { audit_recorder: "Journal", mission_manager: "Missions", security_store: "Permissions", tool_environment: "Outils internes" };
 
-function agentNodes({ agents, approvals, organization }, open) {
+const teamKey = (pole, team) => "team:" + pole.id + "/" + team.id;
+
+function toolLabel(resource) {
+  return [...readTools.map((tool) => ["tool:" + tool.id, tool.label]), ...assistantTools.map((tool) => ["hermes:" + tool.id, tool.label])]
+    .find(([id]) => id === resource)?.[1] || resource;
+}
+
+function teamNode(pole, team, agents, open) {
+  const members = (team.agent_ids || []).map((id) => ({ id, name: agentName(id, agents), active: id === ASSISTANT || agents.some((agent) => agent.id === id && agent.enabled !== false) }));
+  const active = members.filter((member) => member.active).length;
+  return {
+    key: teamKey(pole, team), label: team.name, tone: active ? "ok" : "off", state: active ? active + " sur " + plural(members.length, "actif") : members.length ? "Agents désactivés" : "Équipe vide",
+    detail: "Équipe du pôle " + pole.name + ".", facts: [], team: { pole: pole.id, id: team.id, members: members.map((member) => member.id) },
+    links: ["core", ...members.map((member) => (member.id === ASSISTANT ? "core" : "agent:" + member.id))],
+    actions: [["Ouvrir l’organisation", () => open("organization")]]
+  };
+}
+
+function agentNodes({ agents, approvals, organization, grants }, open) {
   const teams = new Map();
   for (const pole of organization || []) {
     for (const team of pole.teams || []) {
@@ -27,25 +46,28 @@ function agentNodes({ agents, approvals, organization }, open) {
     const waiting = (approvals || []).filter((item) => item.subject_id === agent.id);
     const enabled = agent.enabled !== false;
     const where = teams.get(agent.id) || [];
-    const tools = readTools.filter((tool) => (agent.capabilities || []).includes(tool.id)).map((tool) => tool.label);
+    const tools = readTools.filter((tool) => (agent.capabilities || []).includes(tool.id));
+    const rights = (grants || []).filter((item) => item.subject_id === agent.id).map((item) => toolLabel(item.resource));
     nodes.set(agent.id, {
       key: "agent:" + agent.id, label: agent.name, tone: !enabled ? "off" : waiting.length ? "ask" : "ok",
       state: !enabled ? "Désactivé" : waiting.length ? "Attend un accord" : "Actif",
       detail: agent.description || "Aucune description.", approvals: waiting,
       facts: [
-        ["Rôle", agent.role || "Non défini"],
         ["Pôle", [...new Set(where.map((item) => item.pole.name))].join(", ") || "Aucun"],
         ["Équipe", where.map((item) => item.team.name).join(", ") || "Aucune"],
         ["Modèle", agent.model || "Automatique"],
-        ["Outils", tools.join(", ") || "Aucun"]
+        ["Outils", tools.map((tool) => tool.label).join(", ") || "Aucun"],
+        ["Autorisations", rights.join(", ") || "Aucune"]
       ],
+      role: { id: agent.id, value: agent.role || "" },
+      links: [...(where.length ? where.map(({ pole, team }) => teamKey(pole, team)) : ["core"]), ...tools.map((tool) => "tool:" + tool.id)],
       actions: [["Modifier l’agent", () => open("organization", agent.id)]]
     });
   }
   return nodes;
 }
 
-// The agents by pole, then those without a team.
+// The teams and agents by pole, then the agents without a team.
 function agentSections(data, open) {
   const nodes = agentNodes(data, open);
   const sections = [];
@@ -53,7 +75,8 @@ function agentSections(data, open) {
   for (const pole of data.organization || []) {
     const ids = [...new Set((pole.teams || []).flatMap((team) => team.agent_ids || []))].filter((id) => nodes.has(id));
     ids.forEach((id) => placed.add(id));
-    if (ids.length) sections.push({ title: pole.name, nodes: ids.map((id) => nodes.get(id)) });
+    const teams = (pole.teams || []).map((team) => teamNode(pole, team, data.agents || [], open));
+    if (teams.length) sections.push({ title: pole.name, nodes: [...teams, ...ids.map((id) => nodes.get(id))] });
   }
   const alone = [...nodes].filter(([id]) => !placed.has(id)).map(([, node]) => node);
   if (alone.length) sections.push({ title: sections.length ? "Sans équipe" : "", nodes: alone });
@@ -67,7 +90,7 @@ function engineNodes({ system, models }, open, chooseModel) {
     key: "hermes", label: "Moteur Hermes", tone: engine.ready ? "ok" : "bad", state: engine.ready ? "Prêt" : "Non installé",
     detail: "Transmet vos demandes au modèle et rapporte ses réponses.",
     facts: [["Version", engine.version || "Inconnue"]],
-    actions: [["Voir les services", () => open("resources")]]
+    links: ["core"], actions: [["Voir les services", () => open("resources")]]
   }];
   const declared = models || [];
   const seen = new Set();
@@ -85,6 +108,7 @@ function engineNodes({ system, models }, open, chooseModel) {
         ...(model.context ? [["Contexte", model.context.toLocaleString("fr-FR")]] : []),
         ...(entry ? [] : [["Liste de choix", "Non déclaré"]])
       ],
+      size: model.loaded ? 46 : 34, links: model.loaded ? ["hermes", "core"] : ["hermes"],
       actions: choose(entry)
     });
   }
@@ -98,12 +122,12 @@ function engineNodes({ system, models }, open, chooseModel) {
       detail: missing ? "Déclaré dans Valko, mais absent d’Ollama."
         : model.online ? "Vos messages sortent de ce PC si vous choisissez ce modèle." : "Déclaré dans Valko. Son serveur ne donne pas son état.",
       facts: [["Fournisseur", model.provider], ["Identifiant", model.model_id]],
-      actions: missing ? [] : choose(model)
+      links: ["hermes"], actions: missing ? [["Retirer de la liste", () => open("settings", "config-models")]] : choose(model)
     });
   }
   if (!ollama.reachable) nodes.push({
     key: "ollama", label: "Ollama", tone: "off", state: "Ne répond pas",
-    detail: "Ouvrez Ollama pour utiliser un modèle local.", facts: [], actions: []
+    detail: "Ouvrez Ollama pour utiliser un modèle local.", facts: [], links: ["hermes"], actions: []
   });
   return nodes;
 }
@@ -115,22 +139,23 @@ function toolNodes({ grants, approvals, agents, tools }, open) {
     if (waiting.length) return { tone: "ask", state: "Attend un accord", approvals: waiting, given };
     return { tone: given.length ? "ok" : "off", state: given.length ? "Ouvert" : idle, approvals: [], given };
   };
+  const users = (given) => given.map((item) => (item.subject_id === ASSISTANT ? "core" : "agent:" + item.subject_id));
   const holders = (given) => [...new Set(given.map((item) => agentName(item.subject_id, agents)))].join(", ") || "Personne";
   const security = [["Voir les permissions", () => open("security")]];
   const nodes = [{
     key: "tool:web", label: "Recherche web", tone: "ok", state: "Disponible",
-    detail: "Cherche et lit des pages publiques. Inactive quand Valko est en mode allégé.", facts: [["Accord", "Non requis"]], actions: security
+    detail: "Cherche et lit des pages publiques. Inactive quand Valko est en mode allégé.", facts: [["Accord", "Non requis"]], links: ["core"], actions: security
   }];
   for (const tool of assistantTools) {
     const { given, ...rest } = state("hermes:" + tool.id, "Fermé");
-    nodes.push({ key: "hermes:" + tool.id, label: tool.label, detail: tool.detail, facts: [["Autorisé pour", holders(given)]], actions: security, ...rest });
+    nodes.push({ key: "hermes:" + tool.id, label: tool.label, detail: tool.detail, facts: [["Autorisé pour", holders(given)]], links: users(given), actions: security, ...rest });
   }
   for (const tool of readTools) {
     const { given, ...rest } = state("tool:" + tool.id, "Sur accord");
-    const users = (agents || []).filter((agent) => (agent.capabilities || []).includes(tool.id)).map((agent) => agent.name);
+    const holding = (agents || []).filter((agent) => (agent.capabilities || []).includes(tool.id)).map((agent) => agent.name);
     nodes.push({
       key: "tool:" + tool.id, label: tool.label, detail: tool.detail,
-      facts: [["Affecté à", users.join(", ") || "Aucun agent"], ["Autorisé pour", holders(given)]], actions: security, ...rest
+      facts: [["Affecté à", holding.join(", ") || "Aucun agent"], ["Autorisé pour", holders(given)]], links: users(given), actions: security, ...rest
     });
   }
   for (const tool of tools || []) {
@@ -138,7 +163,7 @@ function toolNodes({ grants, approvals, agents, tools }, open) {
     const { given, ...rest } = state("tool:" + tool.id, "Sur accord");
     nodes.push({
       key: "custom:" + tool.id, label: tool.name, detail: tool.description || "Outil personnalisé.",
-      facts: [["Autorisé pour", holders(given)]], actions: [["Modifier les outils", () => open("resources")]],
+      facts: [["Autorisé pour", holders(given)]], links: users(given), actions: [["Modifier les outils", () => open("resources")]],
       ...rest, ...(enabled ? {} : { tone: "off", state: "Désactivé" })
     });
   }
@@ -153,6 +178,7 @@ function serviceNodes(data, open) {
     const service = id && health.get(id);
     // A service that is merely not started yet is not a failure.
     const broken = service && ["unavailable", "error"].includes(service.status);
+    node = { links: ["core"], ...node };
     nodes[family].push(broken ? { ...node, tone: "bad", state: "En panne" } : node);
   };
   const running = (missions || []).filter((mission) => mission.status === "running").length;
@@ -165,8 +191,9 @@ function serviceNodes(data, open) {
   for (const mission of (missions || []).slice(0, MAX_MISSIONS)) {
     const [state, tone] = missionStates[mission.status] || [mission.status, ""];
     const steps = mission.steps || [];
+    const workers = [...new Set(steps.map((step) => step.agent_id).filter(Boolean))];
     nodes.missions.push({
-      key: "mission:" + mission.id, label: shorten(mission.goal, 70), state,
+      list: true, links: ["service:missions", ...workers.map((id) => "agent:" + id)], key: "mission:" + mission.id, label: shorten(mission.goal, 70), state,
       tone: { good: "ok", active: "ok", warn: "ask", bad: "bad" }[tone] || "off", detail: shorten(mission.goal, 300),
       facts: [["Étapes", steps.filter((step) => step.status === "completed").length + " sur " + steps.length], ["Mise à jour", formatDate(mission.updated_at)]],
       actions: [["Ouvrir la mission", () => open("missions", mission.id)]]
@@ -192,10 +219,11 @@ function serviceNodes(data, open) {
   add("security", "security_store", {
     key: "service:permissions", label: "Permissions", tone: !approvals ? "bad" : waiting ? "ask" : "ok", state: !approvals ? "Indisponible" : waiting ? plural(waiting, "demande") : "À jour",
     detail: "Tout est refusé par défaut. Vous seul accordez les droits.", approvals: approvals || [],
+    links: ["core", ...(grants || []).map((item) => item.resource)],
     facts: [["Droits actifs", (grants || []).length], ["En attente", waiting]], actions: [["Ouvrir la sécurité", () => open("security")]]
   });
   add("security", "audit_recorder", {
-    key: "service:audit", label: "Journal", tone: audit ? "ok" : "bad", state: audit ? "Disponible" : "Indisponible",
+    key: "service:audit", label: "Journal", links: ["service:permissions"], tone: audit ? "ok" : "bad", state: audit ? "Disponible" : "Indisponible",
     detail: "Garde la trace des accords, des refus et des actions.",
     facts: [["Dernière entrée", audit?.length ? formatDate(audit[audit.length - 1].timestamp) : "Aucune"]], actions: [["Lire le journal", () => open("security", "audit-list")]]
   });
@@ -207,15 +235,15 @@ function serviceNodes(data, open) {
   return nodes;
 }
 
-// Everything Valko is made of, in the seven parts shown on the scene.
+// Everything Valko is made of, in the seven parts of the desk under the scene.
 function readParts(data, open, chooseModel) {
   const services = serviceNodes(data, open);
   const count = (services.memory[0] || {}).state;
   const running = (data.missions || []).filter((mission) => mission.status === "running").length;
   const parts = {
-    models: { label: "Moteur et modèles", detail: "Ce qui réfléchit, et l’endroit où il tourne.", sections: [{ title: "", nodes: engineNodes(data, open, chooseModel) }], empty: "État indisponible.", action: ["Ouvrir les ressources", () => open("resources")] },
+    models: { label: "Modèles", detail: "Ce qui réfléchit, et l’endroit où il tourne.", sections: [{ title: "", nodes: engineNodes(data, open, chooseModel) }], empty: "État indisponible.", action: ["Ouvrir les ressources", () => open("resources")] },
     agents: {
-      label: "Agents et équipes", detail: "Les spécialistes que Valko peut appeler.", sections: agentSections(data, open), summary: data.agents ? "" : "Indisponible",
+      label: "Agents", detail: "Les spécialistes que Valko peut appeler.", sections: agentSections(data, open), summary: data.agents ? "" : "Indisponible",
       empty: data.agents ? "Valko Assistant répond seul pour l’instant." : "Agents indisponibles.",
       action: data.agents?.length ? ["Ouvrir l’organisation", () => open("organization")] : ["Créer un agent", () => open("organization", null)]
     },
@@ -226,7 +254,7 @@ function readParts(data, open, chooseModel) {
     voice: { label: "Voix", detail: "Parler à Valko et l’entendre répondre.", sections: [{ title: "", nodes: services.voice }], action: ["Régler la voix", () => open("settings", "voice-status")] }
   };
   for (const part of Object.values(parts)) {
-    part.nodes = part.sections.flatMap((section) => section.nodes);
+    part.nodes = [...new Set(part.sections.flatMap((section) => section.nodes))];
     const total = (tone) => part.nodes.filter((node) => node.tone === tone).length;
     const [ask, bad, ok] = [total("ask"), total("bad"), total("ok")];
     part.tone = ask ? "ask" : bad ? "bad" : ok ? "ok" : "off";
@@ -237,74 +265,138 @@ function readParts(data, open, chooseModel) {
 
 export function initBodyView({ open, chooseModel, decide, scope, isActive, isBusy }) {
   const map = byId("body-map");
+  const desk = byId("body-desk");
   const detail = byId("body-detail");
   const core = byId("body-core");
   let parts = {};
-  let nucleus = null;
+  // Every element by its key, "core" included.
+  let nodes = new Map();
+  let links = [];
+  let places = new Map();
+  // Either the key of an element, or the name of a part.
   let selected = null;
-  let child = null;
+  let part = null;
   let ticket = 0;
   let drawn = "";
-  let agents = [];
+  let data = {};
 
-  const stands = new Map(Object.entries(places).map(([id, place]) => {
-    const item = button("", "body-part", () => select(id));
-    const [name, state] = [make("strong"), make("span")];
-    item.append(icon(place.icon), make("i"), name, state);
-    item.dataset.key = id;
-    item.style.left = place.x * 100 + "%";
-    map.append(item);
-    return [id, { item, name, state }];
-  }));
+  const scene = createNetwork(map, { isBusy, layout, chosen: () => (part ? [] : segments(links.filter((link) => link.includes(selected)))) });
 
-  const scene = createScene(map, {
-    isBusy,
-    spots: () => Object.entries(places).map(([id, place]) => ({
-      x: place.x, y: place.y, selected: selected === id, waiting: parts[id]?.tone === "ask",
-      // Past twelve lights the pedestal is unreadable: what needs attention comes first.
-      tones: (parts[id]?.nodes || []).map((node) => node.tone).sort((a, b) => urgency.indexOf(a) - urgency.indexOf(b)).slice(0, 12)
-    })),
-    onLayout({ height, small, step, core: { x, y, size } }) {
-      for (const [id, { item }] of stands) {
-        item.style.top = places[id].y * height - (small ? 26 : 34) - step * .62 + "px";
-        item.style.setProperty("--stand", step * 1.62 + "px");
+  function segments(pairs) {
+    return pairs.map(([from, to]) => [places.get(from), places.get(to)]).filter(([a, b]) => a && b)
+      .map(([a, b]) => ({ x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
+  }
+
+  const onScene = () => [...map.querySelectorAll(".body-node")];
+
+  function layout({ width, height }) {
+    const center = { x: width / 2, y: height / 2 };
+    const [rx, ry] = [width / 2 - (width < 560 ? 10 : 34), height / 2 - 30];
+    places = new Map([["core", center]]);
+    const items = onScene();
+    rings.forEach((ring, level) => {
+      const mine = items.filter((item) => Number(item.dataset.ring) === level);
+      // The same distance between neighbours along the ellipse, not the same angle.
+      const steps = Array.from({ length: 361 }, (_, index) => ring.start + index / 360 * TURN);
+      const lengths = [0];
+      for (let index = 1; index < steps.length; index += 1) {
+        lengths.push(lengths[index - 1] + Math.hypot((Math.cos(steps[index]) - Math.cos(steps[index - 1])) * rx, (Math.sin(steps[index]) - Math.sin(steps[index - 1])) * ry));
       }
-      core.style.left = x + "px";
-      core.style.top = y + "px";
-      core.style.width = size * 2.1 + "px";
-      core.style.height = size * 1.7 + "px";
-    }
-  });
+      mine.forEach((item, index) => {
+        const wanted = index / mine.length * lengths[360];
+        const angle = steps[lengths.findIndex((length) => length >= wanted)];
+        // One out of two stands slightly closer, so that the names do not touch.
+        const reach = ring.reach - (mine.length > 7 && index % 2 ? .13 : 0);
+        const place = { x: center.x + Math.cos(angle) * reach * rx, y: center.y + Math.sin(angle) * reach * ry - 6 };
+        places.set(item.dataset.key, place);
+        item.style.left = place.x + "px";
+        item.style.top = place.y + "px";
+      });
+    });
+    core.style.left = center.x + "px";
+    core.style.top = center.y + "px";
+    return { core: center, nodes: [...places.values()], links: segments(links) };
+  }
 
-  function select(id, node = null) {
-    const moved = selected !== id;
-    selected = id;
-    child = node;
-    renderSelection(moved);
+  function drawNodes() {
+    onScene().forEach((item) => item.remove());
+    rings.forEach((ring, level) => {
+      const shown = ring.parts.flatMap((id) => parts[id].nodes).filter((node) => !node.list);
+      // Past this number the names cover each other: the desk still lists everything.
+      for (const node of shown.slice(0, MAX_ON_RING)) {
+        const item = button("", "body-node " + node.tone, () => select(node.key));
+        item.append(make("i"), make("span", "", node.label));
+        item.style.setProperty("--size", (node.size || (node.team ? 30 : level === 1 ? 26 : 22)) + "px");
+        item.dataset.ring = level;
+        item.dataset.key = node.key;
+        item.setAttribute("aria-label", node.label + ", " + node.state);
+        map.append(item);
+      }
+    });
+  }
+
+  // A link is kept once, whichever side declares it.
+  function readLinks() {
+    const found = new Map();
+    for (const node of nodes.values()) {
+      for (const target of node.links || []) {
+        if (target !== node.key && nodes.has(target)) found.set([node.key, target].sort().join("|"), [node.key, target]);
+      }
+    }
+    return [...found.values()];
+  }
+
+  const neighbours = (key) => links.filter((link) => link.includes(key)).map(([from, to]) => (from === key ? to : from));
+  const partOf = (key) => Object.keys(parts).find((id) => parts[id].nodes.some((node) => node.key === key));
+
+  function select(key) {
+    selected = key;
+    part = null;
+    renderSelection();
     // On a narrow screen the details are below the scene.
     if (window.matchMedia("(max-width: 1180px)").matches) detail.scrollIntoView({ block: "nearest" });
   }
 
-  function renderSelection(repaint = true) {
-    core.setAttribute("aria-pressed", String(selected === "core"));
-    for (const [id, { item }] of stands) item.setAttribute("aria-pressed", String(selected === id));
-    const part = parts[selected];
-    const node = part?.nodes.find((item) => item.key === child);
-    if (!node) child = null;
-    if (node) renderNode(node, part);
-    else if (part) renderPart(part);
-    else renderNode(nucleus);
-    if (repaint) scene.paint();
+  function selectPart(id) {
+    part = id;
+    renderSelection();
+    if (window.matchMedia("(max-width: 1180px)").matches) detail.scrollIntoView({ block: "nearest" });
   }
 
-  function renderPart(part) {
-    detail.replaceChildren(make("h2", "", part.label), make("p", "body-about", part.detail));
-    for (const section of part.sections) {
+  function renderSelection() {
+    if (!part && !nodes.has(selected)) selected = "core";
+    const near = part ? parts[part].nodes.map((node) => node.key) : [selected, ...neighbours(selected)];
+    const everything = !part && selected === "core";
+    core.setAttribute("aria-pressed", String(everything));
+    for (const item of onScene()) {
+      item.classList.toggle("near", near.includes(item.dataset.key));
+      item.classList.toggle("dim", !everything && !near.includes(item.dataset.key));
+      item.setAttribute("aria-pressed", String(!part && item.dataset.key === selected));
+    }
+    const current = part || partOf(selected);
+    for (const item of desk.children) item.setAttribute("aria-pressed", String(item.dataset.key === current));
+    if (part) renderPart(parts[part]);
+    else renderNode(nodes.get(selected));
+    scene.choose();
+  }
+
+  function renderDesk() {
+    desk.replaceChildren(...Object.entries(parts).map(([id, { label, state, tone }]) => {
+      const item = button("", "", () => selectPart(id));
+      item.append(make("span", "", label), make("strong", tone === "ask" || tone === "bad" ? tones[tone] : "", state));
+      item.dataset.key = id;
+      return item;
+    }));
+  }
+
+  function renderPart(shown) {
+    detail.replaceChildren(make("h2", "", shown.label), make("p", "body-about", shown.detail));
+    for (const section of shown.sections) {
       if (section.title) detail.append(make("h3", "", section.title));
-      const list = make("div", "body-nodes");
+      const list = make("div", "body-items");
       list.append(...section.nodes.map((node) => {
-        const item = button("", "body-node", () => {
-          select(selected, node.key);
+        const item = button("", "body-item", () => {
+          select(node.key);
           detail.querySelector("button").focus();
         });
         const text = make("span");
@@ -315,17 +407,83 @@ export function initBodyView({ open, chooseModel, decide, scope, isActive, isBus
       }));
       detail.append(list);
     }
-    if (!part.nodes.length) detail.append(emptyNote(part.empty || "Rien à afficher."));
-    detail.append(button(part.action[0], "secondary-button body-action", part.action[1]));
+    if (!shown.nodes.length) detail.append(emptyNote(shown.empty || "Rien à afficher."));
+    detail.append(button(shown.action[0], "secondary-button body-action", shown.action[1]));
   }
 
-  function renderNode(node, part) {
+  async function save(control, action, message) {
+    control.disabled = true;
+    try {
+      await action();
+      toast(message);
+      await refresh();
+    } catch (error) {
+      toast(error.message, true);
+      control.disabled = false;
+    }
+  }
+
+  // The saved list is read again first: another screen may have changed it meanwhile.
+  function roleEditor({ id, value }) {
+    const form = make("form", "body-edit");
+    const label = make("label", "", "Rôle");
+    const input = make("input");
+    input.maxLength = 120;
+    input.value = value;
+    input.required = true;
+    label.append(input);
+    const submit = make("button", "primary-button", "Enregistrer le rôle");
+    form.append(label, submit);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      save(submit, async () => {
+        const agents = (await api.agentProfiles()).agents || [];
+        if (!agents.some((agent) => agent.id === id)) throw new Error("Cet agent n’existe plus.");
+        await api.saveAgentProfiles(agents.map((agent) => (agent.id === id ? { ...agent, role: input.value.trim() } : agent)));
+      }, "Rôle enregistré. Il s’applique dès la prochaine demande.");
+    });
+    return form;
+  }
+
+  function teamEditor({ pole, id, members }) {
+    const form = make("form", "body-edit");
+    const group = make("fieldset", "tool-choice");
+    group.append(make("legend", "", "Composition"));
+    const known = [{ id: ASSISTANT, name: "Valko Assistant" }, ...(data.agents || [])];
+    // A member that no longer exists stays listed, so that saving does not drop it silently.
+    for (const lost of members.filter((member) => !known.some((agent) => agent.id === member))) known.push({ id: lost, name: lost + " (introuvable)" });
+    for (const agent of known) {
+      const line = make("label", "checkbox-line");
+      const box = make("input");
+      box.type = "checkbox";
+      box.value = agent.id;
+      box.checked = members.includes(agent.id);
+      line.append(box, agent.name);
+      group.append(line);
+    }
+    const submit = make("button", "primary-button", "Enregistrer l’équipe");
+    form.append(group, submit);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const chosen = [...group.querySelectorAll("input:checked")].map((box) => box.value);
+      save(submit, async () => {
+        const { poles } = await api.organization();
+        const team = poles.find((item) => item.id === pole)?.teams?.find((item) => item.id === id);
+        if (!team) throw new Error("Cette équipe n’existe plus.");
+        team.agent_ids = chosen;
+        await api.saveOrganization(poles);
+      }, "Équipe enregistrée.");
+    });
+    return form;
+  }
+
+  function renderNode(node) {
     detail.replaceChildren();
-    if (part) {
-      detail.append(button("Retour : " + part.label, "quiet-button body-back", () => {
-        const key = child;
-        select(selected);
-        [...detail.querySelectorAll("[data-key]")].find((item) => item.dataset.key === key)?.focus();
+    const home = partOf(node.key);
+    if (home) {
+      detail.append(button("Voir tout : " + parts[home].label, "quiet-button body-back", () => {
+        selectPart(home);
+        [...detail.querySelectorAll("[data-key]")].find((item) => item.dataset.key === node.key)?.focus();
       }));
     }
     detail.append(make("h2", "", node.label), make("span", "badge " + (tones[node.tone] || ""), node.state), make("p", "body-about", node.detail));
@@ -336,8 +494,10 @@ export function initBodyView({ open, chooseModel, decide, scope, isActive, isBus
       facts.append(row);
     }
     if (node.facts.length) detail.append(facts);
+    if (node.role) detail.append(roleEditor(node.role));
+    if (node.team) detail.append(teamEditor(node.team));
     for (const item of node.approvals || []) {
-      const { who, wish } = describeApproval(item, agents);
+      const { who, wish } = describeApproval(item, data.agents);
       const card = make("div", "request-card");
       const actions = make("div", "form-actions");
       const answer = async (approve) => { if (await decide(item, approve)) refresh(); };
@@ -345,42 +505,48 @@ export function initBodyView({ open, chooseModel, decide, scope, isActive, isBus
       card.append(make("strong", "", wish), make("p", "", "Demandé par " + who + (isToday(item.created_at) ? " à " + clock(item.created_at) : " le " + formatDate(item.created_at)) + "."), actions);
       detail.append(card);
     }
+    const around = neighbours(node.key);
+    detail.append(make("h3", "", around.length ? "Connexions" : "Aucune connexion pour l’instant"));
+    const list = make("div", "body-links");
+    list.append(...around.map((key) => button(nodes.get(key).label, "", () => select(key))));
+    detail.append(list);
     for (const [label, run] of node.actions) detail.append(button(label, "secondary-button body-action", run));
   }
 
-  function render(data) {
-    agents = data.agents || [];
+  function render() {
     parts = readParts(data, open, chooseModel);
     const ready = data.system?.engine.ready;
     const model = modelsInMemory(data.system)[0];
-    nucleus = {
+    const nucleus = {
       key: "core", label: "Noyau de Valko", tone: ready ? "ok" : "bad", state: !data.system ? "Ne répond pas" : !ready ? "Moteur manquant" : isBusy() ? "Traite votre demande" : "Prêt",
       detail: "Choisit l’agent, le modèle et les étapes de chaque demande, dans la limite de vos permissions.",
       facts: [["Agent par défaut", "Valko Assistant"], ["Modèle en mémoire", model?.name || "Aucun"], ["Version", data.system?.version || "Inconnue"]],
       approvals: (data.approvals || []).filter((item) => item.subject_id === ASSISTANT), actions: [["Ouvrir la conversation", () => open("chat")]]
     };
     core.setAttribute("aria-label", "Noyau de Valko, " + nucleus.state);
-    for (const [id, { name, state }] of stands) {
-      name.textContent = parts[id].label;
-      state.textContent = parts[id].state;
-      state.className = tones[parts[id].tone];
-    }
-    if (!selected) selected = nucleus.approvals.length ? "core" : parts.agents.tone === "ask" ? "agents" : "core";
+    nodes = new Map([nucleus, ...Object.values(parts).flatMap((item) => item.nodes)].map((node) => [node.key, node]));
+    links = readLinks();
+    drawNodes();
+    renderDesk();
+    if (!selected) selected = Object.values(parts.agents.nodes).find((node) => node.tone === "ask")?.key || "core";
     renderSelection();
+    scene.paint();
   }
 
   async function refresh() {
     const current = ++ticket;
-    const data = await readBody(scope());
+    const read = await readBody(scope());
     if (current !== ticket || !isActive()) return;
     // The memory of the PC changes at each reading and is not shown here.
-    const signature = JSON.stringify([{ ...data, system: { ...data.system, memory: null } }, isBusy()]);
-    if (signature === drawn) return;
+    const signature = JSON.stringify([{ ...read, system: { ...read.system, memory: null } }, isBusy()]);
+    // Someone typing a role keeps their text: the next reading will redraw.
+    if (signature === drawn || detail.querySelector("input:focus")) return;
     drawn = signature;
-    const focused = detail.contains(document.activeElement) ? document.activeElement : null;
-    const [key, label] = [focused?.dataset.key, focused?.textContent];
-    render(data);
-    if (focused) [...detail.querySelectorAll("button")].find((item) => (key ? item.dataset.key === key : item.textContent === label))?.focus();
+    data = read;
+    const focused = document.activeElement;
+    const [holder, key, label] = [[detail, map, desk].find((box) => box.contains(focused)), focused?.dataset.key, focused?.textContent];
+    render();
+    if (holder) [...holder.querySelectorAll("button")].find((item) => (key ? item.dataset.key === key : item.textContent === label))?.focus({ preventScroll: true });
   }
 
   core.addEventListener("click", () => select("core"));

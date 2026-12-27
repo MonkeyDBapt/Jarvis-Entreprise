@@ -1,11 +1,14 @@
 import { api } from "../api.js";
 import { renderMarkdown } from "../markdown.js";
 import { speak, stopSpeech } from "../speech.js";
-import { setMotion, watchMotion } from "../scene.js";
-import { button, byId, confirmAction, make, setStatus, toast } from "../ui.js";
+import { ASSISTANT, assistantTools, clock, gigabytes, isToday } from "../overview.js";
+import { motionWanted, setMotion, watchMotion } from "../scene.js";
+import { button, byId, confirmAction, emptyNote, formatDate, icon, listItem, make, plural, setStatus, toast } from "../ui.js";
+import { toolState } from "./security.js";
 
 const PREF_KEY = "jarvis-interaction-preferences";
 const VOICE_KEY = "jarvis-voice";
+const toolIcons = { terminal: "terminal", file: "doc", browser: "globe", code_execution: "bolt" };
 // Hermes can take long to download on a slow connection.
 const UPDATE_LIMIT = 40 * 60 * 1000;
 let speakResponses = localStorage.getItem("jarvis-speak-responses") === "true";
@@ -19,7 +22,11 @@ export function getPreferences() {
   };
 }
 
-export function initSettingsView() {
+function setSwitch(node, active) {
+  node.setAttribute("aria-checked", String(active));
+}
+
+export function initSettingsView({ security, reloadModels, stopAnswer, isBusy }) {
   function loadPreferences() {
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(PREF_KEY) || "{}"); } catch {}
@@ -33,19 +40,162 @@ export function initSettingsView() {
 
   function loadTheme() {
     const select = byId("pref-theme");
-    const root = document.documentElement;
-    select.value = root.dataset.theme || "auto";
+    const saved = localStorage.getItem("jarvis-theme");
+    select.value = ["light", "auto"].includes(saved) ? saved : "dark";
     select.addEventListener("change", () => {
-      if (select.value === "auto") delete root.dataset.theme;
-      else root.dataset.theme = select.value;
       localStorage.setItem("jarvis-theme", select.value);
+      window.dispatchEvent(new Event("valko-theme"));
     });
   }
 
   function loadMotion() {
-    const select = byId("pref-motion");
-    watchMotion((active) => { select.value = active ? "on" : "off"; });
-    select.addEventListener("change", () => setMotion(select.value === "on"));
+    const control = byId("pref-motion");
+    watchMotion((active) => setSwitch(control, active));
+    control.addEventListener("click", () => setMotion(!motionWanted()));
+  }
+
+  function line(label, state, tone, share) {
+    const row = make("div", "config-line");
+    row.append(make("span", "", label), make("span", "online " + tone, state));
+    if (share !== undefined) {
+      const bar = make("i");
+      bar.style.setProperty("--share", Math.round(share * 100) + "%");
+      row.append(bar);
+    }
+    return row;
+  }
+
+  // One word for the whole, then the state of each part. Unknown stays unknown.
+  function renderState({ system, approvals }) {
+    const { engine, ollama, memory } = system || {};
+    const [title, note, tone] = !system ? ["État inconnu", "Le serveur ne donne pas son état.", "warn"]
+      : !engine.ready ? ["Moteur absent", "Hermes n’est pas installé : Valko ne peut pas répondre.", "bad"]
+      : !ollama.reachable ? ["Ollama ne répond pas", "Ouvrez Ollama pour utiliser un modèle local.", "warn"]
+      : approvals?.length ? ["Accord attendu", plural(approvals.length, "demande attend votre décision", "demandes attendent votre décision") + ".", "warn"]
+      : ["Tout fonctionne", "Le moteur et les modèles locaux répondent.", ""];
+    byId("config-orb").className = "orb " + tone;
+    byId("config-state").textContent = title;
+    byId("config-note").textContent = note;
+    if (!system) {
+      byId("config-services").replaceChildren(emptyNote("Indisponible."));
+      return;
+    }
+    const rows = [
+      line("Moteur Hermes", engine.ready ? "Prêt" : "Absent", engine.ready ? "" : "bad"),
+      line("Ollama", ollama.reachable ? "Connecté" : "Ne répond pas", ollama.reachable ? "" : "warn"),
+      line("Voix naturelle", localVoice ? "Prête" : "Non installée", localVoice ? "" : "off")
+    ];
+    if (memory) rows.push(line("Mémoire du PC", gigabytes(memory.used) + " sur " + gigabytes(memory.total), memory.used / memory.total >= .85 ? "warn" : "off", memory.used / memory.total));
+    byId("config-services").replaceChildren(...rows);
+  }
+
+  async function changeModels(action, message) {
+    try {
+      await action();
+      await Promise.all([refreshOverview(), reloadModels()]);
+      setStatus("model-status", message);
+    } catch (error) {
+      setStatus("model-status", error.message, true);
+    }
+  }
+
+  // The declared models, then those Ollama has and that Valko does not offer yet.
+  function renderModels({ models, system }) {
+    const holder = byId("config-models");
+    const ollama = system?.ollama || { reachable: false, models: [] };
+    const nodes = (models || []).map((model) => {
+      const local = !model.online && ollama.models.find((item) => item.name === model.model_id);
+      const missing = model.provider === "ollama" && ollama.reachable && !local;
+      const [badge, tone] = missing ? ["Introuvable", "bad"] : model.online ? ["En ligne", "warn"] : local ? [local.loaded ? "En mémoire" : "Installé", local.loaded ? "good" : ""] : ["État inconnu", ""];
+      return listItem({
+        title: model.name, badge, tone,
+        lines: [model.provider + (local?.size ? ", " + gigabytes(local.size) : ""), model.online && "Vos messages sortent de ce PC avec ce modèle."],
+        actions: [button("Retirer", "danger-button", async () => {
+          if (!await confirmAction({ title: "Retirer « " + model.name + " » de la liste ?", text: "Le modèle reste installé. Seule la liste de Valko change.", action: "Retirer", danger: true })) return;
+          await changeModels(() => api.removeModel(model.id), "Modèle retiré : " + model.name + ".");
+        })]
+      });
+    });
+    const known = new Set((models || []).filter((model) => !model.online).map((model) => model.model_id));
+    for (const model of ollama.models.filter((item) => !known.has(item.name))) {
+      nodes.push(listItem({
+        title: model.name, badge: "Non proposé",
+        lines: ["Installé dans Ollama" + (model.size ? ", " + gigabytes(model.size) : "")],
+        actions: [button("Ajouter", "secondary-button", () => changeModels(() => api.addModel(model.name), "Modèle ajouté : " + model.name + "."))]
+      }));
+    }
+    holder.replaceChildren(...nodes);
+    if (!nodes.length) holder.append(emptyNote(models ? "Aucun modèle. Installez-en un avec Ollama : il apparaîtra ici." : "Liste des modèles indisponible."));
+  }
+
+  function renderAccess({ grants, approvals }) {
+    byId("config-grants").textContent = grants ? grants.length : "?";
+    byId("config-waiting").textContent = approvals ? approvals.length : "?";
+    const holder = byId("config-tools");
+    if (!grants) {
+      holder.replaceChildren(emptyNote("Accès indisponibles."));
+      return;
+    }
+    holder.replaceChildren(...assistantTools.map((tool) => {
+      const { open, until } = toolState(tool, grants);
+      const row = make("div", "switch-row");
+      const text = make("span");
+      text.append(make("strong", "", tool.label), make("small", "", !open ? tool.detail : until ? "Ouvert jusqu’" + (isToday(until) ? "à " + clock(until) : "au " + formatDate(until)) : "Ouvert sans limite de durée"));
+      const control = button("", "switch", async () => {
+        await security.changeTool(tool, !open, 3600);
+        await refreshOverview();
+      });
+      control.setAttribute("role", "switch");
+      control.setAttribute("aria-label", tool.label);
+      setSwitch(control, open);
+      row.append(icon(toolIcons[tool.id]), text, control);
+      return row;
+    }));
+  }
+
+  async function refreshOverview() {
+    const readings = await Promise.allSettled([api.system(), api.models(), api.grants(), api.approvals()]);
+    const [system, models, grants, approvals] = readings.map((reading) => reading.value);
+    const data = { system, models: models?.models, grants: grants?.grants, approvals: approvals?.approvals };
+    renderState(data);
+    renderModels(data);
+    renderAccess(data);
+  }
+
+  // Everything that acts on its own stops. Each part is tried, even when another one fails.
+  async function stopAll() {
+    if (!await confirmAction({
+      title: "Tout arrêter ?",
+      text: "La réponse et les missions en cours s’arrêtent, les tâches planifiées passent en pause et les accès de l’assistant se ferment. Rien n’est supprimé.",
+      action: "Tout arrêter", danger: true
+    })) return;
+    const control = byId("stop-all");
+    control.disabled = true;
+    setStatus("stop-status", "Arrêt en cours…");
+    const answer = isBusy();
+    const done = { missions: 0, tasks: 0, grants: 0 };
+    let failures = 0;
+    const each = async (name, read, act) => {
+      try {
+        const results = await Promise.allSettled((await read()).map(act));
+        done[name] = results.filter((result) => result.status === "fulfilled").length;
+        failures += results.length - done[name];
+      } catch {
+        failures += 1;
+      }
+    };
+    // The tasks first: none may start while the rest is being stopped.
+    await each("tasks", async () => (await api.tasks()).tasks.filter((task) => ["active", "running"].includes(task.status)), (task) => api.changeTask(task.id, "pause"));
+    if (answer) await stopAnswer();
+    await each("missions", async () => (await api.missions(500)).missions.filter((mission) => ["pending", "running", "waiting_approval", "waiting_reconciliation"].includes(mission.status)), (mission) => api.cancelMission(mission.id));
+    await each("grants", async () => (await api.grants()).grants.filter((grant) => grant.subject_id === ASSISTANT), (grant) => api.revokeGrant(grant));
+    const report = [
+      answer && "réponse arrêtée", done.missions && plural(done.missions, "mission arrêtée", "missions arrêtées"),
+      done.tasks && plural(done.tasks, "tâche en pause", "tâches en pause"), done.grants && plural(done.grants, "accès fermé", "accès fermés")
+    ].filter(Boolean).join(", ");
+    setStatus("stop-status", failures ? plural(failures, "élément n’a pas pu être arrêté", "éléments n’ont pas pu être arrêtés") + (report ? ". Fait : " + report + "." : ".") : report ? "Fait : " + report + "." : "Rien n’était en cours.", failures > 0);
+    control.disabled = false;
+    await refreshOverview();
   }
 
   async function refreshVoice() {
@@ -180,11 +330,11 @@ export function initSettingsView() {
   }
 
   function updateVoiceButton() {
-    byId("voice-toggle").textContent = speakResponses ? "Lecture à voix haute activée" : "Lire les réponses à voix haute";
-    byId("voice-toggle").setAttribute("aria-pressed", String(speakResponses));
+    setSwitch(byId("voice-toggle"), speakResponses);
     byId("voice-toggle").disabled = !localVoice && !("speechSynthesis" in window);
   }
 
+  byId("stop-all").addEventListener("click", stopAll);
   byId("update-check").addEventListener("click", checkUpdates);
   byId("aura").addEventListener("click", stopSpeech);
   byId("voice-choice").addEventListener("change", () => localStorage.setItem(VOICE_KEY, byId("voice-choice").value));
@@ -211,7 +361,10 @@ export function initSettingsView() {
 
   return {
     getPreferences,
-    refresh: refreshVoice,
+    async refresh() {
+      await refreshVoice();
+      await refreshOverview();
+    },
     speak(text) {
       if (!speakResponses || !text) return;
       speak(text, voiceOptions()).catch((error) => toast("Valko n’a pas pu lire sa réponse : " + error.message, true));

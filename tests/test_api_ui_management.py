@@ -11,6 +11,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from jarvis.interfaces.api import ApiApplication, create_server
+from jarvis.missions.manager import MissionStepSpec
 
 
 class LocalManagementApiTests(unittest.TestCase):
@@ -82,6 +83,56 @@ class LocalManagementApiTests(unittest.TestCase):
         for path in ("/v1/services", "/v1/system", "/v1/updates"):
             status, _, _ = self.request(path, origin="http://example.invalid")
             self.assertEqual(status, 403)
+
+    def test_models_installed_in_ollama_can_be_added_and_removed(self) -> None:
+        registry = os.path.join(self.temp_dir.name, "models.json")
+        with patch.dict(os.environ, {"JARVIS_MODELS_CONFIG": registry}), \
+                patch("jarvis.interfaces.api.find_ollama_model", side_effect=lambda name, urls: "http://127.0.0.1:11434" if name == "qwen3.5:2b" else None):
+            status, _, body = self.request("/v1/models", method="POST", body={"name": "qwen3.5:2b"}, origin=self.origin)
+            self.assertEqual(status, 200, body.decode("utf-8"))
+            self.assertEqual([model["model_id"] for model in json.loads(body)["models"]], ["qwen3.5:2b"])
+            # Adding it twice changes nothing.
+            status, _, body = self.request("/v1/models", method="POST", body={"name": "qwen3.5:2b"}, origin=self.origin)
+            models = json.loads(body)["models"]
+            self.assertEqual(len(models), 1)
+
+            status, _, _ = self.request("/v1/models", method="POST", body={"name": "absent:1b"}, origin=self.origin)
+            self.assertEqual(status, 400)
+            status, _, _ = self.request("/v1/models", method="POST", body={"name": "qwen3.5:2b"}, origin="http://example.invalid")
+            self.assertEqual(status, 403)
+
+            path = "/v1/models/" + models[0]["id"]
+            status, _, body = self.request(path, method="DELETE", origin=self.origin)
+            self.assertEqual(status, 200, body.decode("utf-8"))
+            self.assertEqual(json.loads(body)["models"], [])
+            status, _, _ = self.request(path, method="DELETE", origin=self.origin)
+            self.assertEqual(status, 404)
+
+    def test_an_invalid_model_registry_is_never_rewritten(self) -> None:
+        registry = os.path.join(self.temp_dir.name, "models.json")
+        with open(registry, "w", encoding="utf-8") as handle:
+            handle.write('{"models": "broken"}')
+        with patch.dict(os.environ, {"JARVIS_MODELS_CONFIG": registry}), \
+                patch("jarvis.interfaces.api.find_ollama_model", return_value="http://127.0.0.1:11434"):
+            status, _, _ = self.request("/v1/models", method="POST", body={"name": "qwen3.5:2b"}, origin=self.origin)
+        self.assertEqual(status, 400)
+        with open(registry, encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), '{"models": "broken"}')
+
+    def test_mission_detail_gives_the_result_of_each_step(self) -> None:
+        manager = self.application._runtime_services.mission_manager
+        steps = [MissionStepSpec(id=str(index), objective="Étape", prompt="Étape") for index in range(2)]
+        mission = manager.create_mission("Objectif", steps, owner_id="local-owner")
+        manager.claim_mission(mission.id, "test", lease_seconds=60)
+        manager.start_step(mission.id, "0", "test")
+        manager.complete_step(mission.id, "0", "test", {"result_excerpt": "Sept étapes trouvées.", "truncated": False})
+        status, _, body = self.request("/v1/missions/" + mission.id, origin=self.origin)
+        self.assertEqual(status, 200, body.decode("utf-8"))
+        described = json.loads(body)["steps"]
+        self.assertEqual([step["result"] for step in described], ["Sept étapes trouvées.", None])
+        self.assertFalse(described[0]["result_truncated"])
+        status, _, body = self.request("/v1/missions", origin=self.origin)
+        self.assertNotIn("result", json.loads(body)["missions"][0]["steps"][0])
 
     def test_system_status_describes_the_computer_without_exposing_paths(self) -> None:
         with patch("jarvis.interfaces.api.ollama_status", return_value={"reachable": False, "models": []}) as ollama:

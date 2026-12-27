@@ -94,6 +94,12 @@ export const api = {
   models() {
     return request("/v1/models");
   },
+  addModel(name) {
+    return request("/v1/models", json("POST", { name }));
+  },
+  removeModel(id) {
+    return request("/v1/models/" + encodeURIComponent(id), { method: "DELETE" });
+  },
   agents() {
     return request("/v1/agents");
   },

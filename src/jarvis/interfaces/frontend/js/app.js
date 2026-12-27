@@ -1,5 +1,7 @@
 import { api } from "./api.js";
 import { pulseAura, setAura, setListening } from "./aura.js";
+import { curve, gauge } from "./charts.js";
+import { clock, gigabytes, isToday, shorten } from "./overview.js";
 import { stopSpeech } from "./speech.js";
 import { renderMarkdown } from "./markdown.js";
 import { byId, make, button, plural, toast } from "./ui.js";
@@ -17,16 +19,18 @@ import { initTasksView } from "./views/tasks.js";
 const viewInfo = {
   home: ["Accueil", ""],
   chat: ["Conversation", ""],
-  body: ["Corps", "Tout ce qui compose Valko et son état réel. Cliquez sur un élément pour voir son détail."],
-  missions: ["Missions", "Les demandes découpées en étapes et celles que Valko envoie à l’heure prévue."],
-  organization: ["Organisation", "Les pôles, les équipes et vos agents. Appartenir à une équipe ne donne aucune permission."],
-  memory: ["Mémoire", "Ce que vous avez demandé à Valko de retenir. Chaque point est un souvenir."],
-  resources: ["Ressources", "Ce que Valko connaît. Figurer au catalogue n’autorise pas l’exécution."],
-  security: ["Sécurité", "Tout est refusé par défaut. Vous seul accordez les droits."],
-  settings: ["Paramètres", "Vos préférences sur cet ordinateur."]
+  body: ["Corps", "Tout ce qui compose Valko, son état réel et ses connexions. Cliquez sur un élément."],
+  missions: ["Missions", "Le planning des demandes découpées en étapes et des tâches à heure fixe."],
+  organization: ["Agents et équipes", "Les pôles, les équipes et vos agents. Appartenir à une équipe ne donne aucune permission."],
+  memory: ["Mémoire", "Ce que vous avez demandé à Valko de retenir. Chaque globe est un souvenir."],
+  resources: ["Configuration", "Ce que Valko connaît. Figurer au catalogue n’autorise pas l’exécution."],
+  security: ["Configuration", "Tout est refusé par défaut. Vous seul accordez les droits."],
+  settings: ["Configuration", "Modèles, permissions et réglages de cet ordinateur."]
 };
 const DEFAULT_STATUS = "Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne.";
 const sessionStorageKey = "jarvis-session-id";
+const configViews = ["settings", "security", "resources"];
+const timesKey = "valko-answer-times";
 let currentView = "home";
 let sessionId = localStorage.getItem(sessionStorageKey) || newId();
 let sessions = [];
@@ -178,28 +182,58 @@ function openSession(id) {
   clearConversation();
   renderSessions();
   if (currentView !== "chat") switchView("chat");
-  closeMenu();
+  document.querySelector(".chat-list").classList.remove("open");
+  byId("chat-list-toggle").setAttribute("aria-expanded", "false");
 }
 
 function renderSessions() {
   const list = byId("session-list");
-  list.replaceChildren();
-  if (!sessions.length) {
-    list.append(make("p", "muted small", "Vos conversations apparaîtront ici."));
-    return;
-  }
-  for (const item of sessions) {
-    const id = item.session_id || item.id;
-    if (!id) continue;
-    const active = id === sessionId;
-    const row = button(item.title || item.name || "Conversation", "session-row" + (active ? " active" : ""), async () => {
-      openSession(id);
+  const query = byId("session-search").value.trim().toLowerCase();
+  const shown = sessions.filter((item) => item.session_id && String(item.title || "").toLowerCase().includes(query));
+  list.replaceChildren(...shown.map((item) => {
+    const title = item.title || "Conversation";
+    const active = item.session_id === sessionId;
+    const row = button("", "session-row" + (active ? " active" : ""), async () => {
+      openSession(item.session_id);
       await restoreSession();
     });
-    row.title = item.title || id;
+    const when = new Date(item.updated_at);
+    const date = Number.isNaN(when.getTime()) ? "" : isToday(when) ? clock(when) : when.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+    row.append(make("i", "", title.trim().charAt(0).toUpperCase()), make("strong", "", title),
+      make("span", "", [date, item.message_count && plural(item.message_count, "échange")].filter(Boolean).join(", ")));
+    row.title = title;
     if (active) row.setAttribute("aria-current", "true");
-    list.append(row);
+    return row;
+  }));
+  if (!shown.length) list.append(make("p", "muted small", sessions.length ? "Aucune conversation ne contient ces mots." : "Vos conversations apparaîtront ici."));
+  byId("chat-title").textContent = sessions.find((item) => item.session_id === sessionId)?.title || (pending?.sessionId === sessionId ? shorten(pending.text) : "Nouvelle conversation");
+}
+
+// How long each answer took on this PC. Kept in this browser only.
+function readTimes() {
+  try {
+    const times = JSON.parse(localStorage.getItem(timesKey) || "[]");
+    return Array.isArray(times) ? times.filter((time) => Number.isFinite(time) && time >= 0) : [];
+  } catch {
+    return [];
   }
+}
+
+function renderTimes() {
+  const times = readTimes();
+  const last = times[times.length - 1];
+  byId("chat-times-note").textContent = times.length ? "La dernière : " + last.toLocaleString("fr-FR") + " s" : "";
+  byId("chat-times").replaceChildren(times.length > 1
+    ? curve(times, ["#b14be8", "#3fc4f5"], "Durée des " + times.length + " dernières réponses, en secondes : " + times.join(", "))
+    : make("p", "muted small", "La courbe apparaîtra après deux réponses."));
+}
+
+async function renderPcMemory() {
+  let memory = null;
+  try { memory = (await api.system()).memory; } catch {}
+  const holder = byId("chat-memory");
+  if (memory) holder.replaceChildren(gauge(memory.used / memory.total, memory.used / memory.total >= .85), make("p", "", gigabytes(memory.used) + " sur " + gigabytes(memory.total)));
+  else holder.replaceChildren(make("p", "", "Indisponible"));
 }
 
 async function refreshSessions() {
@@ -301,6 +335,7 @@ async function showSteps(request) {
   const marks = { completed: "good", running: "active", failed: "bad", cancelled: "idle", pending: "idle" };
   byId("chat-steps").replaceChildren(...(mission.steps || []).map((step) => {
     const row = make("li");
+    row.title = step.objective || step.id;
     row.append(make("i", "mark " + (marks[step.status] ?? "warn")), make("span", "", step.objective || step.id));
     return row;
   }));
@@ -333,6 +368,7 @@ async function sendMessage(event) {
   pending = request;
   showPending();
   byId("chat-steps").replaceChildren();
+  renderSessions();
   const timer = window.setInterval(updatePending, 1000);
   const stepsTimer = window.setInterval(() => { if (!document.hidden) showSteps(request); }, 5000);
   updateSendButton();
@@ -365,6 +401,9 @@ async function sendMessage(event) {
     if (!result.success) throw new Error(result.error || "La requête n’a pas abouti.");
     const answer = result.payload?.response ?? result.payload?.text ?? "";
     pending = null;
+    localStorage.setItem(timesKey, JSON.stringify([...readTimes(), Math.round((Date.now() - request.startedAt) / 100) / 10].slice(-20)));
+    renderTimes();
+    renderPcMemory();
     setAura("");
     if (sessionId === request.sessionId) {
       hidePending();
@@ -426,19 +465,20 @@ async function refreshRuntime() {
 byId("boot-error").remove();
 
 const missionsView = initMissionsView();
-const tasksView = initTasksView({
-  openConversation: async (id) => {
-    openSession(id);
-    await restoreSession();
-  }
-});
+async function openConversation(id) {
+  openSession(id);
+  await restoreSession();
+}
+const tasksView = initTasksView({ openConversation });
 const organizationView = initOrganizationView();
 const resourcesView = initResourcesView();
 const securityView = initSecurityView();
-const memoryView = initMemoryView();
-const settingsView = initSettingsView();
+const memoryView = initMemoryView({ openConversation });
+const settingsView = initSettingsView({
+  security: securityView, reloadModels: loadModelsAndAgents, stopAnswer: stopRequest, isBusy: () => busy
+});
 const homeView = initHomeView({
-  open: openView, decide: decideOnce, scope: getMemoryScope, isActive: () => currentView === "home", isBusy: () => busy,
+  open: openView, decide: decideOnce, scope: getMemoryScope, isActive: () => currentView === "home",
   ask(text) {
     // A request already running keeps its conversation: the new text waits in the message box.
     if (!busy) openSession(newId());
@@ -473,13 +513,15 @@ async function decideOnce(item, approve) {
 
 // Opens a view on one of its elements: a mission, an agent to edit, or a part of the page.
 async function openView(view, target) {
-  if (view === "missions" && target) missionsView.select(target);
+  if (view === "missions" && typeof target === "string") missionsView.select(target);
   switchView(view);
+  if (view === "missions" && target?.newTask) tasksView.create();
   if (view === "organization" && target !== undefined) organizationView.edit(target);
   if (view === "memory" && target) memoryView.select(target);
   if ((view === "settings" || view === "security") && target) {
     // The lists above push the target down once they are filled.
     if (view === "security") await securityView.refresh();
+    else await settingsView.refresh();
     if (currentView === view) byId(target).closest(".surface").scrollIntoView({ block: "start" });
   }
 }
@@ -492,8 +534,10 @@ function switchView(view) {
     panel.classList.toggle("active", active);
     panel.hidden = !active;
   });
+  document.documentElement.dataset.screen = configViews.includes(view) ? "settings" : view;
   document.querySelectorAll("[data-view]").forEach((button) => {
-    const active = button.dataset.view === view;
+    // The three configuration screens share one entry in the navigation.
+    const active = button.dataset.view === view || (button.dataset.view === "settings" && button.classList.contains("nav-item") && configViews.includes(view));
     button.classList.toggle("active", active);
     if (active) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
@@ -516,6 +560,8 @@ function refreshCurrentView() {
   } else if (currentView === "chat") {
     refreshSessions();
     loadModelsAndAgents();
+    renderTimes();
+    renderPcMemory();
   } else if (currentView === "missions") {
     missionsView.refresh();
     tasksView.refresh();
@@ -535,7 +581,6 @@ function refreshCurrentView() {
 document.querySelectorAll("[data-view]").forEach((button) => {
   button.addEventListener("click", () => {
     switchView(button.dataset.view);
-    closeMenu();
   });
 });
 
@@ -561,40 +606,13 @@ byId("new-session").addEventListener("click", () => {
   setChatStatus(DEFAULT_STATUS);
   byId("message-input").focus();
 });
-byId("refresh-sessions").addEventListener("click", refreshSessions);
 byId("refresh-view").addEventListener("click", refreshCurrentView);
 
-const shell = document.querySelector(".app-shell");
-const collapsedKey = "jarvis-sidebar-collapsed";
-
-function setCollapsed(collapsed) {
-  shell.classList.toggle("sidebar-collapsed", collapsed);
-  const toggle = byId("sidebar-toggle");
-  toggle.setAttribute("aria-expanded", String(!collapsed));
-  toggle.setAttribute("aria-label", collapsed ? "Agrandir la navigation" : "Réduire la navigation");
-}
-
-function closeMenu() {
-  shell.classList.remove("menu-visible");
-}
-
-setCollapsed(localStorage.getItem(collapsedKey) === "true");
-byId("sidebar-toggle").addEventListener("click", () => {
-  const collapsed = !shell.classList.contains("sidebar-collapsed");
-  localStorage.setItem(collapsedKey, String(collapsed));
-  setCollapsed(collapsed);
+byId("chat-list-toggle").addEventListener("click", () => {
+  const visible = document.querySelector(".chat-list").classList.toggle("open");
+  byId("chat-list-toggle").setAttribute("aria-expanded", String(visible));
 });
-byId("menu-open").addEventListener("click", () => {
-  shell.classList.add("menu-visible");
-  byId("new-session").focus();
-});
-byId("sidebar-scrim").addEventListener("click", closeMenu);
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && shell.classList.contains("menu-visible")) {
-    closeMenu();
-    byId("menu-open").focus();
-  }
-});
+byId("session-search").addEventListener("input", renderSessions);
 
 // The message box grows with its content, up to the height set in the stylesheet.
 function fitComposer() {

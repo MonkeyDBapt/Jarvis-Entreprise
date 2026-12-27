@@ -1,16 +1,18 @@
 import { api } from "../api.js";
-import { drawBrain, fitCanvas, halo, neon } from "../scene.js";
-import { button, byId, confirmAction, emptyNote, listItem, make, plural, setStatus } from "../ui.js";
+import { shorten } from "../overview.js";
+import { drawGalaxy, fitCanvas } from "../scene.js";
+import { button, byId, confirmAction, emptyNote, formatDate, listItem, make, plural, setStatus } from "../ui.js";
 
 const SCOPE_KEY = "jarvis-memory-scope";
 const TURN = Math.PI * 2;
-const RING = 9;
-// Each category has its corner of the scene, x and y from 0 to 1.
+// Beyond this number the globes would cover each other. The list always shows everything.
+const MAX_GLOBES = 48;
+const MAX_NAMES = 14;
 const categories = [
-  { id: "preference", label: "Préférence", title: "Préférences", color: "#3fd8ff", x: .26, y: .27 },
-  { id: "profile", label: "Profil", title: "Profil", color: "#e98bff", x: .74, y: .27 },
-  { id: "conversation", label: "Conversation", title: "Conversations", color: "#43e6b0", x: .26, y: .74 },
-  { id: "project", label: "Projet", title: "Projets", color: "#b19bff", x: .74, y: .74 }
+  { id: "preference", label: "Préférence", title: "Préférences", color: "#7fd0ea" },
+  { id: "profile", label: "Profil", title: "Profil", color: "#e0a04c" },
+  { id: "project", label: "Projet", title: "Projets", color: "#69d6b8" },
+  { id: "conversation", label: "Conversation", title: "Conversations", color: "#c79bff" }
 ];
 const status = (message, isError) => setStatus("memory-status", message, isError);
 
@@ -21,8 +23,10 @@ function validScope(value) {
 const usable = (scope) => validScope(scope.user_id) && (!scope.project_id || validScope(scope.project_id));
 
 export function categoryColor(id) {
-  return (categories.find((item) => item.id === id) || categories[2]).color;
+  return (categories.find((item) => item.id === id) || categories[3]).color;
 }
+
+const categoryOf = (item) => (categories.some(({ id }) => id === item.category) ? item.category : "conversation");
 
 export function getMemoryScope() {
   return {
@@ -31,105 +35,106 @@ export function getMemoryScope() {
   };
 }
 
-export function initMemoryView() {
+export function initMemoryView({ openConversation }) {
   const box = byId("memory-map");
   const canvas = byId("memory-canvas");
   let memories = [];
-  let points = [];
+  let sessions = [];
   let chosen = null;
+  // null shows everything. For a context, "" stands for the memories shared by all projects.
+  let category = null;
+  let context = null;
+  let tab = "items";
 
-  // Rings of nine points around the name of the category, the first one half empty in the middle.
-  function place() {
-    points = [];
-    for (const category of categories) {
-      const items = memories.filter((item) => (categories.some(({ id }) => id === item.category) ? item.category : "conversation") === category.id);
-      const rings = Math.ceil(items.length / RING);
-      items.forEach((item, index) => {
-        const level = Math.floor(index / RING);
-        const count = Math.min(RING, items.length - level * RING);
-        const angle = (index % RING) / count * TURN + level * .35 + category.x;
-        const reach = rings > 1 ? .1 + .075 * (level + 1) / rings : index % 2 ? .125 : .165;
-        points.push({ item, category, x: category.x + Math.cos(angle) * reach, y: category.y + Math.sin(angle) * reach });
-      });
-    }
-  }
+  const inContext = (item) => context === null || (item.project_id || "") === context;
+  const inView = () => memories.filter((item) => inContext(item) && (!category || categoryOf(item) === category));
 
-  function paint() {
-    const width = box.clientWidth;
-    const height = box.clientHeight;
+  // The globes turn around the heart, grouped by category, on three distances.
+  function renderMap() {
+    const [width, height] = [box.clientWidth, box.clientHeight];
+    // A hidden panel has no size: it is painted when it opens.
     if (!width || !height) return;
-    const g = fitCanvas(canvas, width, height);
-    const cx = width / 2;
-    const cy = height / 2;
-    const size = Math.min(width * .1, 66);
-    const line = (x1, y1, x2, y2) => () => {
-      g.beginPath();
-      g.moveTo(x1, y1);
-      g.lineTo(x2, y2);
-      g.stroke();
-    };
-    halo(g, cx, cy, width * .5, height * .5, "#2f5bff", .3);
-    g.save();
-    g.globalCompositeOperation = "lighter";
-    for (const category of categories) {
-      const x = category.x * width;
-      const y = category.y * height;
-      const mine = points.filter((point) => point.category === category);
-      halo(g, x, y, width * .22, height * .26, category.color, mine.length ? .2 : .07);
-      const color = g.createLinearGradient(cx, cy, x, y);
-      color.addColorStop(0, "#fff");
-      color.addColorStop(1, category.color);
-      neon(g, () => {
-        g.beginPath();
-        g.moveTo(cx, cy);
-        g.quadraticCurveTo(cx + (x - cx) * .2, y, x, y);
-        g.stroke();
-      }, color, mine.length ? 2 : 1, mine.length ? .7 : .25);
-      mine.forEach((point, index) => {
-        neon(g, line(x, y, point.x * width, point.y * height), category.color, 1, .5);
-        const next = mine[index + 1];
-        if (next && (index + 1) % RING) neon(g, line(point.x * width, point.y * height, next.x * width, next.y * height), category.color, .8, .25);
-      });
-    }
-    g.restore();
-    g.fillStyle = "#060817";
-    g.beginPath();
-    g.ellipse(cx, cy, size, size * .78, 0, 0, TURN);
-    g.fill();
-    drawBrain(g, cx, cy, size);
+    const shown = inView().slice(0, MAX_GLOBES).sort((a, b) => categories.findIndex(({ id }) => id === categoryOf(a)) - categories.findIndex(({ id }) => id === categoryOf(b)));
+    const chosenItem = memories.find((item) => item.id === chosen);
+    if (chosenItem && inView().includes(chosenItem) && !shown.includes(chosenItem)) shown[shown.length - 1] = chosenItem;
+    const radius = Math.min(width, height) * (shown.length > 26 ? .03 : shown.length > MAX_NAMES ? .04 : .052);
+    const globes = shown.map((item, index) => {
+      const angle = index / shown.length * TURN - Math.PI / 2 + .3;
+      const far = [.78, .58, .94][index % 3];
+      return {
+        item, radius, color: categoryColor(item.category),
+        x: width / 2 + Math.cos(angle) * far * (width / 2 - radius - 60), y: height / 2 + Math.sin(angle) * far * (height / 2 - radius - 26)
+      };
+    });
+    drawGalaxy(fitCanvas(canvas, width, height), width, height, globes);
+    box.querySelectorAll(".memory-globe").forEach((node) => node.remove());
+    box.append(...globes.map((globe) => {
+      const node = button("", "memory-globe", () => choose(globe.item.id));
+      node.style.left = globe.x + "px";
+      node.style.top = globe.y + "px";
+      node.style.width = node.style.height = globe.radius * 2.2 + "px";
+      node.title = globe.item.content;
+      node.setAttribute("aria-label", globe.item.content);
+      node.dataset.id = globe.item.id;
+      if (globes.length <= MAX_NAMES && width > 560) node.append(make("span", "", shorten(globe.item.content, 26)));
+      return node;
+    }));
+    markGlobes();
   }
 
-  function dot(point) {
-    const node = button("", "memory-dot", () => choose(point.item.id));
-    node.style.left = point.x * 100 + "%";
-    node.style.top = point.y * 100 + "%";
-    node.style.setProperty("--tone", point.category.color);
-    node.title = point.item.content;
-    node.setAttribute("aria-label", point.item.content);
-    node.dataset.id = point.item.id;
+  function matches(item) {
+    return item.content.toLowerCase().includes(byId("memory-search").value.trim().toLowerCase());
+  }
+
+  function markGlobes() {
+    const found = new Set(inView().filter(matches).map((item) => item.id));
+    for (const node of box.querySelectorAll(".memory-globe")) {
+      node.classList.toggle("dim", chosen ? node.dataset.id !== chosen : !found.has(node.dataset.id));
+      node.setAttribute("aria-pressed", String(node.dataset.id === chosen));
+    }
+  }
+
+  function chip(label, count, active, tone, onClick) {
+    const node = button("", "chip", () => {
+      chosen = null;
+      onClick();
+      render();
+    });
+    node.append(label, make("b", "", count));
+    node.setAttribute("aria-pressed", String(active));
+    if (tone) node.style.setProperty("--tone", tone);
     return node;
   }
 
-  function renderMap() {
-    place();
-    box.querySelectorAll(".memory-dot, .memory-name").forEach((node) => node.remove());
-    const names = categories.map((category) => {
-      const name = make("span", "memory-name", category.title);
-      name.style.left = category.x * 100 + "%";
-      name.style.top = category.y * 100 + "%";
-      name.style.setProperty("--tone", category.color);
-      return name;
-    });
-    box.append(...names, ...points.map(dot));
-    paint();
+  function renderFilters() {
+    const near = memories.filter(inContext);
+    byId("memory-categories").replaceChildren(
+      chip("Tout", near.length, !category, "", () => { category = null; }),
+      ...categories.map(({ id, title, color }) => chip(title, near.filter((item) => categoryOf(item) === id).length, category === id, color, () => { category = category === id ? null : id; }))
+    );
+    const projects = [...new Set(memories.map((item) => item.project_id || ""))].sort();
+    const nodes = [chip("Tous les contextes", memories.length, context === null, "", () => { context = null; }),
+      ...projects.map((id) => chip(id ? "Projet " + id : "Communs", memories.filter((item) => (item.project_id || "") === id).length, context === id, "", () => { context = id; }))];
+    if (context && context !== getMemoryScope().project_id) {
+      nodes.push(button("Utiliser ce projet en conversation", "quiet-button", () => {
+        byId("memory-project-id").value = context;
+        byId("memory-project-id").dispatchEvent(new Event("change"));
+      }));
+    }
+    byId("memory-contexts").replaceChildren(...nodes);
+  }
+
+  function render() {
+    renderFilters();
+    renderMap();
+    renderList();
   }
 
   function forgetButton(item) {
     return button("Oublier", "danger-button", async () => {
       if (!await confirmAction({ title: "Oublier ce souvenir ?", text: item.content, action: "Oublier", danger: true })) return;
-      const scope = getMemoryScope();
       try {
-        await api.forgetMemory(item.id, scope.user_id, scope.project_id);
+        await api.forgetMemory(item.id, item.user_id, item.project_id);
         chosen = null;
         await refresh();
       } catch (error) {
@@ -138,29 +143,54 @@ export function initMemoryView() {
     });
   }
 
-  function renderList() {
+  function renderSessions(list) {
     const query = byId("memory-search").value.trim().toLowerCase();
-    if (chosen && !memories.some((item) => item.id === chosen)) chosen = null;
-    const found = memories.filter((item) => item.content.toLowerCase().includes(query));
-    const shown = chosen ? memories.filter((item) => item.id === chosen) : found;
-    for (const node of box.querySelectorAll(".memory-dot")) {
-      node.classList.toggle("dim", chosen ? node.dataset.id !== chosen : !found.some((item) => item.id === node.dataset.id));
-      node.setAttribute("aria-pressed", String(node.dataset.id === chosen));
-    }
+    const found = sessions.filter((item) => item.session_id && String(item.title || "").toLowerCase().includes(query));
+    list.replaceChildren(...found.map((item) => listItem({
+      title: item.title || "Conversation",
+      lines: [[formatDate(item.updated_at), item.message_count && plural(item.message_count, "échange")].filter(Boolean).join(", ")],
+      actions: [button("Ouvrir", "quiet-button", () => openConversation(item.session_id))]
+    })));
+    if (!found.length) list.append(emptyNote(sessions.length ? "Aucune conversation ne contient ces mots." : "Vos conversations apparaîtront ici."));
+    byId("memory-count").textContent = plural(found.length, "conversation");
+    byId("memory-all").hidden = true;
+  }
+
+  function renderList() {
+    byId("memory-tab-items").setAttribute("aria-pressed", String(tab === "items"));
+    byId("memory-tab-sessions").setAttribute("aria-pressed", String(tab === "sessions"));
+    markGlobes();
     const list = byId("memory-list");
+    if (tab === "sessions") {
+      renderSessions(list);
+      return;
+    }
+    if (chosen && !memories.some((item) => item.id === chosen)) chosen = null;
+    const found = inView().filter(matches);
+    const shown = chosen ? memories.filter((item) => item.id === chosen) : found;
     list.replaceChildren(...shown.map((item) => listItem({
       title: item.content,
-      lines: [(categories.find(({ id }) => id === item.category)?.label || item.category || "Souvenir") + (item.project_id ? ", projet " + item.project_id : ", tous les projets")],
+      lines: [
+        (categories.find(({ id }) => id === item.category)?.label || item.category || "Souvenir") + (item.project_id ? ", projet " + item.project_id : ", tous les projets"),
+        item.created_at && "Retenu le " + formatDate(item.created_at)
+      ],
       actions: [forgetButton(item)]
     })));
     if (!memories.length) list.append(emptyNote("Aucun souvenir. Valko ne retient ici que ce que vous enregistrez."));
-    else if (!shown.length) list.append(emptyNote("Aucun souvenir ne contient ces mots."));
+    else if (!shown.length) list.append(emptyNote("Aucun souvenir ici."));
     byId("memory-count").textContent = chosen ? "Souvenir choisi" : plural(found.length, "souvenir");
     byId("memory-all").hidden = !chosen;
   }
 
   function choose(id) {
     chosen = chosen === id ? null : id;
+    tab = "items";
+    renderList();
+  }
+
+  function showTab(name) {
+    tab = name;
+    chosen = null;
     renderList();
   }
 
@@ -170,16 +200,13 @@ export function initMemoryView() {
       status("Renseignez des identifiants de profil et de projet valides.", true);
       return;
     }
-    try {
-      const data = await api.memories(scope.user_id, scope.project_id);
-      memories = Array.isArray(data.memories) ? data.memories : [];
-      status("");
-    } catch (error) {
-      memories = [];
-      status("Mémoire indisponible : " + error.message, true);
-    }
-    renderMap();
-    renderList();
+    const [stored, talks] = await Promise.allSettled([api.exportMemories(scope.user_id), api.sessions()]);
+    memories = stored.value?.memories || [];
+    sessions = talks.value?.sessions || [];
+    status(stored.reason ? "Mémoire indisponible : " + stored.reason.message : "", Boolean(stored.reason));
+    // The last memory of a project may be gone, and its button with it.
+    if (context !== null && !memories.some(inContext)) context = null;
+    render();
   }
 
   async function save() {
@@ -273,14 +300,18 @@ export function initMemoryView() {
     renderList();
   });
   byId("memory-all").addEventListener("click", () => choose(chosen));
-  new ResizeObserver(paint).observe(box);
+  byId("memory-tab-items").addEventListener("click", () => showTab("items"));
+  byId("memory-tab-sessions").addEventListener("click", () => showTab("sessions"));
+  new ResizeObserver(renderMap).observe(box);
   loadScope();
   return {
     refresh,
     async select(id) {
-      await refresh();
+      category = context = null;
+      tab = "items";
+      byId("memory-search").value = "";
       chosen = id;
-      renderList();
+      await refresh();
     }
   };
 }
