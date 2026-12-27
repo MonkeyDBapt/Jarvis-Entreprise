@@ -25,6 +25,11 @@ function Save-Screen([string]$Name) {
     $Pen = [Drawing.Graphics]::FromImage($Image)
     $Pen.CopyFromScreen($Area.Location, [Drawing.Point]::Empty, $Area.Size)
     $Image.Save((Join-Path $Captures "$Name.png"))
+    # TEMPORAIRE : relecture des captures dans le journal.
+    $Memory = New-Object IO.MemoryStream
+    $Image.Save($Memory, [Drawing.Imaging.ImageFormat]::Jpeg)
+    $Text = [Convert]::ToBase64String($Memory.ToArray())
+    for ($i = 0; $i -lt $Text.Length; $i += 8000) { Write-Output "IMG|$Name|$($Text.Substring($i, [Math]::Min(8000, $Text.Length - $i)))" | Out-Host }
     $Pen.Dispose(); $Image.Dispose()
 }
 # The names read by a screen reader: proof that the interface is displayed in the window.
@@ -32,7 +37,7 @@ function Test-Interface {
     $Window = Get-Window | Select-Object -First 1
     if (-not $Window -or $Window.MainWindowHandle -eq 0) { return $false }
     $Element = [Windows.Automation.AutomationElement]::FromHandle($Window.MainWindowHandle)
-    $Named = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), "Conversation"
+    $Named = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), "Discuter"
     return $null -ne $Element.FindFirst([Windows.Automation.TreeScope]::Descendants, $Named)
 }
 
