@@ -1,5 +1,12 @@
 # Journal des versions
 
+## 1.7.0
+
+- Corps refait : un réseau dense de filaments bleus, des sphères de verre, de grands faisceaux lumineux qui traversent et font des boucles, et une rangée d'écrans de contrôle en bas.
+- Chaque sphère reste un élément réel de Valko (modèle, agent, équipe, outil, service) : un clic montre son état et ses connexions, et permet de le modifier.
+- Les écrans de contrôle donnent l'état de chaque partie, avec un voyant par élément.
+- L'accueil retrouve le grand cerveau lumineux et la présentation de la 1.3. Les demandes d'accord, les automatisations et les prochains rappels y restent.
+
 ## 1.6.0
 
 - Valko est maintenant une vraie application Windows : une icône sur le bureau et dans le menu Démarrer, sa propre fenêtre, sans navigateur ni adresse à taper, et sans fenêtre PowerShell.

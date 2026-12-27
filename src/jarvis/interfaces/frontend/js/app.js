@@ -497,7 +497,7 @@ const settingsView = initSettingsView({
   security: securityView, skills: skillsView, reloadModels: loadModelsAndAgents, stopAnswer: stopRequest, isBusy: () => busy
 });
 const homeView = initHomeView({
-  open: openView, decide: decideOnce, scope: getMemoryScope, isActive: () => currentView === "home",
+  open: openView, decide: decideOnce, scope: getMemoryScope, isActive: () => currentView === "home", isBusy: () => busy,
   ask(text) {
     // A request already running keeps its conversation: the new text waits in the message box.
     if (!busy) openSession(newId());

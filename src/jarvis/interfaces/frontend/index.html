@@ -48,46 +48,50 @@
           <button class="primary-button" type="submit">Envoyer</button>
         </form>
         <div class="home-grid">
+          <section id="home-scene" class="night home-scene" aria-label="Noyau de Valko">
+            <header><h2 id="home-core-title">Valko</h2><p id="home-core-note"></p></header>
+            <button class="secondary-button" type="button" data-open="body">Ouvrir le corps</button>
+          </section>
           <article class="surface">
-            <header class="surface-heading"><h2><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>À voir</h2><button class="quiet-button" type="button" data-open="security">Accords</button></header>
-            <div id="home-waiting"><p class="empty-note">Chargement…</p></div>
-          </article>
-          <article class="surface">
-            <header class="surface-heading"><h2><svg class="icon" aria-hidden="true"><use href="#i-missions"/></svg>Aujourd’hui</h2><button class="quiet-button" type="button" data-open="missions">Planning</button></header>
+            <header class="surface-heading"><h2>Aujourd’hui</h2><button class="quiet-button" type="button" data-open="missions">Voir les missions</button></header>
             <div id="home-day"><p class="empty-note">Chargement…</p></div>
           </article>
+          <div class="home-side">
+            <div id="home-waiting"></div>
+            <article class="surface">
+              <header class="surface-heading"><h2>État du système</h2></header>
+              <div id="home-state"><p class="empty-note">Chargement…</p></div>
+            </article>
+          </div>
+          <article class="surface home-wide">
+            <header class="surface-heading"><h2>Agents</h2><button class="quiet-button" type="button" data-open="organization">Voir l’organisation</button></header>
+            <div id="home-agents" class="agent-cards"><p class="empty-note">Chargement…</p></div>
+          </article>
           <article class="surface">
-            <header class="surface-heading"><h2><svg class="icon" aria-hidden="true"><use href="#i-memory"/></svg>À retenir</h2><button class="quiet-button" type="button" data-open="memory">Explorer</button></header>
-            <canvas id="home-picture" class="home-picture" aria-hidden="true"></canvas>
+            <header class="surface-heading"><h2>Souvenirs</h2><button class="quiet-button" type="button" data-open="memory">Explorer</button></header>
             <div id="home-memories"><p class="empty-note">Chargement…</p></div>
           </article>
           <article class="surface home-wide">
-            <header class="surface-heading"><h2><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>Automatisations</h2><button id="home-task-new" class="quiet-button" type="button">Nouvelle</button></header>
+            <header class="surface-heading"><h2>Automatisations</h2><button id="home-task-new" class="quiet-button" type="button">Nouvelle</button></header>
             <div id="home-tasks"><p class="empty-note">Chargement…</p></div>
           </article>
           <article class="surface">
-            <header class="surface-heading"><h2><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg>Prochains rappels</h2></header>
+            <header class="surface-heading"><h2>Prochains rappels</h2></header>
             <div id="home-upcoming"><p class="empty-note">Chargement…</p></div>
-          </article>
-          <article class="surface home-wide">
-            <header class="surface-heading"><h2><svg class="icon" aria-hidden="true"><use href="#i-organization"/></svg>Agents</h2><button class="quiet-button" type="button" data-open="organization">Voir les équipes</button></header>
-            <div id="home-agents"><p class="empty-note">Chargement…</p></div>
-          </article>
-          <article class="surface">
-            <header class="surface-heading"><h2><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg>État du système</h2><button class="quiet-button" type="button" data-open="settings">Réglages</button></header>
-            <div id="home-state"><p class="empty-note">Chargement…</p></div>
           </article>
         </div>
       </section>
 
       <section id="panel-body" class="view-panel" data-panel="body" aria-label="Corps de Valko" hidden>
         <div class="body-layout">
-          <div class="body-stage">
-            <div id="body-map" class="night body-map">
-              <button id="body-core" class="body-core" type="button" aria-pressed="false" aria-label="Noyau de Valko"></button>
-              <button id="body-motion" class="switch" type="button" role="switch" aria-checked="true">Animation</button>
+          <div id="body-map" class="night body-map">
+            <button id="body-core" class="body-core" type="button" aria-pressed="false" aria-label="Noyau de Valko"></button>
+            <button id="body-motion" class="switch" type="button" role="switch" aria-checked="true">Animation</button>
+            <div id="body-desk" class="body-desk">
+              <div id="body-screens" class="body-screens" role="group" aria-label="Parties de Valko"></div>
+              <canvas id="body-deck" class="body-deck" aria-hidden="true"></canvas>
+              <svg class="body-pilot" viewBox="0 0 120 96" aria-hidden="true"><path class="glow" d="M60 6c-9 0-15 7-15 16 0 7 3 12 7 15v6c-14 3-24 8-27 18L18 96h84l-7-35c-3-10-13-15-27-18v-6c4-3 7-8 7-15 0-9-6-16-15-16Z"/><path d="M34 96V66q0-9 9-9h34q9 0 9 9v30Z"/></svg>
             </div>
-            <div id="body-desk" class="night body-desk" role="group" aria-label="Parties de Valko"></div>
           </div>
           <article id="body-detail" class="surface body-detail" aria-label="Détail de l’élément choisi"></article>
         </div>

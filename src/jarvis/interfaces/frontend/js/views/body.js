@@ -1,19 +1,22 @@
 import { api } from "../api.js";
 import { ASSISTANT, agentName, assistantTools, clock, describeApproval, gigabytes, isToday, missionStates, modelsInMemory, readBody, readTools, shorten } from "../overview.js";
-import { createNetwork, motionWanted, setMotion, watchMotion } from "../scene.js";
+import { createNetwork, drawDeck, drawMonitor, glassSphere } from "../network.js";
+import { motionWanted, setMotion, watchMotion } from "../scene.js";
 import { button, byId, emptyNote, formatDate, make, plural, toast } from "../ui.js";
 
 // "ok": usable now. "ask": waits for the owner. "off": idle or closed. "bad": broken.
 const tones = { ok: "good", ask: "warn", off: "", bad: "bad" };
 const MAX_MISSIONS = 6;
-// The circles around the core: how far they stand, and what each one carries.
-const rings = [
-  { parts: ["models"], reach: .4, start: -.5 },
-  { parts: ["agents"], reach: .67, start: -2.5 },
-  { parts: ["tools", "missions", "memory", "security", "voice"], reach: .95, start: -1.45 }
-];
-const MAX_ON_RING = 22;
-const TURN = Math.PI * 2;
+// Where the spheres stand above the desk: x and y from 0 to 1, then their share of its height.
+// The first ones are the ends of the cables, for what matters most.
+const spots = {
+  models: [[.87, .2, .15, true], [.085, .87, .2], [.31, .74, .15], [.665, .395, .09]],
+  agents: [[.125, .27, .1], [.205, .385, .09], [.785, .93, .09], [.565, .09, .1], [.37, .265, .06], [.745, .8, .08], [.59, .87, .06], [.425, .115, .07], [.715, .06, .075], [.5, .28, .08]],
+  others: [[.83, .52, .075], [.22, .56, .065], [.925, .64, .07], [.065, .5, .06], [.3, .4, .05], [.955, .4, .065], [.81, .74, .06], [.44, .86, .055], [.16, .7, .055], [.62, .2, .075], [.94, .84, .065], [.27, .09, .055], [.75, .3, .055], [.04, .12, .055], [.21, .93, .05], [.68, .68, .055], [.34, .56, .05], [.955, .07, .05]]
+};
+const families = { models: "models", agents: "agents", memory: "others", missions: "others", security: "others", voice: "others", tools: "others" };
+// Beyond this number the names cover each other: the desk still lists everything.
+const MAX_SPHERES = 44;
 const serviceNames = { audit_recorder: "Journal", mission_manager: "Missions", security_store: "Permissions", tool_environment: "Outils internes" };
 
 const teamKey = (pole, team) => "team:" + pole.id + "/" + team.id;
@@ -273,6 +276,7 @@ export function initBodyView({ open, chooseModel, decide, scope, isActive, isBus
   let nodes = new Map();
   let links = [];
   let places = new Map();
+  let spotOf = new Map();
   // Either the key of an element, or the name of a part.
   let selected = null;
   let part = null;
@@ -289,50 +293,60 @@ export function initBodyView({ open, chooseModel, decide, scope, isActive, isBus
 
   const onScene = () => [...map.querySelectorAll(".body-node")];
 
+  // The stage leaves room for the desk below, and for the details on its right.
   function layout({ width, height }) {
-    const center = { x: width / 2, y: height / 2 };
-    const [rx, ry] = [width / 2 - (width < 560 ? 10 : 34), height / 2 - 30];
-    places = new Map([["core", center]]);
-    const items = onScene();
-    rings.forEach((ring, level) => {
-      const mine = items.filter((item) => Number(item.dataset.ring) === level);
-      // The same distance between neighbours along the ellipse, not the same angle.
-      const steps = Array.from({ length: 361 }, (_, index) => ring.start + index / 360 * TURN);
-      const lengths = [0];
-      for (let index = 1; index < steps.length; index += 1) {
-        lengths.push(lengths[index - 1] + Math.hypot((Math.cos(steps[index]) - Math.cos(steps[index - 1])) * rx, (Math.sin(steps[index]) - Math.sin(steps[index - 1])) * ry));
-      }
-      mine.forEach((item, index) => {
-        const wanted = index / mine.length * lengths[360];
-        const angle = steps[lengths.findIndex((length) => length >= wanted)];
-        // One out of two stands slightly closer, so that the names do not touch.
-        const reach = ring.reach - (mine.length > 7 && index % 2 ? .13 : 0);
-        const place = { x: center.x + Math.cos(angle) * reach * rx, y: center.y + Math.sin(angle) * reach * ry - 6 };
-        places.set(item.dataset.key, place);
-        item.style.left = place.x + "px";
-        item.style.top = place.y + "px";
-      });
+    const beside = window.matchMedia("(min-width: 1181px)").matches ? detail.offsetWidth + 12 : 0;
+    const area = { width: width - beside, height: height - desk.offsetHeight + 6 };
+    const unit = Math.min(area.width / 1.5, area.height);
+    const put = (item, [x, y], size) => {
+      // The name must stay inside, at the edges and above the desk.
+      const half = Math.max(size, item.lastChild.offsetWidth) / 2 + 6;
+      const place = { x: Math.min(area.width - half, Math.max(half, x * area.width)), y: Math.min(area.height - size / 2 - 26, Math.max(size / 2 + 6, y * area.height)) };
+      places.set(item === core ? "core" : item.dataset.key, place);
+      item.style.left = place.x + "px";
+      item.style.top = place.y + "px";
+      item.style.setProperty("--size", size + "px");
+      return { ...place, size };
+    };
+    places = new Map();
+    put(core, [.5, .565], unit * .17);
+    const spheres = onScene().map((item) => {
+      const [x, y, share, target] = spotOf.get(item.dataset.key);
+      return { ...put(item, [x, y], Math.max(20, unit * share)), target };
     });
-    core.style.left = center.x + "px";
-    core.style.top = center.y + "px";
-    return { core: center, nodes: [...places.values()], links: segments(links) };
+    return { area, nodes: spheres, links: segments(links) };
+  }
+
+  // Each element takes the first free place of its family, then of the others, then the emptiest one.
+  function findSpots(shown) {
+    const taken = new Set();
+    const used = [[.5, .565]];
+    const free = (list) => list.find((spot) => !taken.has(spot));
+    return new Map(shown.map(({ node, family }) => {
+      let spot = free(spots[family]) || (family === "others" ? null : free(spots.others)) || free(spots.models.slice(1)) || free(spots.agents);
+      if (!spot) {
+        const room = ([x, y]) => Math.min(...used.map(([a, b]) => Math.hypot((x - a) * 1.6, y - b)));
+        for (let x = .05; x < .97; x += .046) {
+          for (let y = .07; y < .95; y += .06) if (!spot || room([x, y]) > room(spot)) spot = [x, y, .045];
+        }
+      }
+      taken.add(spot);
+      used.push(spot);
+      return [node.key, spot];
+    }));
   }
 
   function drawNodes() {
     onScene().forEach((item) => item.remove());
-    rings.forEach((ring, level) => {
-      const shown = ring.parts.flatMap((id) => parts[id].nodes).filter((node) => !node.list);
-      // Past this number the names cover each other: the desk still lists everything.
-      for (const node of shown.slice(0, MAX_ON_RING)) {
-        const item = button("", "body-node " + node.tone, () => select(node.key));
-        item.append(make("i"), make("span", "", node.label));
-        item.style.setProperty("--size", (node.size || (node.team ? 30 : level === 1 ? 26 : 22)) + "px");
-        item.dataset.ring = level;
-        item.dataset.key = node.key;
-        item.setAttribute("aria-label", node.label + ", " + node.state);
-        map.append(item);
-      }
-    });
+    const shown = Object.entries(families).flatMap(([id, family]) => parts[id].nodes.filter((node) => !node.list).map((node) => ({ node, family }))).slice(0, MAX_SPHERES);
+    spotOf = findSpots(shown);
+    for (const { node } of shown) {
+      const item = button("", "body-node " + node.tone, () => select(node.key));
+      item.append(glassSphere(node.tone), make("span", "", node.label));
+      item.dataset.key = node.key;
+      item.setAttribute("aria-label", node.label + ", " + node.state);
+      map.append(item);
+    }
   }
 
   // A link is kept once, whichever side declares it.
@@ -374,19 +388,26 @@ export function initBodyView({ open, chooseModel, decide, scope, isActive, isBus
       item.setAttribute("aria-pressed", String(!part && item.dataset.key === selected));
     }
     const current = part || partOf(selected);
-    for (const item of desk.children) item.setAttribute("aria-pressed", String(item.dataset.key === current));
+    for (const item of byId("body-screens").children) item.setAttribute("aria-pressed", String(item.dataset.key === current));
     if (part) renderPart(parts[part]);
     else renderNode(nodes.get(selected));
     scene.choose();
   }
 
   function renderDesk() {
-    desk.replaceChildren(...Object.entries(parts).map(([id, { label, state, tone }]) => {
+    byId("body-screens").replaceChildren(...Object.entries(parts).map(([id, { label, state, tone }]) => {
       const item = button("", "", () => selectPart(id));
-      item.append(make("span", "", label), make("strong", tone === "ask" || tone === "bad" ? tones[tone] : "", state));
+      item.append(make("span", "", label), make("strong", tone === "ask" || tone === "bad" ? tones[tone] : "", state), make("canvas"));
+      item.lastChild.setAttribute("aria-hidden", "true");
       item.dataset.key = id;
       return item;
     }));
+    paintDesk();
+  }
+
+  function paintDesk() {
+    for (const item of byId("body-screens").children) drawMonitor(item.lastChild, item.dataset.key, parts[item.dataset.key].nodes.map((node) => node.tone));
+    drawDeck(byId("body-deck"));
   }
 
   function renderPart(shown) {
@@ -530,7 +551,7 @@ export function initBodyView({ open, chooseModel, decide, scope, isActive, isBus
     renderDesk();
     if (!selected) selected = Object.values(parts.agents.nodes).find((node) => node.tone === "ask")?.key || "core";
     renderSelection();
-    scene.paint();
+    scene.update();
   }
 
   async function refresh() {
@@ -549,6 +570,8 @@ export function initBodyView({ open, chooseModel, decide, scope, isActive, isBus
     if (holder) [...holder.querySelectorAll("button")].find((item) => (key ? item.dataset.key === key : item.textContent === label))?.focus({ preventScroll: true });
   }
 
+  new ResizeObserver(paintDesk).observe(desk);
+  core.append(glassSphere("ok"));
   core.addEventListener("click", () => select("core"));
   const motion = byId("body-motion");
   watchMotion((active) => motion.setAttribute("aria-checked", String(active)));
