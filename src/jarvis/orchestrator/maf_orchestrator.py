@@ -124,6 +124,8 @@ class OrchestrationRequest:
     autonomy_configured_max: int | None = None
     autonomy_thresholds: AutonomyThresholds | None = None
     personality_profile: PersonalityProfile | None = None
+    # The message holds pages, mails or files written by others: no tool may follow them.
+    sealed: bool = False
 
 
 @dataclass(frozen=True)
@@ -205,9 +207,11 @@ class HermesExecutor(Executor):
             )
         )
 
-    async def _answer(self, agent: Agent, message: str, runtime_kwargs: dict[str, object]) -> str:
+    async def _answer(
+        self, agent: Agent, message: str, runtime_kwargs: dict[str, object], *, sealed: bool = False
+    ) -> str:
         """Ask the model, running the reading tools it requests among those of the agent."""
-        toolbox = self.toolbox_for(agent) if self.toolbox_for is not None else None
+        toolbox = self.toolbox_for(agent) if self.toolbox_for is not None and not sealed else None
         if toolbox is None or not toolbox.tool_ids:
             return await asyncio.to_thread(self.runtime.chat, message, **runtime_kwargs)
         run = current_run()
@@ -240,12 +244,16 @@ class HermesExecutor(Executor):
         request: ResolvedAgentRequest,
         ctx: WorkflowContext[str],
     ) -> None:
-        message = PersonalityManager(request.request.personality_profile or PersonalityProfile()).compose_message(
-            request.request.message,
-            session_id=request.request.session_id,
-            user_id=request.request.user_id,
-            project_id=request.request.project_id,
-        )
+        personality = PersonalityManager(request.request.personality_profile or PersonalityProfile())
+        if request.request.sealed:
+            message = personality.compose_sealed(request.request.message)
+        else:
+            message = personality.compose_message(
+                request.request.message,
+                session_id=request.request.session_id,
+                user_id=request.request.user_id,
+                project_id=request.request.project_id,
+            )
         if request.agent.id.startswith("custom/"):
             capabilities = ", ".join(request.agent.capabilities) or "aucune capacité déclarée"
             profile = (
@@ -280,11 +288,16 @@ class HermesExecutor(Executor):
             runtime_kwargs["api_mode"] = request.resolved_api_mode
         tool_calls = request.tool_calls
         if getattr(self.runtime, "controls_tools", False) is True:
-            request.granted_tools.extend(self._granted_tool_groups(request.agent.id))
+            if request.request.sealed:
+                runtime_kwargs["sealed"] = True
+            else:
+                request.granted_tools.extend(self._granted_tool_groups(request.agent.id))
             runtime_kwargs["toolsets"] = list(request.granted_tools)
             runtime_kwargs["on_tool_call"] = lambda name, allowed: tool_calls.append((name, allowed))
         try:
-            response = await self._answer(request.agent, message, runtime_kwargs)
+            response = await self._answer(
+                request.agent, message, runtime_kwargs, sealed=request.request.sealed
+            )
         finally:
             for name, allowed in tool_calls:
                 self._record_tool_call(request, name, allowed)

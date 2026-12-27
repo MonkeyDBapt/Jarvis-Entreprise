@@ -140,3 +140,5 @@ Le runtime opérationnel partage un contrôleur de sécurité persistant (SQLite
 La gestion propriétaire locale est disponible avec `jarvis-permissions pending`, `jarvis-permissions grants`, `jarvis-permissions audit`, `jarvis-permissions approve`, `jarvis-permissions deny`, `jarvis-permissions grant` et `jarvis-permissions revoke`.
 
 Documentation : [permissions persistantes et approbations](docs/permissions-approvals.md).
+
+Recherche web, e-mails et fichiers, y compris avec un petit modèle local : [docs/autonomie-web-mails-fichiers.md](docs/autonomie-web-mails-fichiers.md).

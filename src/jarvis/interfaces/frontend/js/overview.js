@@ -42,14 +42,15 @@ const readers = {
   missions: async () => list((await api.missions(20)).missions),
   tasks: async () => list((await api.tasks()).tasks),
   agents: async () => list((await api.agentProfiles()).agents),
+  plans: async () => list((await api.skills()).plans),
   voice: () => api.voiceStatus()
 };
 
 const memoryReader = (scope) => async () => list((await api.memories(scope.user_id, scope.project_id)).memories);
 
 export function readActivity() {
-  const { approvals, missions, tasks, agents } = readers;
-  return readAll({ approvals, missions, tasks, agents });
+  const { approvals, missions, tasks, agents, plans } = readers;
+  return readAll({ approvals, missions, tasks, agents, plans });
 }
 
 export function readHome(scope) {

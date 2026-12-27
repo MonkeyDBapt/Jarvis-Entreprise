@@ -133,5 +133,13 @@ class PersonalityManager:
         )
         return f"{context}\n\n<jarvis_user_message>\n{message}\n</jarvis_user_message>"
 
+    def compose_sealed(self, message: str) -> str:
+        """Introduce a writing task that brings its own sources, in few words for small models."""
+        profile = self.profile
+        return (
+            f"Tu es {profile.name}, un assistant personnel. Langue : {profile.language}. "
+            f"Style : {profile.tone}. Niveau de détail : {profile.detail_level}.\n\n{message}"
+        )
+
 
 __all__ = ["PersonalityManager", "PersonalityProfile", "profile_from_preferences"]

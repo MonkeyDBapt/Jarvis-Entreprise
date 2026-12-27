@@ -49,6 +49,8 @@ from jarvis.personality import profile_from_preferences
 from jarvis.runtime import (
     HermesAdapter, RuntimeServiceContainer, bind_host, bind_port, data_dir, trusted_origins,
 )
+from jarvis.skills import SkillError, SkillService
+from jarvis.skills.mail import MailUnavailable
 from jarvis.runtime.system_status import find_ollama_model, hermes_version, memory_usage, ollama_status
 from jarvis.runtime.updates import UpdateCheckError, UpdateInstallError, check_for_updates, start_update, update_status
 
@@ -245,7 +247,9 @@ class ApiApplication:
                 INTERFACE_ID,
                 orchestrator_factory=self._runtime_services.create_orchestrator,
                 tool_environment=self._runtime_services.tool_environment,
+                skills=self._runtime_services.skills,
             )
+
     def start(self) -> None:
         """Initialize durable mission recovery before the HTTP server accepts requests."""
         if self._runtime_services is not None:
@@ -268,6 +272,13 @@ class ApiApplication:
         if self._scheduled is None:
             raise PermissionError("Scheduled tasks are available only on a local runtime API.")
         return self._scheduled
+
+    @property
+    def skills(self) -> SkillService:
+        """Web, mail and files, available only on the local runtime API."""
+        if not self.mission_management_allowed():
+            raise PermissionError("These settings are available only on a local runtime API.")
+        return self._runtime_services.skills
 
     def close(self) -> None:
         """Release process-scoped runtime services during application shutdown."""
@@ -1161,6 +1172,9 @@ def make_handler(application: ApiApplication):
                 self._send_json(HTTPStatus.OK, payload)
                 return
             mission_path = urlparse(self.path).path
+            if mission_path == "/v1/skills":
+                self._handle_skills(mission_path)
+                return
             if mission_path == "/v1/tasks":
                 self._handle_tasks(mission_path)
                 return
@@ -1449,6 +1463,52 @@ def make_handler(application: ApiApplication):
             else:
                 self._send_json(HTTPStatus.OK, body)
 
+        def _handle_skills(self, route: str) -> None:
+            """Serve the mailbox, the folders and the tidy plans of the owner."""
+            if not self._trusted_loopback_request():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "These settings require a same-origin loopback request."})
+                return
+            plan_match = re.fullmatch(r"/v1/skills/plans/([a-z0-9-]+)/(apply|dismiss|undo)", route)
+            try:
+                skills = application.skills
+                body: dict[str, Any] = {}
+                if self.command == "GET" and route == "/v1/skills":
+                    pass
+                elif self.command == "POST" and route == "/v1/skills/folders":
+                    skills.set_folders(self._read_small_json().get("folders"))
+                elif self.command == "POST" and route == "/v1/skills/mail":
+                    payload = self._read_small_json()
+                    skills.connect_mail(payload.get("address"), payload.get("password"), payload.get("host"))
+                elif self.command == "POST" and route == "/v1/skills/mail/microsoft":
+                    body = {"sign_in": skills.start_microsoft(self._read_small_json().get("address"))}
+                elif self.command == "POST" and route == "/v1/skills/mail/microsoft/finish":
+                    body = {"connected": skills.finish_microsoft()}
+                elif self.command == "DELETE" and route == "/v1/skills/mail":
+                    skills.disconnect_mail()
+                elif self.command == "POST" and plan_match is not None:
+                    plan_id, action = plan_match.groups()
+                    if action == "undo":
+                        plan, restored, missing = skills.undo(plan_id)
+                        body = {"plan": plan, "restored": restored, "missing": len(missing)}
+                    else:
+                        body = {"plan": getattr(skills, action)(plan_id)}
+                else:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                    return
+                body |= skills.describe()
+            except KeyError:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Ce rangement n'existe plus."})
+            except (SkillError, MailUnavailable) as exc:
+                self._send_json(HTTPStatus.CONFLICT, {"error": str(exc)})
+            except PermissionError as exc:
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            except OSError:
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Le réglage n'a pas pu être enregistré."})
+            else:
+                self._send_json(HTTPStatus.OK, body)
+
         def _read_small_json(self) -> dict[str, Any]:
             if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
                 raise ValueError("Content-Type must be application/json.")
@@ -1479,6 +1539,9 @@ def make_handler(application: ApiApplication):
             route = urlparse(self.path).path
             if route == "/v1/tasks" or route.startswith("/v1/tasks/"):
                 self._handle_tasks(route)
+                return
+            if route.startswith("/v1/skills/"):
+                self._handle_skills(route)
                 return
             if route == "/v1/models":
                 self._handle_models(route)
@@ -1840,6 +1903,9 @@ def make_handler(application: ApiApplication):
                 return
             if parsed.path.startswith("/v1/tasks/"):
                 self._handle_tasks(parsed.path)
+                return
+            if parsed.path.startswith("/v1/skills/"):
+                self._handle_skills(parsed.path)
                 return
             if parsed.path == "/v1/security/grants":
                 if not self._trusted_loopback_request() or not application.security_management_allowed():

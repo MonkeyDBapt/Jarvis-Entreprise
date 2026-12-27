@@ -4,6 +4,7 @@ import { curve, gauge } from "./charts.js";
 import { clock, gigabytes, isToday, shorten } from "./overview.js";
 import { stopSpeech } from "./speech.js";
 import { renderMarkdown } from "./markdown.js";
+import { planCard } from "./plans.js";
 import { byId, make, button, plural, toast } from "./ui.js";
 import { initNotifications } from "./notifications.js";
 import { initBodyView } from "./views/body.js";
@@ -14,6 +15,7 @@ import { initOrganizationView } from "./views/organization.js";
 import { initResourcesView } from "./views/resources.js";
 import { initSecurityView } from "./views/security.js";
 import { initSettingsView } from "./views/settings.js";
+import { initSkillsView } from "./views/skills.js";
 import { initTasksView } from "./views/tasks.js";
 
 const viewInfo = {
@@ -25,7 +27,7 @@ const viewInfo = {
   memory: ["Mémoire", "Ce que vous avez demandé à Valko de retenir. Chaque globe est un souvenir."],
   resources: ["Configuration", "Ce que Valko connaît. Figurer au catalogue n’autorise pas l’exécution."],
   security: ["Configuration", "Tout est refusé par défaut. Vous seul accordez les droits."],
-  settings: ["Configuration", "Modèles, permissions et réglages de cet ordinateur."]
+  settings: ["Configuration", "Modèles, e-mails, dossiers et permissions de cet ordinateur."]
 };
 const DEFAULT_STATUS = "Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne.";
 const sessionStorageKey = "jarvis-session-id";
@@ -76,6 +78,19 @@ function addMessage(role, content, note) {
   const conversation = byId("conversation");
   conversation.insertBefore(message, byId("pending-message"));
   conversation.scrollTop = conversation.scrollHeight;
+}
+
+// A proposed tidy is decided right under the answer that describes it.
+async function showPlan(id, session) {
+  try {
+    const plan = (await api.skills()).plans.find((item) => item.id === id);
+    if (!plan || sessionId !== session) return;
+    const messages = byId("conversation").querySelectorAll(".message.assistant");
+    messages[messages.length - 1]?.append(planCard(plan, { compact: true, onChange: () => notifications.refresh() }));
+    byId("conversation").scrollTop = byId("conversation").scrollHeight;
+  } catch (error) {
+    toast("Rangement indisponible ici : " + error.message + " Retrouvez-le sur l’accueil.", true);
+  }
 }
 
 function copyButton(text) {
@@ -413,7 +428,9 @@ async function sendMessage(event) {
         // The user left and came back meanwhile: the saved history is the reference.
         await restoreSession();
       }
-      settingsView.speak(answer);
+      if (result.payload?.plan_id) showPlan(result.payload.plan_id, request.sessionId);
+      // The list of sources is made to be read, not heard.
+      settingsView.speak(answer.split("\n\n**Source")[0]);
       setChatStatus(DEFAULT_STATUS);
     } else {
       toast("La réponse est arrivée dans la conversation précédente. Ouvrez-la depuis l’historique.");
@@ -473,9 +490,10 @@ const tasksView = initTasksView({ openConversation });
 const organizationView = initOrganizationView();
 const resourcesView = initResourcesView();
 const securityView = initSecurityView();
+const skillsView = initSkillsView();
 const memoryView = initMemoryView({ openConversation });
 const settingsView = initSettingsView({
-  security: securityView, reloadModels: loadModelsAndAgents, stopAnswer: stopRequest, isBusy: () => busy
+  security: securityView, skills: skillsView, reloadModels: loadModelsAndAgents, stopAnswer: stopRequest, isBusy: () => busy
 });
 const homeView = initHomeView({
   open: openView, decide: decideOnce, scope: getMemoryScope, isActive: () => currentView === "home",
@@ -575,6 +593,7 @@ function refreshCurrentView() {
     securityView.refresh();
   } else if (currentView === "settings") {
     settingsView.refresh();
+    skillsView.refresh();
   }
 }
 

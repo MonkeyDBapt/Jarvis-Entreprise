@@ -4,13 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jarvis-enterprise"
-version = "1.4.0"
+version = "1.5.0"
 description = "JARVIS Enterprise — modular AI organization and orchestration system"
 requires-python = ">=3.10,<3.15"
 dependencies = [
     "agent-framework-core==1.29.0; python_version >= '3.11'",
     # Last version available for Python 3.10.
     "agent-framework-core==1.24.0; python_version < '3.11'",
+    # Free web search without a key, and the text of PDF files.
+    "ddgs>=9.16.1,<10",
+    "pypdf>=7.4,<8",
 ]
 
 [project.scripts]

@@ -99,7 +99,8 @@ class HermesAdapter:
         self.bridge = Path(__file__).with_name("hermes_bridge.py")
         self.uv_executable = uv_executable or configured_uv_executable()
         # In automatic mode, the bridge finds out by asking Ollama: known after one answer.
-        self.light_profile = os.environ.get("JARVIS_HERMES_PROFILE", "").strip().lower() == "light"
+        profile = os.environ.get("JARVIS_HERMES_PROFILE", "").strip().lower()
+        self.light_profile: bool | None = {"light": True, "full": False}.get(profile)
 
     def is_installed(self) -> bool:
         """Return whether the Hermes runtime is installed locally."""
@@ -216,9 +217,10 @@ class HermesAdapter:
         base_url: str | None = None,
         api_mode: str | None = None,
         toolsets: Iterable[str] = (),
+        sealed: bool = False,
         on_tool_call: Callable[[str, bool], None] | None = None,
     ) -> str:
-        """Run one turn. Without ``toolsets``, Hermes can only search the web."""
+        """Run one turn. Without ``toolsets``, Hermes can only search the web. ``sealed`` opens no tool at all."""
         if not (self.hermes_dir / "run_agent.py").is_file():
             raise RuntimeError(
                 f"Hermes n'est pas installé dans {self.hermes_dir}. "
@@ -243,6 +245,7 @@ class HermesAdapter:
             "task_id": task_id,
             "max_iterations": max_iterations,
             "toolsets": list(toolsets),
+            "sealed": sealed,
         }
         if provider is not None:
             request["provider"] = provider

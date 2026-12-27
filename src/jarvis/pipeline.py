@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable
 
 from jarvis.agents import OperationalAgent, create_first_operational_agent
@@ -20,6 +21,7 @@ from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
 from jarvis.runtime import data_dir
 from jarvis.personality import profile_from_preferences
 from jarvis.intelligence import model_usage_for_selection
+from jarvis.skills import ASSISTANT_ID, Prepared, SkillService
 
 
 def register_declared_agents(
@@ -52,6 +54,7 @@ class ProcessingPipeline:
     memory: OperationalMemory | None = None
     user_context: UserContextMemory | None = None
     tool_environment: ToolEnvironment | None = None
+    skills: SkillService | None = None
     _owns_memory: bool = field(init=False, default=False, repr=False)
     _owns_user_context: bool = field(init=False, default=False, repr=False)
 
@@ -110,6 +113,11 @@ class ProcessingPipeline:
 
         try:
             request = self.build_request(value)
+            prepared = await self._prepare(request)
+            if prepared is not None and prepared.answer is not None:
+                assert self.memory is not None
+                self.memory.remember_exchange(request.session_id, request.message, prepared.answer)
+                return self._output(value, prepared.answer, prepared)
             orchestrator = self.orchestrator_factory()
             if isinstance(orchestrator, JarvisOrchestrator):
                 tool_environment = self.tool_environment
@@ -148,6 +156,10 @@ class ProcessingPipeline:
                     limit=request.memory_limit,
                 )
             combined_context = "\n".join(part for part in (user_context, memory_context) if part)
+            if prepared is not None:
+                # What Valko has just read takes all the room of a small model.
+                combined_context = ""
+                request = replace(request, message=prepared.prompt, planning=False, sealed=True)
 
             if not isinstance(orchestrator, JarvisOrchestrator):
                 operational_agent = create_first_operational_agent(orchestrator, model=request.model)
@@ -204,6 +216,8 @@ class ProcessingPipeline:
                         orchestrator.register_agent(selected_custom_agent)
                 response = await orchestrator.run(request)
 
+            if prepared is not None and prepared.footer:
+                response = f"{response}\n\n{prepared.footer}"
             self.memory.remember_exchange(request.session_id, value.payload["message"], response)
         except Exception as exc:
             return InterfaceOutput(
@@ -219,9 +233,30 @@ class ProcessingPipeline:
                 metadata={"error_type": "cancelled" if isinstance(exc, RunCancelled) else "execution"},
             )
 
+        return self._output(value, response, prepared)
+
+    async def _prepare(self, request: OrchestrationRequest) -> Prepared | None:
+        """Gather the web pages, mails or files the request is about, without the model."""
+        if self.skills is None or request.agent_id not in {None, ASSISTANT_ID}:
+            return None
+        run = current_run()
+        prepared = await asyncio.to_thread(
+            self.skills.prepare, request.message, unattended=run is not None and run.unattended
+        )
+        if run is not None and (prepared is None or prepared.answer is None):
+            run.raise_if_cancelled()
+        return prepared
+
+    @staticmethod
+    def _output(value: InterfaceInput, response: str, prepared: Prepared | None) -> InterfaceOutput:
+        payload = {"response": response}
+        if prepared is None or prepared.answer is None:
+            payload |= _model_used()
+        if prepared is not None and prepared.plan_id is not None:
+            payload["plan_id"] = prepared.plan_id
         return InterfaceOutput(
             interface_id=value.interface_id,
-            payload={"response": response, **_model_used()},
+            payload=payload,
             request_id=value.request_id,
             correlation_id=value.correlation_id,
             session_id=value.session_id,

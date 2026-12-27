@@ -6,6 +6,14 @@ const statusLabels = {
   active: ["Planifiée", "good"], running: ["En cours", "active"], paused: ["En pause", "warn"],
   succeeded: ["Terminée", ""], failed: ["Arrêtée après échec", "bad"]
 };
+// Ready-made requests that Valko carries out alone: label, request, repeat, hour.
+const presets = [
+  ["Point du matin", "Fais mon point du matin", "daily", 8],
+  ["Résumé des e-mails", "Résume mes mails non lus", "daily", 18],
+  ["Actualités", "Donne-moi l’actualité du jour", "daily", 8],
+  ["Tri des téléchargements", "Trie mes téléchargements", "weekly", 12],
+  ["Tri des e-mails", "Trie mes mails", "daily", 12]
+];
 const RUNNING_REFRESH = 5000;
 const status = (message, isError) => setStatus("task-status", message, isError);
 
@@ -18,11 +26,25 @@ export function initTasksView({ openConversation }) {
     byId("task-new").disabled = visible;
   }
 
+  function setStart(start) {
+    // datetime-local expects the local time without a time zone.
+    byId("task-start").value = new Date(start.getTime() - start.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+
+  function usePreset([, message, repeat, hour]) {
+    const start = new Date();
+    start.setHours(hour, 0, 0, 0);
+    if (start <= new Date()) start.setDate(start.getDate() + 1);
+    byId("task-message").value = message;
+    byId("task-repeat").value = repeat;
+    byId("task-agent").value = "";
+    setStart(start);
+  }
+
   async function openForm() {
     const start = new Date(Date.now() + 3600000);
     start.setMinutes(0, 0, 0);
-    // datetime-local expects the local time without a time zone.
-    byId("task-start").value = new Date(start.getTime() - start.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    setStart(start);
     byId("task-agent").replaceChildren(new Option("Automatique", ""));
     showForm(true);
     form.closest(".surface").scrollIntoView({ block: "nearest" });
@@ -42,7 +64,7 @@ export function initTasksView({ openConversation }) {
     if (!await confirmAction({
       title: "Planifier cette tâche ?",
       text: "Valko enverra cette demande sans vous, " + (repeat ? repeatLabels[repeat].toLowerCase() + " à partir du " : "le ") +
-        formatDate(start) + ". Les outils qui agissent sur ce PC restent fermés pendant une tâche planifiée.",
+        formatDate(start) + ". Un rangement attendra votre accord, sauf si vous l’avez autorisé à ranger seul dans Réglages.",
       action: "Planifier"
     })) return;
     try {
@@ -120,6 +142,7 @@ export function initTasksView({ openConversation }) {
     }
   }
 
+  byId("task-presets").replaceChildren(...presets.map((preset) => button(preset[0], "secondary-button", () => usePreset(preset))));
   byId("task-new").addEventListener("click", openForm);
   byId("task-cancel").addEventListener("click", () => showForm(false));
   form.addEventListener("submit", create);

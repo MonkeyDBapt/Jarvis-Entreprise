@@ -1,5 +1,6 @@
 import { gauge } from "../charts.js";
 import { ASSISTANT, clock, describeApproval, gigabytes, isToday, missionStates, modelsInMemory, readHome, shorten } from "../overview.js";
+import { planCard } from "../plans.js";
 import { drawBrain, fitCanvas } from "../scene.js";
 import { button, byId, emptyNote, formatDate, icon, make, plural } from "../ui.js";
 import { categoryColor } from "./memory.js";
@@ -69,6 +70,8 @@ export function initHomeView({ open, ask, decide, scope, isActive }) {
   function renderWaiting(data) {
     const cards = (data.approvals || []).slice(0, MAX_APPROVALS).map((item) => approvalCard(item, data));
     const hidden = (data.approvals || []).length - cards.length;
+    const plans = (data.plans || []).filter((plan) => plan.status === "pending").slice(0, MAX_APPROVALS);
+    cards.unshift(...plans.map((plan) => planCard(plan)));
     if (hidden > 0) cards.push(button("Voir " + plural(hidden, "autre demande", "autres demandes"), "secondary-button", () => open("security")));
     const titles = { completed: ["Mission terminée", "good"], failed: ["Mission en échec", "bad"], timed_out: ["Mission hors délai", "bad"], waiting_approval: ["Mission en attente d’un accord", "warn"], waiting_reconciliation: ["Mission à vérifier", "warn"], running: ["Mission en cours", ""] };
     for (const mission of (data.missions || []).filter((item) => titles[item.status]).slice(0, MAX_NEWS)) {
@@ -224,7 +227,7 @@ export function initHomeView({ open, ask, decide, scope, isActive }) {
     if (current !== ticket || !isActive()) return;
     byId("view-title").textContent = new Date().getHours() >= 18 ? "Bonsoir" : "Bonjour";
     byId("view-subtitle").textContent = summary(data);
-    draw("waiting", renderWaiting, data, data.approvals, data.agents, data.missions);
+    draw("waiting", renderWaiting, data, data.approvals, data.agents, data.missions, data.plans);
     draw("day", renderDay, data, new Date().toDateString(), data.missions, data.tasks);
     draw("tasks", renderTasks, data, data.tasks);
     draw("upcoming", renderUpcoming, data, new Date().toDateString(), data.tasks);
