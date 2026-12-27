@@ -33,6 +33,7 @@ MODEL_LOAD_TIMEOUT_SECONDS = 240
 PROFILES = {"auto", "light", "full"}
 # Hermes enables every tool when no list is given, so a list is always given.
 DEFAULT_TOOLSETS = ("web",)
+SEALED_SAMPLING = {"temperature": 0.2, "presence_penalty": 0}
 GRANTABLE_TOOLSETS = ("terminal", "file", "browser", "code_execution")
 MAX_REPORTED_TOOL_CALLS = 200
 # Time left to Hermes to stop its running tool before the process ends.
@@ -263,11 +264,15 @@ def _chat(request: dict[str, Any], agent_kwargs: dict[str, Any]) -> dict[str, An
     if profile not in PROFILES:
         raise BridgeFailure("profile")
     granted = _granted_toolsets(request)
-    agent_kwargs["enabled_toolsets"] = [*DEFAULT_TOOLSETS, *granted]
+    agent_kwargs["enabled_toolsets"] = [] if request.get("sealed") is True else [*DEFAULT_TOOLSETS, *granted]
     # Nobody can answer a Hermes prompt here. Marking the session as unattended makes
     # Hermes refuse dangerous commands instead of approving them by itself. The code
     # execution grant already allows any program, so only that one lifts the refusal.
     os.environ["HERMES_SINGLE_QUERY_SESSION"] = "0" if "code_execution" in granted else "1"
+    if request.get("sealed") is True and _is_local_endpoint(base_url):
+        # The answer must stick to the sources it was given: small models invent at their
+        # default temperature. Online services may refuse these settings.
+        agent_kwargs["request_overrides"] = SEALED_SAMPLING
     context = None
     if profile != "full" and agent_kwargs["model"] and _is_local_endpoint(base_url):
         context = _served_ollama_context(base_url, agent_kwargs["model"])

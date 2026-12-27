@@ -36,6 +36,8 @@ class FrontendAssetTests(unittest.TestCase):
             "js/views/resources.js",
             "js/views/security.js",
             "js/views/settings.js",
+            "js/views/skills.js",
+            "js/plans.js",
         )
         for asset in assets:
             with self.subTest(asset=asset):

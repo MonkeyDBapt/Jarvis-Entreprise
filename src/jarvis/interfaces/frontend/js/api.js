@@ -151,6 +151,21 @@ export const api = {
   saveToolProfiles(tools) {
     return request("/v1/tools/manage", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tools }) });
   },
+  skills() {
+    return request("/v1/skills");
+  },
+  saveFolders(folders) {
+    return request("/v1/skills/folders", json("POST", { folders }));
+  },
+  connectMail(body) {
+    return request("/v1/skills/mail", json("POST", body));
+  },
+  disconnectMail() {
+    return request("/v1/skills/mail", { method: "DELETE" });
+  },
+  decidePlan(id, action) {
+    return request("/v1/skills/plans/" + encodeURIComponent(id) + "/" + action, { method: "POST" });
+  },
   system() {
     return request("/v1/system");
   },

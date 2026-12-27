@@ -26,7 +26,7 @@ function setSwitch(node, active) {
   node.setAttribute("aria-checked", String(active));
 }
 
-export function initSettingsView({ security, reloadModels, stopAnswer, isBusy }) {
+export function initSettingsView({ security, skills, reloadModels, stopAnswer, isBusy }) {
   function loadPreferences() {
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(PREF_KEY) || "{}"); } catch {}
@@ -195,7 +195,7 @@ export function initSettingsView({ security, reloadModels, stopAnswer, isBusy })
     ].filter(Boolean).join(", ");
     setStatus("stop-status", failures ? plural(failures, "élément n’a pas pu être arrêté", "éléments n’ont pas pu être arrêtés") + (report ? ". Fait : " + report + "." : ".") : report ? "Fait : " + report + "." : "Rien n’était en cours.", failures > 0);
     control.disabled = false;
-    await refreshOverview();
+    await Promise.all([refreshOverview(), skills.refresh()]);
   }
 
   async function refreshVoice() {

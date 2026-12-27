@@ -13,6 +13,7 @@ from jarvis.integrations import ToolEnvironment, build_tool_environment
 from jarvis.core import SecurityController, SecurityStore
 from jarvis.observability import SQLiteAuditRecorder
 from jarvis.missions import MissionManager, MissionStore
+from jarvis.skills import SkillService
 from .config import data_dir
 
 
@@ -119,6 +120,11 @@ class RuntimeServiceContainer:
             health_check=lambda environment: environment is self.tool_environment,
         )
         self.hermes_adapter = HermesAdapter()
+        self.skills = SkillService(
+            runtime_data, self.security_controller, self.audit_recorder,
+            # Unknown until the first answer: assume the small model of a modest PC.
+            small_model=lambda: self.hermes_adapter.light_profile is not False,
+        )
         hermes_ready = bool(self.hermes_adapter.readiness()["ready"])
         self.service_registry.register(
             "hermes_runtime",

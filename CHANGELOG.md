@@ -1,5 +1,13 @@
 # Journal des versions
 
+## 1.5.0
+
+- Valko cherche sur le web, lit les pages trouvées et répond avec ses sources. Il résume aussi une page dont vous donnez l'adresse, et l'actualité. Tout marche avec un petit modèle local, sans compte ni abonnement.
+- Il lit votre boîte mail et la résume : « résume mes mails », « cherche le mail de Marie ». Il range les newsletters, factures, commandes et réseaux sociaux dans des dossiers « Valko ». Gmail, Orange, Free, SFR, La Poste, Yahoo, iCloud et tout serveur IMAP. Outlook, Hotmail et Live ne sont pas pris en charge.
+- Il retrouve, lit et résume vos documents (PDF, Word, Excel, PowerPoint, texte), montre les plus gros fichiers et range un dossier. Il ne voit que les dossiers que vous ouvrez dans Réglages.
+- Rien ne bouge sans votre accord : Valko montre le rangement prévu, vous le validez, et il s'annule en une phrase. Vous pouvez aussi le laisser ranger seul. Il ne supprime et n'envoie jamais rien.
+- « Fais mon point du matin » réunit les e-mails importants et l'actualité. Une tâche planifiée peut le faire chaque jour.
+
 ## 1.4.0
 
 - Chaque écran a maintenant son propre style : accueil en cartes violettes, conversation avec courbe et jauge, corps en réseau de filaments bleus, agents en treillis, missions en planning, configuration bleu nuit et mémoire en galaxie.

@@ -117,6 +117,14 @@ class LightProfileTests(unittest.TestCase):
         self.assertEqual(kwargs["reasoning_config"], {"enabled": False})
         self.assertEqual(kwargs["api_key"], "no-key-required")
 
+    def test_sealed_request_opens_no_tool_and_stays_close_to_its_sources(self) -> None:
+        with _Ollama(65_536) as ollama:
+            _, kwargs, _ = run_bridge(request_for(ollama.url, sealed=True, toolsets=["terminal"]))
+        self.assertEqual(kwargs["enabled_toolsets"], [])
+        self.assertEqual(kwargs["request_overrides"]["temperature"], 0.2)
+        _, kwargs, _ = run_bridge({"message": "bonjour", "base_url": "https://api.exemple.com/v1", "model": "m", "sealed": True})
+        self.assertNotIn("request_overrides", kwargs)
+
     def test_large_served_context_keeps_tools(self) -> None:
         with _Ollama(65536) as ollama:
             _, kwargs, _ = run_bridge(request_for(ollama.url))

@@ -13,6 +13,8 @@ Une tâche planifiée est une demande que JARVIS envoie sans vous, une fois ou r
 
 Pendant une tâche planifiée, le terminal, les fichiers, le navigateur et l'exécution de code de Hermes restent fermés, même s'ils sont ouverts pour l'assistant. La recherche web reste disponible, sauf en profil allégé. Les outils de lecture d'un agent personnalisé suivent leurs permissions habituelles : sans permission, une demande attend dans l'écran Sécurité.
 
+Les demandes que Valko prépare lui-même (web, e-mails, fichiers, point du matin) marchent aussi dans une tâche planifiée, même en profil allégé : voir [autonomie-web-mails-fichiers.md](autonomie-web-mails-fichiers.md). Un rangement demandé par une tâche attend votre accord, sauf si vous avez laissé Valko ranger seul. Une tâche ne peut ni valider ni annuler un rangement.
+
 Le modèle est celui du mode automatique. S'il existe un modèle local déclaré, aucune tâche n'est envoyée à un modèle en ligne.
 
 ## API locale

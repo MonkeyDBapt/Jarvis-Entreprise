@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { describeApproval, clock, isToday, readActivity, shorten } from "./overview.js";
+import { planTitle } from "./plans.js";
 import { button, byId, emptyNote, make, plural } from "./ui.js";
 
 // Nothing is stored on the server: the list is rebuilt from approvals, missions and
@@ -106,6 +107,9 @@ export function initNotifications({ open, onApprovals }) {
         const { who, wish } = describeApproval(item, data.agents);
         return { key: "approval:" + item.request_id, date: item.created_at, title: who + " attend votre accord", tone: "warn", detail: wish, view: "security", pending: true };
       }),
+      ...(data.plans || []).filter((plan) => plan.status === "pending").map((plan) => ({
+        key: "plan:" + plan.id, date: plan.created_at, title: "Un rangement attend votre accord", tone: "warn", detail: planTitle(plan), view: "home", pending: true
+      })),
       ...(data.missions || []).map(missionNotice),
       ...(data.tasks || []).map(taskNotice),
       load(VERSION_KEY, null)?.notice
