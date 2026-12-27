@@ -37,6 +37,7 @@ class FrontendAssetTests(unittest.TestCase):
             "js/views/security.js",
             "js/views/settings.js",
             "js/views/skills.js",
+            "js/desktop.js",
             "js/plans.js",
         )
         for asset in assets:

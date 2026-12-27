@@ -4,6 +4,8 @@ param(
     [switch]$Update,
     [switch]$NoStart,
     [switch]$NoBrowser,
+    [switch]$Console,
+    [switch]$FreePort,
     [switch]$CheckPythonOnly,
     [switch]$ConfigureModel,
     [switch]$DiscoverOllama,
@@ -14,6 +16,8 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $VenvPython = Join-Path $Root ".venv\Scripts\python.exe"
 $HermesRunner = Join-Path $Root ".runtime\hermes-agent\run_agent.py"
+$AppExe = Join-Path $Root "app\Valko.exe"
+$DataDir = if ($env:JARVIS_DATA_DIR) { $env:JARVIS_DATA_DIR } else { ".data" }
 $Url = "http://127.0.0.1:8080"
 
 Set-Location $Root
@@ -63,6 +67,51 @@ function Resolve-SupportedPython {
         }
     }
     return $null
+}
+
+# Returns $true when this version already answers. An older Valko is stopped to free the port.
+function Clear-Port {
+    $ExistingListener = Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue
+    if (-not $ExistingListener) { return $false }
+    $Health = $null
+    try { $Health = Invoke-RestMethod -Uri "$Url/health" -TimeoutSec 2 } catch { }
+    if (-not $Health -or $Health.status -ne "ok" -or $Health.interface -ne "api") {
+        throw "Le port 8080 est déjà utilisé, mais le service ne répond pas comme Valko. Ferme le service concerné ou configure un autre port."
+    }
+
+    $InstalledVersion = & $VenvPython -c "import jarvis; print(jarvis.__version__)"
+    # Several old servers can share the port on Windows, so one answer is not enough.
+    $Owners = @($ExistingListener | Select-Object -ExpandProperty OwningProcess -Unique)
+    if ($Health.version -eq $InstalledVersion -and $Owners.Count -eq 1) { return $true }
+
+    Write-Host "Un ancien serveur Valko est encore ouvert. Arrêt avant de démarrer la version $InstalledVersion..."
+    foreach ($Owner in $Owners) {
+        $OldProcess = Get-Process -Id $Owner -ErrorAction SilentlyContinue
+        if (-not $OldProcess) { continue }
+        if ($OldProcess.ProcessName -notmatch "^(python|jarvis)") {
+            throw "Le port 8080 est aussi utilisé par $($OldProcess.ProcessName). Ferme ce programme puis relance."
+        }
+        Stop-Process -Id $Owner -Force
+    }
+    for ($Attempt = 0; $Attempt -lt 20; $Attempt++) {
+        if (-not (Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue)) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    return $false
+}
+
+function Stop-App {
+    # Waits for the end: a new window gives way to the one that is still open.
+    foreach ($Window in @(Get-Process -Name Valko -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $AppExe })) {
+        Stop-Process -Id $Window.Id -Force -ErrorAction SilentlyContinue
+        Wait-Process -Id $Window.Id -Timeout 10 -ErrorAction SilentlyContinue
+    }
+}
+
+# Called by Valko.exe before it starts the server.
+if ($FreePort) {
+    $null = Clear-Port
+    return
 }
 
 if ($CheckPythonOnly) {
@@ -177,6 +226,14 @@ if ($Update) {
     }
 }
 
+# Valko works without it: the browser is used when this fails.
+if ($Update -or -not (Test-Path $AppExe)) {
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build_app.ps1")
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning "L'application Valko.exe n'a pas pu être préparée. Valko s'ouvrira comme avant. Relance la commande d'installation pour réessayer."
+    }
+}
+
 if ($ConfigureModel) {
     Write-Host "Configuration guidée du registre local de modèles (aucune clé API ne sera enregistrée)..."
     & $VenvPython -m jarvis.intelligence.config_cli configure
@@ -219,37 +276,32 @@ if ($NoStart) {
 $env:JARVIS_HOST = "127.0.0.1"
 $env:JARVIS_PORT = "8080"
 
-# Avoid launching a second server when Valko is already healthy on the default port.
-$ExistingListener = Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue
-if ($ExistingListener) {
-    $Health = $null
-    try { $Health = Invoke-RestMethod -Uri "$Url/health" -TimeoutSec 2 } catch { }
-    if (-not $Health -or $Health.status -ne "ok" -or $Health.interface -ne "api") {
-        throw "Le port 8080 est déjà utilisé, mais le service ne répond pas comme Valko. Ferme le service concerné ou configure un autre port."
-    }
+$Running = Clear-Port
 
-    $InstalledVersion = & $VenvPython -c "import jarvis; print(jarvis.__version__)"
-    # Several old servers can share the port on Windows, so one answer is not enough.
-    $Owners = @($ExistingListener | Select-Object -ExpandProperty OwningProcess -Unique)
-    if ($Health.version -eq $InstalledVersion -and $Owners.Count -eq 1) {
-        Write-Host "Valko $InstalledVersion est déjà actif sur $Url."
-        if (-not $NoBrowser) { Start-Process $Url }
-        return
-    }
-
-    Write-Host "Un ancien serveur Valko est encore ouvert. Arrêt avant de démarrer la version $InstalledVersion..."
-    foreach ($Owner in $Owners) {
-        $OldProcess = Get-Process -Id $Owner -ErrorAction SilentlyContinue
-        if (-not $OldProcess) { continue }
-        if ($OldProcess.ProcessName -notmatch "^(python|jarvis)") {
-            throw "Le port 8080 est aussi utilisé par $($OldProcess.ProcessName). Ferme ce programme puis relance."
+if (-not $Console -and (Test-Path $AppExe)) {
+    # A window left from before the update would keep the old program open.
+    if (-not $Running) { Stop-App }
+    # The update that led here is over: Valko.exe waits for as long as one is running.
+    $StatusFile = Join-Path $DataDir "update-status.json"
+    if ((Test-Path $StatusFile) -and (Get-Content $StatusFile -Raw) -match '"running"') { Remove-Item $StatusFile -Force }
+    Write-Host "Ouverture de Valko..."
+    Start-Process -FilePath $AppExe -WorkingDirectory (Split-Path -Parent $AppExe)
+    for ($Attempt = 0; $Attempt -lt 120; $Attempt++) {
+        try {
+            $null = Invoke-RestMethod -Uri "$Url/health" -TimeoutSec 2
+            Write-Host "Valko est ouvert. La prochaine fois, utilise l'icône Valko du bureau ou du menu Démarrer."
+            return
         }
-        Stop-Process -Id $Owner -Force
+        catch { Start-Sleep -Seconds 1 }
     }
-    for ($Attempt = 0; $Attempt -lt 20; $Attempt++) {
-        if (-not (Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue)) { break }
-        Start-Sleep -Milliseconds 500
-    }
+    Stop-App
+    throw "Valko n'a pas démarré. Le fichier $(Join-Path $DataDir 'valko.log') donne la raison."
+}
+
+if ($Running) {
+    Write-Host "Valko est déjà actif sur $Url."
+    if (-not $NoBrowser) { Start-Process $Url }
+    return
 }
 
 Write-Host "Démarrage de Valko sur $Url..."

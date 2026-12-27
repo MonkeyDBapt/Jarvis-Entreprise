@@ -94,6 +94,23 @@ class UpdateTests(unittest.TestCase):
                     updates.start_update(8080)
                 popen.assert_called_once()
 
+    def test_no_console_opens_when_the_window_of_valko_is_used(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = self._official_copy(directory)
+            with (
+                patch.dict(os.environ, {"JARVIS_DATA_DIR": directory, "JARVIS_APP": "1"}),
+                patch.object(updates, "ROOT", root),
+                patch.object(updates, "_process", None),
+                patch.object(updates, "can_install", return_value=True),
+                patch.object(updates.shutil, "which", side_effect=lambda name: name),
+                patch.object(updates, "_on_main_branch", return_value=True),
+                patch.object(updates.subprocess, "Popen") as popen,
+            ):
+                updates.start_update(8080)
+            self.assertIn("-Quiet", popen.call_args.args[0])
+            self.assertEqual(popen.call_args.kwargs["creationflags"], getattr(updates.subprocess, "CREATE_NO_WINDOW", 0))
+            self.assertTrue(Path(directory, "update.log").exists())
+
     def test_a_failure_written_by_the_script_is_explained(self) -> None:
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"JARVIS_DATA_DIR": directory}):
             self.assertEqual(updates.update_status()["state"], "none")

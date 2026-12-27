@@ -19,6 +19,7 @@ from uuid import uuid4
 from jarvis import __version__
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.interfaces.ui import content_bytes, legacy_content_bytes, preload, static_asset
+from jarvis.interfaces.ui_preferences import load_preferences, save_preferences
 from jarvis.intelligence import ModelCapability, ModelRegistry, load_model_registry, model_usage_for_selection
 from jarvis.intelligence.local_models import declare_ollama_model, withdraw_model
 from jarvis.capabilities import BUILTIN_CAPABILITIES
@@ -1127,6 +1128,9 @@ def make_handler(application: ApiApplication):
                 })
                 return
             local_path = urlparse(self.path).path
+            if local_path == "/v1/ui-preferences":
+                self._handle_ui_preferences()
+                return
             if local_path in {"/v1/updates", "/v1/updates/status"}:
                 if not self._trusted_loopback_request() or not application.security_management_allowed():
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "Local management endpoints require a same-origin loopback request."})
@@ -1412,6 +1416,20 @@ def make_handler(application: ApiApplication):
                 return
             self._send_json(HTTPStatus.ACCEPTED, update_status())
 
+        def _handle_ui_preferences(self) -> None:
+            """Hand the display choices of the browser over to the window of Valko.exe."""
+            if not self._trusted_loopback_request():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Display choices require a same-origin loopback request."})
+                return
+            try:
+                if self.command == "POST":
+                    save_preferences(self._read_small_json().get("choices"))
+                self._send_json(HTTPStatus.OK, {"choices": load_preferences()})
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            except OSError:
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Les réglages d'affichage n'ont pas pu être enregistrés."})
+
         def _handle_models(self, route: str) -> None:
             """Add an installed Ollama model to the list, or take a model out of it."""
             if not self._trusted_loopback_request():
@@ -1541,6 +1559,9 @@ def make_handler(application: ApiApplication):
                 return
             if route == "/v1/models":
                 self._handle_models(route)
+                return
+            if route == "/v1/ui-preferences":
+                self._handle_ui_preferences()
                 return
             if route == "/v1/updates/install":
                 self._install_update()

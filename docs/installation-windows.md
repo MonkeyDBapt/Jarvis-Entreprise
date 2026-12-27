@@ -10,23 +10,28 @@ Dans PowerShell :
 irm https://raw.githubusercontent.com/MonkeyDBapt/Jarvis-Entreprise/main/scripts/install.ps1 | iex
 ```
 
-La commande installe Git, uv et Python avec winget s'ils manquent, télécharge JARVIS ou le met à jour, met Hermes à la version prévue par JARVIS, puis démarre l'application. Elle utilise le dossier courant s'il contient JARVIS, sinon la copie trouvée dans `C:\Dev`, le dossier personnel, Documents ou le Bureau, sinon `Jarvis-Entreprise` dans le dossier personnel. Elle s'arrête sans rien modifier si plusieurs copies existent, si le dossier n'est pas sur la branche `main`, ou si la mise à jour écraserait un fichier modifié sur ce PC. Les conversations et les réglages sont gardés.
+La commande installe Git, uv et Python avec winget s'ils manquent, télécharge JARVIS ou le met à jour, met Hermes à la version prévue par JARVIS, compile `app\Valko.exe`, crée ses raccourcis sur le bureau et dans le menu Démarrer, puis ouvre l'application. Elle utilise le dossier courant s'il contient JARVIS, sinon la copie trouvée dans `C:\Dev`, le dossier personnel, Documents ou le Bureau, sinon `Jarvis-Entreprise` dans le dossier personnel. Elle s'arrête sans rien modifier si plusieurs copies existent, si le dossier n'est pas sur la branche `main`, ou si la mise à jour écraserait un fichier modifié sur ce PC. Les conversations et les réglages sont gardés.
 
 Elle n'installe ni Ollama ni modèle : voir « Options de configuration explicites ».
 
 ## Démarrage habituel
 
-Depuis la racine du dépôt :
+Double-clic sur l'icône **Valko** du bureau ou du menu Démarrer. `Valko.exe` démarre le serveur local sans console et affiche l'interface dans sa propre fenêtre. Fermer la fenêtre arrête le serveur, donc aussi les tâches planifiées ; la réduire laisse Valko travailler. Le journal du serveur est dans `.data\valko.log`.
+
+`Valko.exe` est compilé sur le PC par `scripts\build_app.ps1`, avec le compilateur livré avec Windows et le composant WebView2 de Microsoft (téléchargé depuis nuget.org, empreinte vérifiée). Il n'est pas signé, mais comme il n'est pas téléchargé, SmartScreen ne s'affiche normalement pas. Un antivirus strict ou Smart App Control peut quand même le bloquer : le mode console ci-dessous reste alors utilisable. Sans le moteur WebView2 de Windows, l'interface s'ouvre dans le navigateur.
+
+Depuis la racine du dépôt, le lanceur vérifie l'installation puis ouvre `Valko.exe`. Avec `-Console`, il garde le serveur dans la fenêtre PowerShell et ouvre le navigateur, comme avant la 1.6 :
 
 ```powershell
 .\scripts\start_jarvis.ps1
+.\scripts\start_jarvis.ps1 -Console
 ```
 
 Si Hermes n'est pas installé, le lanceur indique la commande explicite `-InstallHermes`. Cette option télécharge le runtime Hermes épinglé par le projet, mais ne choisit pas de fournisseur ni de modèle à la place de l'utilisateur.
 
 ## Mise à jour
 
-Dans **Paramètres > Mises à jour**, le bouton « Rechercher des mises à jour » compare la version installée à celle publiée sur GitHub. « Installer et redémarrer » lance alors `scripts\update.ps1` dans une nouvelle fenêtre : téléchargement depuis la branche `main` du dépôt officiel, arrêt du serveur, installation, redémarrage. Si l'installation ou le démarrage échoue, la version précédente est remise en place et relancée. Le bouton n'apparaît que pour une copie clonée avec Git et lancée par `start_jarvis.ps1` ; sinon, les commandes à copier restent affichées. Le lanceur remplace de lui-même un ancien serveur encore ouvert. `.\scripts\start_jarvis.ps1 -Update` met à jour les paquets Python et Hermes après un `git pull` fait à la main.
+Dans **Paramètres > Mises à jour**, le bouton « Rechercher des mises à jour » compare la version installée à celle publiée sur GitHub. « Installer et redémarrer » lance alors `scripts\update.ps1`, sans fenêtre depuis `Valko.exe` (messages dans `.data\update.log`) ou dans une nouvelle fenêtre depuis le navigateur : téléchargement depuis la branche `main` du dépôt officiel, arrêt du serveur, installation, redémarrage. Si l'installation ou le démarrage échoue, la version précédente est remise en place et relancée. Le bouton n'apparaît que pour une copie clonée avec Git et lancée par `start_jarvis.ps1` ; sinon, les commandes à copier restent affichées. Le lanceur remplace de lui-même un ancien serveur encore ouvert. `.\scripts\start_jarvis.ps1 -Update` met à jour les paquets Python et Hermes après un `git pull` fait à la main.
 
 ## Options de configuration explicites
 
@@ -94,4 +99,4 @@ Cette vérification ne crée pas d'environnement virtuel, ne configure pas de mo
 
 ## Vérification du démarrage de l'interface
 
-Le lanceur vérifie si le port 8080 héberge déjà JARVIS. Si oui, il ouvre l'interface existante sans lancer un second serveur. Sinon, il démarre le serveur, attend une réponse valide de `/health` (jusqu'à 60 secondes), puis ouvre le navigateur. Si le port est occupé par un autre service, il s'arrête avec un message explicite.
+Le lanceur vérifie si le port 8080 héberge déjà JARVIS. Si oui, il affiche l'interface existante sans lancer un second serveur. Sinon, il démarre le serveur, attend une réponse valide de `/health`, puis affiche l'interface. Si le port est occupé par un autre service, il s'arrête avec un message explicite.

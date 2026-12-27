@@ -82,6 +82,12 @@ export const api = {
   installUpdate() {
     return request("/v1/updates/install", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
   },
+  uiPreferences() {
+    return request("/v1/ui-preferences");
+  },
+  saveUiPreferences(choices) {
+    return request("/v1/ui-preferences", json("POST", { choices }));
+  },
   updateStatus() {
     return request("/v1/updates/status");
   },

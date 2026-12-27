@@ -1488,6 +1488,7 @@ _STATIC_ASSETS = {
     "js/views/organization.js": "text/javascript; charset=utf-8",
     "js/views/resources.js": "text/javascript; charset=utf-8",
     "js/views/security.js": "text/javascript; charset=utf-8",
+    "js/desktop.js": "text/javascript; charset=utf-8",
     "js/plans.js": "text/javascript; charset=utf-8",
     "js/views/skills.js": "text/javascript; charset=utf-8",
     "js/views/settings.js": "text/javascript; charset=utf-8",

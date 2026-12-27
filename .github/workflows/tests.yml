@@ -192,11 +192,27 @@ jobs:
             } catch { }
             Start-Sleep -Seconds 5
           }
+          # The launcher ends once Valko.exe is open.
+          if (-not $ready) { try { $ready = (Invoke-RestMethod -Uri "http://127.0.0.1:8080/health" -TimeoutSec 5).version -eq $expected } catch { } }
           if (-not $launcher.HasExited) { cmd /c "taskkill /PID $($launcher.Id) /T /F >nul 2>&1" }
           Get-Content launch.log, launch.err -Tail 80
           if (-not $ready) { throw "JARVIS did not become ready." }
           Write-Host "JARVIS answered on /health."
           exit 0
+
+      - name: Check Valko.exe
+        shell: powershell
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\windows_app_check.ps1 -Folder $PWD.Path -Captures "$env:RUNNER_TEMP\captures"
+          exit $LASTEXITCODE
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: captures-valko-exe
+          path: ${{ runner.temp }}/captures
+          if-no-files-found: ignore
 
       - name: Check accents through the installed Hermes
         shell: powershell
@@ -223,7 +239,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [install, update]
+        case: [install, update, from-browser]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -232,7 +248,7 @@ jobs:
 
       # The install case has no uv: the command must bring it.
       - name: Set up uv
-        if: matrix.case == 'update'
+        if: matrix.case != 'install'
         uses: astral-sh/setup-uv@v6
 
       - name: Serve this commit as the published version
@@ -261,7 +277,35 @@ jobs:
           New-Item -ItemType Directory -Force .data | Out-Null
           Set-Content .data\kept.txt "kept"
 
+      # 1.5.0, the last version opened in the browser, updated with its own button.
+      - name: Update the last browser version with its button
+        if: matrix.case == 'from-browser'
+        shell: powershell
+        timeout-minutes: 15
+        run: |
+          $folder = "C:\Dev\Jarvis-Entreprise-main-clean"
+          $api = "http://127.0.0.1:8080"
+          function Get-Version { try { (Invoke-RestMethod "$api/health" -TimeoutSec 2).version } catch { $null } }
+          function Wait-For([scriptblock]$Condition, [string]$What) {
+            for ($i = 0; $i -lt 200; $i++) { if (& $Condition) { return }; Start-Sleep -Seconds 2 }
+            throw "Timeout: $What"
+          }
+          $expected = (Select-String -Path src\jarvis\__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+          git clone --quiet https://github.com/MonkeyDBapt/Jarvis-Entreprise.git $folder
+          git -C $folder reset --quiet --hard 7bbb02a
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$folder\scripts\start_jarvis.ps1" -Update -NoStart
+          if ($LASTEXITCODE -ne 0) { throw "1.5.0 was not installed." }
+          Set-Content "$folder\.data\kept.txt" "kept"
+          Start-Process powershell.exe -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "$folder\scripts\start_jarvis.ps1", "-NoBrowser"
+          Wait-For { (Get-Version) -eq "1.5.0" } "1.5.0 started"
+          Invoke-RestMethod -Method Post -Uri "$api/v1/updates/install" -ContentType "application/json" -Body "{}" | Out-Host
+          Wait-For { (Get-Version) -eq $expected } "version $expected"
+          if ((Get-Content "$folder\.data\kept.txt") -ne "kept") { throw "Local data was lost." }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\windows_app_check.ps1 -Folder $folder
+          exit $LASTEXITCODE
+
       - name: Run the published command
+        if: matrix.case != 'from-browser'
         shell: powershell
         run: |
           $env:JARVIS_NO_START = "1"
@@ -270,6 +314,7 @@ jobs:
           [IO.File]::ReadAllText("$env:GITHUB_WORKSPACE\scripts\install.ps1") | iex
 
       - name: Check the installed copy
+        if: matrix.case != 'from-browser'
         shell: powershell
         run: |
           $folder = if ("${{ matrix.case }}" -eq "update") { "C:\Dev\Jarvis-Entreprise-main-clean" } else { "$HOME\Jarvis-Entreprise" }
@@ -311,12 +356,17 @@ jobs:
 
           Start-Process powershell.exe -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "$folder\scripts\start_jarvis.ps1", "-NoBrowser"
           Wait-For { Get-Version } "first start"
+          # Opened by Valko.exe, the update must not show any console.
+          function Test-App { @(Get-Process -Name Valko -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$folder\app\Valko.exe" }).Count -eq 1 }
+          if (-not (Test-App)) { throw "Valko.exe is not open." }
           $install = @{ Method = "Post"; Uri = "$api/v1/updates/install"; ContentType = "application/json"; Body = "{}" }
 
           Publish "99.0.0" $project
           Invoke-RestMethod @install | Out-Host
           Wait-For { (Get-Version) -eq "99.0.0" } "updated version"
           if ((Get-Content "$folder\.data\kept.txt") -ne "kept") { throw "Local data was lost." }
+          Wait-For { Test-App } "Valko.exe after the update"
+          if (-not (Test-Path "$folder\.data\update.log")) { throw "The update did not run hidden." }
           Write-Host "Updated and restarted."
 
           Publish "99.1.0" "broken ["
@@ -324,12 +374,14 @@ jobs:
           Wait-For { try { (Invoke-RestMethod "$api/v1/updates/status" -TimeoutSec 2).state -eq "failed" } catch { $false } } "failure reported"
           if ((Get-Version) -ne "99.0.0") { throw "The previous version did not come back." }
           (Invoke-RestMethod "$api/v1/updates/status").message
+          Wait-For { Test-App } "Valko.exe after the restoration"
           Write-Host "Previous version restored."
           $owner = (Get-NetTCPConnection -LocalPort 8080 -State Listen | Select-Object -First 1).OwningProcess
           Stop-Process -Id $owner -Force
           exit 0
 
       - name: Check that the natural voice speaks
+        if: matrix.case != 'from-browser'
         shell: powershell
         run: |
           $folder = if ("${{ matrix.case }}" -eq "update") { "C:\Dev\Jarvis-Entreprise-main-clean" } else { "$HOME\Jarvis-Entreprise" }

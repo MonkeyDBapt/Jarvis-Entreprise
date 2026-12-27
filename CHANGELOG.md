@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 1.6.0
+
+- Valko est maintenant une vraie application Windows : une icône sur le bureau et dans le menu Démarrer, sa propre fenêtre, sans navigateur ni adresse à taper, et sans fenêtre PowerShell.
+- Un double-clic démarre tout. Fermer la fenêtre arrête Valko, y compris les tâches planifiées ; la réduire le laisse travailler.
+- Conversations, mémoire, boîte mail et réglages sont repris. Les choix d'affichage du navigateur (thème, voix, dernière conversation) aussi.
+- Le bouton « Dicter » ouvre la dictée de Windows, gratuite, qui écrit dans le champ de message.
+- La mise à jour se fait sans fenêtre PowerShell, puis Valko se rouvre seul.
+- Les liens des réponses s'ouvrent dans le navigateur habituel.
+
 ## 1.5.0
 
 - Valko cherche sur le web, lit les pages trouvées et répond avec ses sources. Il résume aussi une page dont vous donnez l'adresse, et l'actualité. Tout marche avec un petit modèle local, sans compte ni abonnement.
