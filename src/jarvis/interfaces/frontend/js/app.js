@@ -1,6 +1,7 @@
 import { api } from "./api.js";
 import { pulseAura, setAura, setListening } from "./aura.js";
 import { curve, gauge } from "./charts.js";
+import { inApp, openWindowsDictation, shareChoices } from "./desktop.js";
 import { clock, gigabytes, isToday, shorten } from "./overview.js";
 import { stopSpeech } from "./speech.js";
 import { renderMarkdown } from "./markdown.js";
@@ -669,6 +670,17 @@ function appendTranscript(transcript) {
 function initBrowserDictation() {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const button = byId("dictation-toggle");
+  if (inApp) {
+    // The recognition of the browser does not exist in Valko.exe.
+    button.title = "Ouvre la dictée de Windows (touches Windows + H), qui peut utiliser un service en ligne de Microsoft.";
+    button.addEventListener("click", () => {
+      stopSpeech();
+      byId("message-input").focus();
+      openWindowsDictation();
+      setChatStatus("Dictée de Windows ouverte. Parlez, puis vérifiez le texte avant de l’envoyer.");
+    });
+    return;
+  }
   if (!Recognition) {
     button.hidden = true;
     return;
@@ -894,6 +906,8 @@ loadModelsAndAgents();
 restoreSession();
 homeView.refresh();
 byId("home-input").focus();
+// Valko works without it: only display choices would be missing.
+shareChoices().catch(() => {});
 
 function refreshInBackground() {
   // Nobody looks at a hidden tab: the processor is better left to the model.

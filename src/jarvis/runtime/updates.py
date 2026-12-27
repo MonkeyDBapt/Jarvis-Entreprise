@@ -108,6 +108,11 @@ def can_install(root: Path, port: int | None) -> bool:
     )
 
 
+def opened_by_app() -> bool:
+    """Valko.exe sets this for the server it starts: nothing may then open a console."""
+    return os.environ.get("JARVIS_APP") == "1"
+
+
 def _status_file() -> Path:
     return data_dir() / "update-status.json"
 
@@ -120,7 +125,7 @@ def _on_main_branch(root: Path) -> bool:
 
 
 def start_update(port: int | None) -> None:
-    """Open the update script in its own window. It stops this server, then starts the new one."""
+    """Run the update script: in its own window, or hidden when Valko.exe is open. It stops this server, then starts the new one."""
     global _process
     if not can_install(ROOT, port):
         raise UpdateInstallError("Cette copie de Valko ne peut pas se mettre à jour seule. Utilisez la commande affichée.")
@@ -138,16 +143,29 @@ def start_update(port: int | None) -> None:
             status.write_text('{"state": "running"}', encoding="utf-8")
             # The module path of PowerShell 7 would keep Windows PowerShell from loading its own modules.
             environment = {key: value for key, value in os.environ.items() if key.upper() != "PSMODULEPATH"}
-            _process = subprocess.Popen(
-                [
-                    powershell, "-NoProfile", "-ExecutionPolicy", "Bypass",
-                    "-File", str(ROOT / "scripts" / "update.ps1"),
-                    "-ServerPid", str(os.getpid()), "-StatusFile", str(status),
-                ],
-                cwd=ROOT,
-                env=environment,
-                creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0),
-            )
+            command = [
+                powershell, "-NoProfile", "-ExecutionPolicy", "Bypass",
+                "-File", str(ROOT / "scripts" / "update.ps1"),
+                "-ServerPid", str(os.getpid()), "-StatusFile", str(status),
+            ]
+            if opened_by_app():
+                with open(status.with_name("update.log"), "wb") as log:
+                    _process = subprocess.Popen(
+                        [*command, "-Quiet"],
+                        cwd=ROOT,
+                        env=environment,
+                        stdin=subprocess.DEVNULL,
+                        stdout=log,
+                        stderr=subprocess.STDOUT,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    )
+            else:
+                _process = subprocess.Popen(
+                    command,
+                    cwd=ROOT,
+                    env=environment,
+                    creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0),
+                )
         except (OSError, subprocess.SubprocessError) as exc:
             raise UpdateInstallError("La mise à jour n'a pas pu être lancée. Utilisez la commande affichée.") from exc
 

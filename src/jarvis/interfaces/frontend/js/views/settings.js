@@ -1,4 +1,5 @@
 import { api } from "../api.js";
+import { inApp } from "../desktop.js";
 import { renderMarkdown } from "../markdown.js";
 import { speak, stopSpeech } from "../speech.js";
 import { ASSISTANT, assistantTools, clock, gigabytes, isToday } from "../overview.js";
@@ -248,10 +249,10 @@ export function initSettingsView({ security, skills, reloadModels, stopAnswer, i
         setStatus("update-status", "Téléchargement de la version " + update.latest + "…");
       } catch (error) {
         if (error.final) throw error;
-        setStatus("update-status", "Installation de la version " + update.latest + "… Valko redémarre seul, gardez la fenêtre qui s’est ouverte.");
+        setStatus("update-status", "Installation de la version " + update.latest + "… Valko redémarre seul" + (inApp ? "." : ", gardez la fenêtre qui s’est ouverte."));
       }
     }
-    throw new Error("La mise à jour dure plus longtemps que prévu. Regardez la fenêtre qui s’est ouverte.");
+    throw new Error("La mise à jour dure plus longtemps que prévu." + (inApp ? " Fermez puis rouvrez Valko." : " Regardez la fenêtre qui s’est ouverte."));
   }
 
   async function installUpdate(update, control) {

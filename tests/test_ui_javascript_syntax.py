@@ -19,6 +19,7 @@ class UiJavaScriptSyntaxTests(unittest.TestCase):
         assets = (
             "js/api.js",
             "js/app.js",
+            "js/desktop.js",
             "js/markdown.js",
             "js/notifications.js",
             "js/overview.js",
