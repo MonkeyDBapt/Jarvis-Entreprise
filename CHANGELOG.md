@@ -1,5 +1,15 @@
 # Journal des versions
 
+## 1.4.0
+
+- Chaque écran a maintenant son propre style : accueil en cartes violettes, conversation avec courbe et jauge, corps en réseau de filaments bleus, agents en treillis, missions en planning, configuration bleu nuit et mémoire en galaxie.
+- Le corps montre chaque modèle, agent, équipe, outil et service autour du noyau, avec ses vraies connexions. Un clic donne son état, ses caractéristiques et ses autorisations. Le rôle d'un agent et la composition d'une équipe se modifient sur place.
+- Une équipe existante peut être modifiée, et un agent se glisse d'une équipe à l'autre. L'activité des sept derniers jours et les échanges entre agents sont visibles.
+- Les missions et les tâches s'affichent sur un planning jour par jour, avec des filtres et le résultat de chaque étape.
+- Les réglages, la sécurité et les ressources sont réunis. Un modèle installé dans Ollama s'ajoute ou se retire en un clic, les accès de l'assistant ont des interrupteurs, et un bouton arrête tout.
+- La mémoire se filtre par catégorie et par projet, et permet de retrouver ses conversations.
+- L'accueil montre aussi les prochains rappels et les automatisations. La conversation affiche la durée des réponses et la mémoire du PC.
+
 ## 1.3.0
 
 - Valko change d'apparence : fond de nuit, lumières bleues et violettes, et un cerveau lumineux au centre de l'accueil et du corps. Le thème clair reste disponible dans Paramètres.

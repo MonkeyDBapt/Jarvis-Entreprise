@@ -1,14 +1,12 @@
-// The night scenes: a brain made of light on its platform, and what surrounds it.
-// The whole scene is painted once. After that only a few small lights move, at
-// most 15 times per second, and never while a model needs the processor.
+// The scenes made of light: the network of the body, the galaxy of the memory, and a small brain.
+// A scene is painted once. After that only a few small lights move, at most
+// 15 times per second, and never while a model needs the processor.
 const MOTION_KEY = "valko-animation";
 const FRAME = 66;
 const TURN = Math.PI * 2;
 const SCALE = Math.min(window.devicePixelRatio || 1, 1.5);
 const CYAN = "#3fd8ff";
 const PINK = "#e35cff";
-const AMBER = "#ffc65c";
-const toneColors = { ok: "#43e6b0", ask: AMBER, bad: "#ff8d9f", off: "#7b86ae" };
 
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 const scenes = new Set();
@@ -46,7 +44,7 @@ const folds = [
 ].map((path) => new Path2D(path));
 
 // Always the same points: a fixed seed keeps the brain identical on every screen.
-function seeded(seed) {
+export function seeded(seed) {
   return () => {
     seed = Math.imul(seed ^ seed >>> 15, 1 | seed) + 0x6D2B79F5 | 0;
     return ((seed ^ seed >>> 14) >>> 0) / 4294967296;
@@ -79,7 +77,7 @@ function glowSprite(color) {
   context.fillRect(0, 0, 36, 36);
   return canvas;
 }
-const sprites = { cyan: glowSprite(CYAN), pink: glowSprite(PINK), amber: glowSprite(AMBER) };
+const sprites = { cyan: glowSprite(CYAN), pink: glowSprite(PINK) };
 const neuronSprite = (point) => (point.x > .35 ? sprites.pink : sprites.cyan);
 
 export function halo(g, x, y, rx, ry, color, alpha) {
@@ -104,12 +102,6 @@ export function neon(g, stroke, color, width, alpha = 1) {
     stroke();
   }
   g.globalAlpha = 1;
-}
-
-function ring(g, x, y, radius, flat, from = 0, to = TURN) {
-  g.beginPath();
-  g.ellipse(x, y, radius, radius * flat, 0, from, to);
-  g.stroke();
 }
 
 export function drawBrain(g, x, y, size) {
@@ -152,139 +144,6 @@ export function drawBrain(g, x, y, size) {
   g.restore();
 }
 
-function drawFloor(g, width, height, horizon) {
-  const depth = height - horizon;
-  g.save();
-  g.strokeStyle = "#5a48d8";
-  g.lineWidth = 1;
-  for (let index = 1; index < 14; index += 1) {
-    const near = (index / 14) ** 2;
-    g.globalAlpha = .05 + .2 * near;
-    g.beginPath();
-    g.moveTo(0, horizon + depth * near);
-    g.lineTo(width, horizon + depth * near);
-    g.stroke();
-  }
-  g.globalAlpha = .13;
-  g.beginPath();
-  for (let index = -16; index <= 16; index += 1) {
-    g.moveTo(width / 2 + index * width * .035, horizon);
-    g.lineTo(width / 2 + index * width * .17, height);
-  }
-  g.stroke();
-  g.restore();
-  const mist = g.createLinearGradient(0, horizon - 2, 0, horizon + depth * .5);
-  mist.addColorStop(0, "#060817");
-  mist.addColorStop(1, "#06081700");
-  g.fillStyle = mist;
-  g.fillRect(0, horizon - 2, width, depth * .5);
-}
-
-function drawPlatform(g, x, y, radius, flat) {
-  halo(g, x, y, radius * 1.9, radius * 1.2, "#2a6cff", .45);
-  g.fillStyle = "#090c26";
-  g.beginPath();
-  g.ellipse(x, y + radius * .14, radius, radius * flat, 0, 0, TURN);
-  g.fill();
-  const top = g.createLinearGradient(x - radius, 0, x + radius, 0);
-  top.addColorStop(0, "#142a66");
-  top.addColorStop(.5, "#1d3f95");
-  top.addColorStop(1, "#3a1c78");
-  g.fillStyle = top;
-  g.beginPath();
-  g.ellipse(x, y, radius, radius * flat, 0, 0, TURN);
-  g.fill();
-  g.save();
-  g.globalCompositeOperation = "lighter";
-  neon(g, () => ring(g, x, y + radius * .14, radius, flat, 0, Math.PI), PINK, 2);
-  neon(g, () => ring(g, x, y, radius, flat), CYAN, 2.4);
-  neon(g, () => ring(g, x, y, radius * .76, flat), "#9a78ff", 1.6);
-  neon(g, () => ring(g, x, y, radius * .46, flat), "#9beeff", 1.5);
-  g.setLineDash([3, 9]);
-  neon(g, () => ring(g, x, y, radius * .88, flat), CYAN, 1.6, .6);
-  g.setLineDash([]);
-  halo(g, x, y, radius * .7, radius * .7 * flat, "#8ff0ff", .75);
-  const rise = g.createLinearGradient(0, y - radius * .95, 0, y);
-  rise.addColorStop(0, CYAN + "00");
-  rise.addColorStop(1, CYAN);
-  g.globalAlpha = .24;
-  g.fillStyle = rise;
-  g.beginPath();
-  g.moveTo(x - radius * .62, y - radius * .95);
-  g.lineTo(x + radius * .62, y - radius * .95);
-  g.lineTo(x + radius * .4, y);
-  g.lineTo(x - radius * .4, y);
-  g.fill();
-  g.restore();
-}
-
-function drawPedestal(g, x, y, size, selected, tones) {
-  const diamond = (dy, zoom) => {
-    g.beginPath();
-    g.moveTo(x, y + dy - size * .5 * zoom);
-    g.lineTo(x + size * zoom, y + dy);
-    g.lineTo(x, y + dy + size * .5 * zoom);
-    g.lineTo(x - size * zoom, y + dy);
-    g.closePath();
-  };
-  halo(g, x, y, size * 2.1, size * 1.4, selected ? CYAN : "#8a3cff", selected ? .5 : .32);
-  diamond(size * .36, 1.18);
-  g.fillStyle = "#0b0b26";
-  g.fill();
-  neon(g, () => g.stroke(), selected ? CYAN : "#b04dff", 1.3, .8);
-  g.fillStyle = "#14123c";
-  g.beginPath();
-  g.moveTo(x - size, y);
-  g.lineTo(x, y + size * .5);
-  g.lineTo(x + size, y);
-  g.lineTo(x + size, y + size * .2);
-  g.lineTo(x, y + size * .7);
-  g.lineTo(x - size, y + size * .2);
-  g.fill();
-  diamond(0, 1);
-  g.fillStyle = selected ? "#1d5fae" : "#231c62";
-  g.fill();
-  neon(g, () => g.stroke(), selected ? "#9beeff" : PINK, 1.5);
-  // One light for each real element, with the colour of its state.
-  tones.forEach((tone, index) => {
-    const place = (index + 1) / (tones.length + 1) * 2 - 1;
-    const px = x + place * size * .92;
-    const py = y + size * .1 + size * .5 * (1 - Math.abs(place * .92));
-    if (tone !== "off") halo(g, px, py, 7, 7, toneColors[tone], .7);
-    g.fillStyle = toneColors[tone];
-    g.beginPath();
-    g.arc(px, py, Math.max(1.8, size * .055), 0, TURN);
-    g.fill();
-  });
-}
-
-// From the edge of the platform to the inner corner of a pedestal, so that the
-// beam never crosses its name or its icon.
-function beamPath(cx, cy, radius, flat, x, y, size, small) {
-  const middle = Math.abs(x - cx) < 2;
-  const ex = middle ? x : x + Math.sign(cx - x) * size * 1.22;
-  const ey = middle ? y - size * .62 - (small ? 34 : 44) : y;
-  const angle = Math.atan2((ey - cy) / flat, ex - cx);
-  return { x1: cx + Math.cos(angle) * radius * 1.03, y1: cy + Math.sin(angle) * radius * flat * 1.03 + radius * .05, x2: ex, y2: ey };
-}
-
-function drawBeam(g, beam, selected, waiting, small) {
-  const length = Math.hypot(beam.x2 - beam.x1, beam.y2 - beam.y1) || 1;
-  const nx = -(beam.y2 - beam.y1) / length;
-  const ny = (beam.x2 - beam.x1) / length;
-  const color = g.createLinearGradient(beam.x1, beam.y1, beam.x2, beam.y2);
-  color.addColorStop(0, "#7fe9ff");
-  color.addColorStop(1, waiting ? AMBER : "#b04dff");
-  for (const offset of small ? [0] : [-4, 0, 4]) {
-    neon(g, () => {
-      g.beginPath();
-      g.moveTo(beam.x1 + nx * offset, beam.y1 + ny * offset);
-      g.lineTo(beam.x2 + nx * offset, beam.y2 + ny * offset);
-      g.stroke();
-    }, color, offset ? .8 : selected ? 3.4 : 1.9, offset ? .55 : selected ? 1 : .75);
-  }
-}
-
 export function fitCanvas(canvas, width, height) {
   canvas.width = Math.round(width * SCALE);
   canvas.height = Math.round(height * SCALE);
@@ -293,18 +152,105 @@ export function fitCanvas(canvas, width, height) {
   return context;
 }
 
-// spots() returns the pedestals: { x, y, tones, selected, waiting }, x and y from 0 to 1.
-// onLayout receives the sizes, so that the page can place its buttons on the scene.
-export function createScene(box, { spots = () => [], isBusy = () => false, onLayout = () => {} } = {}) {
-  const [back, front] = [document.createElement("canvas"), document.createElement("canvas")];
-  for (const canvas of [front, back]) {
+// The web of threads behind the elements. Always the same drawing for the same size.
+function drawWeb(g, width, height, { x: cx, y: cy }, nodes) {
+  const random = seeded(7);
+  const rx = width * .5;
+  const ry = height * .5;
+  const small = width < 560;
+  const at = (x, y) => [cx + x * rx, cy + y * ry];
+  halo(g, cx, cy, rx * 1.4, ry * 1.5, "#0a4a78", .6);
+  g.globalCompositeOperation = "lighter";
+  for (let index = 0; index < 220; index += 1) {
+    g.globalAlpha = .1 + .3 * random();
+    g.fillStyle = random() > .9 ? "#ffcf9b" : "#4fbfe8";
+    g.fillRect(random() * width, random() * height, 2 + random() * 9, 1.3);
+  }
+  g.strokeStyle = "#2fa9de";
+  g.lineWidth = .8;
+  for (const [side, target] of [[1, .4], [1, -.5], [-1, .35], [-1, -.3]]) {
+    for (let index = 0; index < 18; index += 1) {
+      const [x1, y1] = at(side * .3, (random() - .5) * .5);
+      const [x2, y2] = at(side * 1.05, target + (random() - .5) * .4);
+      g.globalAlpha = .08 + .14 * random();
+      g.beginPath();
+      g.moveTo(x1, y1);
+      g.bezierCurveTo(x1 + (x2 - x1) * .4, y1 + (random() - .5) * 90, x1 + (x2 - x1) * .6, y2 + (random() - .5) * 50, x2, y2);
+      g.stroke();
+    }
+  }
+  const points = nodes.map(({ x, y }) => [x, y]);
+  for (let index = 0; index < (small ? 80 : 150); index += 1) {
+    const angle = random() * TURN;
+    const reach = random() ** .75 * .84;
+    points.push(at(Math.cos(angle) * reach * .9, Math.sin(angle) * reach));
+  }
+  g.strokeStyle = "#38bdf0";
+  points.forEach((from, index) => {
+    const near = points.map((to) => [Math.hypot(from[0] - to[0], from[1] - to[1]), to]).sort((a, b) => a[0] - b[0]);
+    g.globalAlpha = .27;
+    g.beginPath();
+    for (const step of [1, 2, 3, 4, 8 + Math.floor(random() * 30), 8 + Math.floor(random() * 30)]) {
+      if (!near[step]) continue;
+      g.moveTo(...from);
+      g.lineTo(...near[step][1]);
+    }
+    g.stroke();
+    if (index % 2) {
+      g.globalAlpha = .13;
+      g.beginPath();
+      g.moveTo(...from);
+      g.lineTo(cx, cy);
+      g.stroke();
+    }
+    g.globalAlpha = .7;
+    g.fillStyle = "#9be8ff";
+    g.beginPath();
+    g.arc(...from, 1.2 + random() * 1.5, 0, TURN);
+    g.fill();
+  });
+  // The large loops around the core, then the beam that crosses the scene.
+  const loop = ([tx, ty], [a, b, c, d], [e, f, h, i]) => {
+    for (let index = -2; index < 3; index += 1) {
+      const shift = index * .022;
+      neon(g, () => {
+        g.beginPath();
+        g.moveTo(cx, cy);
+        g.bezierCurveTo(...at(a + shift, b + shift), ...at(c + shift, d - shift), ...at(tx, ty));
+        g.bezierCurveTo(...at(e - shift, f + shift), ...at(h, i - shift), cx, cy);
+        g.stroke();
+      }, "#7fdcff", index ? .7 : 1.8, index ? .3 : .7);
+    }
+  };
+  loop([-.84, -.62], [-.4, -.2, -1, -.35], [-.72, -.84, -.3, -.6]);
+  loop([.74, .82], [.35, .2, .75, .5], [.6, 1.02, .14, .82]);
+  loop([-.9, .78], [-.2, .35, -.88, .2], [-.95, .75, -.7, .65]);
+  loop([.86, -.76], [.2, -.35, .86, -.2], [.9, -.75, .7, -.65]);
+  for (let index = -3; index < 4; index += 1) {
+    neon(g, () => {
+      g.beginPath();
+      g.moveTo(...at(-1.06, .98));
+      g.quadraticCurveTo(cx + index * 9, cy + index * 9, ...at(1.06, -.98));
+      g.stroke();
+    }, "#a5ebff", index ? .7 : small ? 2 : 3.4, index ? .35 : .8);
+  }
+  halo(g, cx, cy, 120, 120, "#8fe6ff", .85);
+  halo(g, cx, cy, 40, 40, "#ffffff", .9);
+  g.globalCompositeOperation = "source-over";
+}
+
+// layout({ width, height }) places the buttons and returns { core, nodes, links }, in pixels.
+// chosen() returns the links to light up: [{ x1, y1, x2, y2 }].
+export function createNetwork(box, { layout, chosen, isBusy = () => false }) {
+  const canvases = [0, 1, 2].map(() => {
+    const canvas = document.createElement("canvas");
     canvas.className = "scene-layer";
     canvas.setAttribute("aria-hidden", "true");
-    box.prepend(canvas);
-  }
+    return canvas;
+  });
+  box.prepend(...canvases);
   let context = null;
-  let beams = [];
-  let twinkles = [];
+  let lit = [];
   let dirty = [];
   let timer = 0;
 
@@ -313,36 +259,31 @@ export function createScene(box, { spots = () => [], isBusy = () => false, onLay
     const height = box.clientHeight;
     // A hidden panel has no size: it is painted when it opens.
     if (!width || !height) return;
-    const g = fitCanvas(back, width, height);
-    context = fitCanvas(front, width, height);
-    dirty = [];
-    const pedestals = spots();
-    const alone = !pedestals.length;
-    const small = width < 560;
-    const flat = .36;
-    const cx = width / 2;
-    const radius = alone ? Math.min(width * .33, 130) : small ? width * .17 : Math.min(width * .185, height * .27);
-    const cy = height * (alone ? .645 : .575);
-    const size = alone ? Math.min(width * .3, 118, height * .235) : small ? width * .19 : Math.min(width * .165, height * .235);
-    const top = cy - size * .98;
-    const step = small ? 24 : Math.min(44, width * .052);
-
-    drawFloor(g, width, height, height * (alone ? .5 : .36));
-    beams = pedestals.map((spot, index) => ({
-      ...beamPath(cx, cy, radius, flat, width * spot.x, height * spot.y, step, small),
-      sprite: spot.waiting ? sprites.amber : sprites.cyan, start: index * .29 % 1
-    }));
-    g.save();
+    const { core, nodes, links } = layout({ width, height });
+    const g = fitCanvas(canvases[0], width, height);
+    drawWeb(g, width, height, core, nodes);
     g.globalCompositeOperation = "lighter";
-    if (!alone) neon(g, () => ring(g, cx, cy, width * .31, .62), "#3f63d8", 1, .4);
-    beams.forEach((beam, index) => drawBeam(g, beam, pedestals[index].selected, pedestals[index].waiting, small));
-    g.restore();
-    for (const spot of pedestals) drawPedestal(g, width * spot.x, height * spot.y, step, spot.selected, spot.tones);
-    drawPlatform(g, cx, cy, radius, flat);
-    drawBrain(g, cx, top, size);
-    twinkles = neurons.filter((point) => point.light > .72)
-      .map((point, index) => ({ x: cx + point.x * size, y: top + point.y * size, start: index * 1.7, sprite: neuronSprite(point) }));
-    onLayout({ width, height, small, step, core: { x: cx, y: top, size } });
+    for (const link of links) line(g, link, "#4cc8f5", 1, .55);
+    context = fitCanvas(canvases[2], width, height);
+    dirty = [];
+    choose();
+  }
+
+  function line(g, { x1, y1, x2, y2 }, color, width, alpha) {
+    neon(g, () => {
+      g.beginPath();
+      g.moveTo(x1, y1);
+      g.lineTo(x2, y2);
+      g.stroke();
+    }, color, width, alpha);
+  }
+
+  // Choosing an element only redraws its links, not the web.
+  function choose() {
+    if (!context) return;
+    const g = fitCanvas(canvases[1], box.clientWidth, box.clientHeight);
+    lit = chosen();
+    for (const link of lit) line(g, link, "#dff8ff", 1.8, 1);
   }
 
   function put(sprite, x, y, size, alpha) {
@@ -358,15 +299,15 @@ export function createScene(box, { spots = () => [], isBusy = () => false, onLay
     if (!isBusy()) {
       for (const [x, y, size] of dirty) context.clearRect(x, y, size, size);
       dirty = [];
-      for (const beam of beams) {
-        for (const shift of [0, .5]) {
-          const done = (time / 3600 + beam.start + shift) % 1;
-          put(beam.sprite, beam.x1 + (beam.x2 - beam.x1) * done, beam.y1 + (beam.y2 - beam.y1) * done, 22, Math.sin(done * Math.PI));
-        }
+      const width = box.clientWidth;
+      const height = box.clientHeight;
+      for (const shift of [0, .5]) {
+        const done = (time / 6000 + shift) % 1;
+        put(sprites.cyan, width * (1.03 * done - .03 * (1 - done)), height * (.99 * (1 - done) + .01 * done), 34, Math.sin(done * Math.PI));
       }
-      for (const light of twinkles) {
-        const level = Math.sin(time / 700 + light.start);
-        if (level > .35) put(light.sprite, light.x, light.y, 20, (level - .35) * 1.4);
+      for (const [index, link] of lit.slice(0, 16).entries()) {
+        const done = (time / 2200 + index * .29) % 1;
+        put(sprites.cyan, link.x1 + (link.x2 - link.x1) * done, link.y1 + (link.y2 - link.y1) * done, 22, Math.sin(done * Math.PI));
       }
     }
     schedule();
@@ -376,6 +317,7 @@ export function createScene(box, { spots = () => [], isBusy = () => false, onLay
   const schedule = () => { timer = window.setTimeout(() => window.requestAnimationFrame(move), isBusy() ? 1000 : FRAME); };
 
   const scene = {
+    choose,
     paint() {
       paint();
       scene.restart();
@@ -391,4 +333,76 @@ export function createScene(box, { spots = () => [], isBusy = () => false, onLay
   scenes.add(scene);
   new ResizeObserver(() => scene.paint()).observe(box);
   return scene;
+}
+
+// The galaxy: a bright heart, green and gold threads, and one globe for each real memory.
+export function drawGalaxy(g, width, height, globes) {
+  const random = seeded(5);
+  const cx = width / 2;
+  const cy = height / 2;
+  const reach = Math.min(width, height);
+  const wide = width > height ? 1.12 : 1;
+  g.globalCompositeOperation = "lighter";
+  for (let index = 0; index < 2200; index += 1) {
+    const angle = random() * TURN;
+    const far = reach * (.2 + .5 * random() ** .7) * wide;
+    g.globalAlpha = .1 + .45 * random();
+    g.fillStyle = random() > .93 ? "#d9a05b" : "#8fb9b4";
+    g.fillRect(cx + Math.cos(angle) * far * 1.1, cy + Math.sin(angle) * far * .92, 1.3, 1.3);
+  }
+  const globe = (x, y, radius, color, count, alpha) => {
+    halo(g, x, y, radius * 1.25, radius * 1.25, color, .28 * alpha);
+    const dots = Array.from({ length: count }, () => {
+      // Points spread over a sphere seen from the front.
+      const level = random() * 2 - 1;
+      return [x + Math.sqrt(1 - level * level) * Math.cos(random() * TURN) * radius, y + level * radius];
+    });
+    g.fillStyle = g.strokeStyle = color;
+    g.lineWidth = .6;
+    g.globalAlpha = .3 * alpha;
+    g.beginPath();
+    dots.forEach((dot, index) => {
+      g.moveTo(...dot);
+      g.lineTo(...dots[(index * 7 + 3) % count]);
+    });
+    g.stroke();
+    g.globalAlpha = .85 * alpha;
+    for (const [px, py] of dots) g.fillRect(px, py, 1.6, 1.6);
+  };
+  for (let index = 0; index < 110; index += 1) {
+    const angle = random() * TURN;
+    const far = reach * (.21 + .23 * random());
+    globe(cx + Math.cos(angle) * far * 1.08, cy + Math.sin(angle) * far, 3 + random() * 6, "#4f8f88", 12, .5);
+  }
+  halo(g, cx, cy, reach * .27, reach * .27, "#2f8f8c", .7);
+  for (let index = 0; index < 560; index += 1) {
+    const angle = random() * TURN;
+    const far = reach * (.05 + .16 * random() ** .8);
+    const bend = angle + (random() - .5) * .9;
+    const gold = random() > .88;
+    g.globalAlpha = gold ? .55 : .3;
+    g.lineWidth = gold ? 1.3 : .8;
+    g.strokeStyle = g.fillStyle = gold ? "#e0a04c" : random() > .5 ? "#69d6b8" : "#7fd0ea";
+    const [x, y] = [cx + Math.cos(angle) * far, cy + Math.sin(angle) * far];
+    g.beginPath();
+    g.moveTo(cx + Math.cos(bend) * 8, cy + Math.sin(bend) * 8);
+    g.quadraticCurveTo(cx + Math.cos(bend) * far * .6, cy + Math.sin(bend) * far * .6, x, y);
+    g.stroke();
+    g.globalAlpha = .8;
+    g.fillRect(x, y, 1.8, 1.8);
+  }
+  halo(g, cx, cy, reach * .12, reach * .12, "#a6f0f5", .9);
+  halo(g, cx, cy, reach * .05, reach * .05, "#ffffff", .8);
+  for (const { x, y, radius, color } of globes) {
+    g.globalAlpha = .35;
+    g.lineWidth = 1;
+    g.strokeStyle = color;
+    g.beginPath();
+    g.moveTo(cx, cy);
+    g.quadraticCurveTo((cx + x) / 2 + 20, (cy + y) / 2 - 20, x, y);
+    g.stroke();
+    globe(x, y, radius, color, 80, 1);
+  }
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = "source-over";
 }

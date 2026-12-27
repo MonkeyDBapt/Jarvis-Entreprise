@@ -20,6 +20,7 @@ from jarvis import __version__
 from jarvis.interfaces.contracts import InterfaceInput, InterfaceOutput
 from jarvis.interfaces.ui import content_bytes, legacy_content_bytes, preload, static_asset
 from jarvis.intelligence import ModelCapability, ModelRegistry, load_model_registry, model_usage_for_selection
+from jarvis.intelligence.local_models import declare_ollama_model, withdraw_model
 from jarvis.capabilities import BUILTIN_CAPABILITIES
 from jarvis.core import (
     Agent, AgentRegistry, CapabilityRegistry, ResourceCatalog,
@@ -48,7 +49,7 @@ from jarvis.personality import profile_from_preferences
 from jarvis.runtime import (
     HermesAdapter, RuntimeServiceContainer, bind_host, bind_port, data_dir, trusted_origins,
 )
-from jarvis.runtime.system_status import hermes_version, memory_usage, ollama_status
+from jarvis.runtime.system_status import find_ollama_model, hermes_version, memory_usage, ollama_status
 from jarvis.runtime.updates import UpdateCheckError, UpdateInstallError, check_for_updates, start_update, update_status
 
 INTERFACE_ID = "api"
@@ -351,7 +352,15 @@ class ApiApplication:
     def get_mission(self, mission_id: str) -> dict[str, object]:
         if not self.mission_management_allowed():
             raise PermissionError("Mission management is available only on a local runtime API.")
-        return self._mission_payload(self._runtime_services.mission_manager.get_mission(mission_id))
+        mission = self._runtime_services.mission_manager.get_mission(mission_id)
+        payload = self._mission_payload(mission)
+        # Only here: the text of every step would make the list of missions heavy.
+        for step, described in zip(mission.steps, payload["steps"]):
+            result = step.result if isinstance(step.result, dict) else {}
+            excerpt = result.get("result_excerpt")
+            described["result"] = excerpt if isinstance(excerpt, str) else None
+            described["result_truncated"] = result.get("truncated") is True
+        return payload
 
     def get_mission_events(self, mission_id: str, *, after_sequence: int = 0) -> list[dict[str, object]]:
         if not self.mission_management_allowed():
@@ -492,18 +501,41 @@ class ApiApplication:
         """Return the state of this computer, without starting or loading anything."""
         if not self.security_management_allowed():
             raise PermissionError("System status is available only on a local runtime API.")
-        try:
-            models = [model for model in load_model_registry().list() if not model.online]
-        except ValueError:
-            models = []
-        urls = [model.configuration.provider_configuration.get("base_url") for model in models]
         adapter = self._runtime_services.hermes_adapter
         return {
             "version": __version__,
             "engine": {"ready": bool(adapter.readiness()["ready"]), "version": hermes_version(adapter.hermes_dir)},
             "memory": memory_usage(),
-            "ollama": ollama_status(url.strip() for url in urls if isinstance(url, str) and url.strip()),
+            "ollama": ollama_status(self._local_model_urls()),
         }
+
+    @staticmethod
+    def _local_model_urls() -> list[str]:
+        try:
+            models = [model for model in load_model_registry().list() if not model.online]
+        except ValueError:
+            return []
+        urls = [model.configuration.provider_configuration.get("base_url") for model in models]
+        return [url.strip() for url in urls if isinstance(url, str) and url.strip()]
+
+    def add_local_model(self, name: object) -> list[dict[str, object]]:
+        """Declare a model already installed in Ollama, so that it can be chosen."""
+        if not self.security_management_allowed():
+            raise PermissionError("Model management is available only on a local runtime API.")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("Le nom du modèle est obligatoire.")
+        root = find_ollama_model(name.strip(), self._local_model_urls())
+        if root is None:
+            raise ValueError("Ce modèle n'est pas installé dans Ollama, ou Ollama ne répond pas.")
+        declare_ollama_model(name.strip(), root)
+        return self.get_models()
+
+    def remove_model(self, model_id: str) -> list[dict[str, object]]:
+        """Take a model out of the list. It stays installed."""
+        if not self.security_management_allowed():
+            raise PermissionError("Model management is available only on a local runtime API.")
+        withdraw_model(model_id)
+        return self.get_models()
 
     def organization_management_allowed(self) -> bool:
         """Only expose organizational configuration over a loopback-bound API."""
@@ -1366,6 +1398,27 @@ def make_handler(application: ApiApplication):
                 return
             self._send_json(HTTPStatus.ACCEPTED, update_status())
 
+        def _handle_models(self, route: str) -> None:
+            """Add an installed Ollama model to the list, or take a model out of it."""
+            if not self._trusted_loopback_request():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Model management requires a same-origin loopback request."})
+                return
+            try:
+                if self.command == "DELETE":
+                    models = application.remove_model(unquote(route.removeprefix("/v1/models/")))
+                else:
+                    models = application.add_local_model(self._read_small_json().get("name"))
+            except PermissionError as exc:
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+            except KeyError:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Ce modèle n'est plus dans la liste."})
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            except OSError:
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "La liste des modèles n'a pas pu être enregistrée."})
+            else:
+                self._send_json(HTTPStatus.OK, {"models": models})
+
         def _handle_tasks(self, route: str) -> None:
             """Serve the scheduled requests: list, create, pause, resume and delete."""
             if not self._trusted_loopback_request():
@@ -1396,15 +1449,19 @@ def make_handler(application: ApiApplication):
             else:
                 self._send_json(HTTPStatus.OK, body)
 
-        def _read_new_task(self) -> dict[str, Any]:
+        def _read_small_json(self) -> dict[str, Any]:
             if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
                 raise ValueError("Content-Type must be application/json.")
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 65_536:
-                raise ValueError("La tâche est vide ou trop longue.")
+                raise ValueError("La demande est vide ou trop longue.")
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(payload, dict):
                 raise ValueError("request body must be a JSON object")
+            return payload
+
+        def _read_new_task(self) -> dict[str, Any]:
+            payload = self._read_small_json()
             message, first, repeat = (payload.get(key) for key in ("message", "first_run_at", "repeat"))
             if not isinstance(message, str) or not isinstance(first, str) or not isinstance(repeat, (str, type(None))):
                 raise ValueError("message, first_run_at et repeat doivent être des textes.")
@@ -1422,6 +1479,9 @@ def make_handler(application: ApiApplication):
             route = urlparse(self.path).path
             if route == "/v1/tasks" or route.startswith("/v1/tasks/"):
                 self._handle_tasks(route)
+                return
+            if route == "/v1/models":
+                self._handle_models(route)
                 return
             if route == "/v1/updates/install":
                 self._install_update()
@@ -1775,6 +1835,9 @@ def make_handler(application: ApiApplication):
             if self._reject_untrusted_request():
                 return
             parsed = urlparse(self.path)
+            if parsed.path.startswith("/v1/models/"):
+                self._handle_models(parsed.path)
+                return
             if parsed.path.startswith("/v1/tasks/"):
                 self._handle_tasks(parsed.path)
                 return

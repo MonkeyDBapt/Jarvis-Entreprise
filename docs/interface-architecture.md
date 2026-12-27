@@ -61,19 +61,18 @@ Le serveur sert ces fichiers depuis le package installé, jamais depuis un chemi
 - **Conversation** — historique et sessions.
 - **Corps** — schéma cliquable des composants et de leur état réel.
 - **Missions** — suivi détaillé des missions et de leurs événements.
-- **Organisation** — pôles, équipes et profils d’agents.
-- **Ressources** — modèles, capacités, outils et services.
-- **Sécurité** — demandes d’approbation, droits actifs et audit.
+- **Agents** — pôles, équipes et profils d’agents.
 - **Mémoire** — carte et liste des souvenirs, recherche, ajout, export et suppression.
-- **Paramètres** — préférences, animation, voix et configuration locale non sensible.
+- **Réglages** — trois onglets : vue d’ensemble (modèles, accès de l’assistant, voix, préférences, arrêt d’urgence), Sécurité (demandes d’approbation, droits actifs, audit) et Ressources (capacités, outils, services).
 
-La navigation est persistante sur ordinateur et repliable. Sur petit écran, elle devient un panneau de navigation compact.
+La navigation est une colonne d’icônes. Sur petit écran, elle passe en bas. L’attribut `data-screen` de la page choisit les couleurs de l’écran affiché.
 
 La cloche de la barre supérieure réunit les accords en attente et les résultats des missions et des tâches. L’état « lu » est gardé dans le navigateur.
 
 ### Accueil et Corps
 
 - Les deux écrans réutilisent les routes existantes ; `overview.js` rassemble les lectures. Une lecture en échec est affichée comme indisponible, jamais comme une absence.
+- Le corps dessine un bouton par élément réel et ses connexions lues dans les données. Le rôle d’un agent et la composition d’une équipe passent par les mêmes routes que l’écran Agents.
 - Le décor est peint une seule fois (`js/scene.js`) et repeint seulement si la taille ou une donnée change. Seules de petites lumières bougent, à 15 images par seconde au plus. Elles s’arrêtent pendant qu’un modèle répond, quand l’onglet est caché, si le système demande moins d’animations ou si l’utilisateur coupe l’animation. Rien n’est interrogé quand l’onglet est caché.
 - Les accords donnés depuis ces écrans sont limités à une utilisation ; la portée complète se règle dans Sécurité.
 
@@ -90,8 +89,8 @@ La cloche de la barre supérieure réunit les accords en attente et les résulta
 
 ### Missions
 
-- Liste filtrable par statut.
-- Vue détaillée d’une mission, étapes, dépendances, agent affecté et chronologie des événements.
+- Liste filtrable par statut et planning par jour, avec les tâches planifiées.
+- Vue détaillée d’une mission, étapes et leur résultat, dépendances, agent affecté et chronologie des événements.
 - Actualisation périodique avec état de fraîcheur visible.
 - Annulation uniquement lorsque le backend l’autorise.
 - Reprise affichée uniquement si `can_resume=true`, avec confirmation explicite et avertissement sur une éventuelle nouvelle consommation du modèle.
@@ -139,7 +138,7 @@ La cloche de la barre supérieure réunit les accords en attente et les résulta
 | Santé | `GET /health`, `GET /ready` |
 | Conversation | `POST /v1/requests`, `POST /v1/requests/{id}/cancel` |
 | Sessions | `GET /v1/sessions`, `GET /v1/sessions/{id}/messages` |
-| Modèles | `GET /v1/models` |
+| Modèles | `GET /v1/models`, `POST /v1/models` (déclare un modèle déjà installé dans Ollama), `DELETE /v1/models/{id}` (le retire de la liste, sans le désinstaller) ; écritures en boucle locale + same-origin |
 | Catalogue | `GET /v1/resources` |
 | Outils personnalisés | `GET/PUT /v1/tools/manage` (boucle locale, validation stricte, redémarrage requis) |
 | Services | `GET /v1/services` (snapshot santé, sans démarrage implicite) |

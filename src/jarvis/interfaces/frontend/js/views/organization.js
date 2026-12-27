@@ -1,5 +1,6 @@
 import { api } from "../api.js";
-import { button, byId, confirmAction, emptyNote, listItem, make, plural, setStatus } from "../ui.js";
+import { curve } from "../charts.js";
+import { button, byId, confirmAction, emptyNote, icon, listItem, make, plural, setStatus } from "../ui.js";
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const READ_TOOLS = [
@@ -8,12 +9,18 @@ const READ_TOOLS = [
   ["system_info", "Informations système du PC"]
 ];
 const isTool = (capability) => READ_TOOLS.some(([id]) => id === capability);
+const DAYS = 7;
+const COLUMN = 158;
+const ROW = 104;
 const ASSISTANT = { id: "jarvis-assistant", name: "Valko Assistant" };
 
 export function initOrganizationView() {
   const list = byId("agent-profile-list");
   let profiles = [];
   let poles = [];
+  let missions = [];
+  // The team being changed, or null when the form adds a new one.
+  let editedTeam = null;
   let editingId = null;
   // Structure edits stay in this page until saved, so a refresh must not drop them.
   let dirty = false;
@@ -86,7 +93,7 @@ export function initOrganizationView() {
       list.append(listItem({
         title: profile.name,
         badge: profile.enabled === false ? "Désactivé" : "",
-        lines: [profile.description, (profile.role || "rôle non défini") + " · " + profile.id],
+        lines: [profile.description, (profile.role || "rôle non défini") + " · " + profile.id, activity(profile.id)],
         actions: [button("Modifier", "secondary-button", () => selectProfile(profile.id))]
       }));
     }
@@ -100,36 +107,163 @@ export function initOrganizationView() {
     return [ASSISTANT, ...profiles].find((item) => item.id === id)?.name || id;
   }
 
-  // The whole organization at a glance: poles, teams, then agents.
-  function renderTree() {
-    const branch = (label, detail, className, children = [], onClick = null) => {
-      const item = make("li");
-      const node = onClick ? button("", "tree-node " + className, onClick) : make("div", "tree-node " + className);
-      node.append(make("strong", "", label), make("span", "", detail));
-      item.append(node);
-      if (children.length) {
-        const list = make("ul");
-        list.append(...children);
-        item.append(list);
+  // Agents that passed work to each other: a step that waits for the step of another agent.
+  function readRelays() {
+    const relays = new Map();
+    for (const mission of missions) {
+      const workers = new Map((mission.steps || []).map((step) => [step.id, step.agent_id]));
+      for (const step of mission.steps || []) {
+        for (const before of step.depends_on || []) {
+          const [from, to] = [workers.get(before), step.agent_id];
+          if (from && to && from !== to) relays.set(from + "|" + to, { from, to, day: mission.updated_at });
+        }
       }
-      return item;
-    };
-    const agent = (id) => {
+    }
+    return [...relays.values()];
+  }
+
+  // From left to right: Valko, the poles, the teams, then the agents. Agents stand in
+  // staggered columns, so that the links draw diamonds.
+  function readLattice() {
+    const columns = [[{ key: "root", name: "Valko", detail: "Orchestrateur", kind: "root", icon: "organization" }], [], []];
+    const agents = new Map();
+    const links = [];
+    const addAgent = (id, from) => {
       const profile = profiles.find((item) => item.id === id);
       const known = profile || id === ASSISTANT.id;
       const off = !known || profile?.enabled === false;
-      return branch(agentName(id), !known ? "Introuvable" : off ? "Désactivé" : "Actif", "agent" + (off ? " off" : ""), [], profile ? () => edit(id) : null);
+      if (!agents.has(id)) agents.set(id, { key: "agent:" + id, id, name: agentName(id), detail: !known ? "Introuvable" : off ? "Désactivé" : profile?.role || "Répond par défaut", kind: "agent" + (off ? " off" : ""), icon: "agent", profile });
+      links.push([from, "agent:" + id]);
     };
-    const placed = new Set(poles.flatMap((pole) => (pole.teams || []).flatMap((team) => team.agent_ids || [])));
-    const alone = profiles.filter((profile) => !placed.has(profile.id));
-    const branches = poles.map((pole) => branch(pole.name, "Pôle", "pole",
-      (pole.teams || []).map((team) => branch(team.name, "Équipe", "team", (team.agent_ids || []).map(agent)))));
-    if (alone.length) branches.push(branch("Sans équipe", plural(alone.length, "agent"), "team", alone.map((profile) => agent(profile.id))));
-    byId("organization-tree").replaceChildren(branch("Valko", "Orchestrateur", "root", branches));
+    for (const pole of poles) {
+      columns[1].push({ key: "pole:" + pole.id, name: pole.name, detail: "Pôle", kind: "pole", icon: "resources" });
+      links.push(["root", "pole:" + pole.id]);
+      for (const team of pole.teams || []) {
+        const key = "team:" + pole.id + "/" + team.id;
+        columns[2].push({ key, name: team.name, detail: "Équipe", kind: "team", icon: "chat", pole, team });
+        links.push(["pole:" + pole.id, key]);
+        for (const id of team.agent_ids || []) addAgent(id, key);
+      }
+    }
+    for (const profile of profiles) if (!agents.has(profile.id)) addAgent(profile.id, "root");
+    const all = [...agents.values()];
+    const rows = Math.max(2, columns[1].length, columns[2].length);
+    const wide = Math.max(1, Math.ceil(all.length / rows));
+    for (let index = 0; index < wide; index += 1) columns.push(all.filter((_, place) => place % wide === index));
+    return { columns: columns.filter((column) => column.length), links };
+  }
+
+  function renderMap() {
+    const holder = byId("organization-map");
+    const { columns, links } = readLattice();
+    const rows = Math.max(3, ...columns.map((column) => column.length));
+    const [width, height] = [columns.length * COLUMN, rows * ROW + 40];
+    holder.style.minWidth = width + "px";
+    holder.style.height = height + "px";
+    const places = new Map();
+    const nodes = columns.flatMap((column, x) => column.map((item, y) => {
+      const gap = (height - 30) / column.length;
+      // Half a step up or down, one column out of two.
+      const shift = column.length > 1 && x % 2 ? Math.min(20, gap / 5) * (x % 4 === 1 ? 1 : -1) : 0;
+      const place = { x: (x + .5) / columns.length * 100, y: 26 + gap * (y + .5) - 18 + shift };
+      places.set(item.key, place);
+      return latticeNode(item, place);
+    }));
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("aria-hidden", "true");
+    const draw = (from, to, color, strokes, dash) => {
+      const [a, b] = [places.get(from), places.get(to)];
+      if (!a || !b) return;
+      for (const [size, opacity] of strokes) {
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        for (const [name, value] of Object.entries({ x1: a.x + "%", y1: a.y, x2: b.x + "%", y2: b.y, stroke: color, "stroke-width": size, "stroke-opacity": opacity, "stroke-linecap": "round", ...(dash ? { "stroke-dasharray": dash } : {}) })) line.setAttribute(name, value);
+        svg.append(line);
+      }
+    };
+    for (const [from, to] of links) draw(from, to, "#9d74e8", [[9, .4], [2, 1]]);
+    for (const { from, to } of readRelays()) draw("agent:" + from, "agent:" + to, "#7cc4ff", [[2, .9]], "2 7");
+    holder.replaceChildren(svg, ...nodes);
+  }
+
+  function latticeNode(item, place) {
+    const act = item.profile ? () => edit(item.id) : item.team ? () => editTeam(item.pole, item.team) : null;
+    const node = act ? button("", "lattice-node " + item.kind, act) : make("div", "lattice-node " + item.kind);
+    const base = make("i");
+    base.append(icon(item.icon));
+    const text = make("span");
+    text.append(make("strong", "", item.name), make("small", "", item.detail));
+    node.append(base, text);
+    node.title = item.name + ", " + item.detail;
+    node.style.left = place.x + "%";
+    node.style.top = place.y + "px";
+    if (item.id) {
+      node.draggable = true;
+      node.addEventListener("dragstart", (event) => event.dataTransfer.setData("text/valko-agent", item.id));
+    }
+    if (item.team) {
+      const accept = (event) => {
+        if (!event.dataTransfer.types.includes("text/valko-agent")) return;
+        event.preventDefault();
+        node.classList.add("drop");
+      };
+      node.addEventListener("dragover", accept);
+      node.addEventListener("dragleave", () => node.classList.remove("drop"));
+      node.addEventListener("drop", (event) => {
+        event.preventDefault();
+        moveAgent(event.dataTransfer.getData("text/valko-agent"), item.team);
+      });
+    }
+    return node;
+  }
+
+  function moveAgent(id, target) {
+    if (!id || (target.agent_ids || []).includes(id)) return;
+    for (const pole of poles) {
+      for (const team of pole.teams || []) team.agent_ids = (team.agent_ids || []).filter((item) => item !== id);
+    }
+    target.agent_ids = [...(target.agent_ids || []), id];
+    structureChanged(agentName(id) + " rejoint l’équipe " + target.name + ".");
+  }
+
+  // The last seven days, counted from the missions kept on this PC.
+  function renderCharts() {
+    const days = Array.from({ length: DAYS }, (_, index) => {
+      const day = new Date();
+      day.setDate(day.getDate() - (DAYS - 1 - index));
+      return day.toDateString();
+    });
+    const byDay = days.map((day) => missions.filter((mission) => new Date(mission.updated_at).toDateString() === day));
+    const sum = (values) => values.reduce((total, value) => total + value, 0);
+    const count = (measure) => byDay.map((items) => sum(items.map(measure)));
+    const steps = (status) => (mission) => (mission.steps || []).filter((step) => step.status === status).length;
+    const workers = (items) => new Set(items.flatMap((mission) => (mission.steps || []).map((step) => step.agent_id).filter(Boolean))).size;
+    const charts = [
+      ["Étapes terminées", count(steps("completed")), "#a06bff", "#6b35e0"], ["Missions", count(() => 1), "#5fb2ff", "#6b35d8"],
+      ["Étapes en échec", count(steps("failed")), "#ff6480", "#b02a50"], ["Agents au travail", byDay.map(workers), "#7cc4ff", "#8a3fe0", workers(byDay.flat())]
+    ];
+    byId("organization-charts").replaceChildren(...charts.map(([title, values, from, to, total = sum(values)]) => {
+      const card = make("article", "surface");
+      const [head, holder] = [make("header"), make("div", "chart")];
+      head.append(make("h2", "", title), make("strong", "", total));
+      holder.append(curve(values, [from, to], title + ", sept derniers jours : " + values.join(", ")));
+      card.title = "Sept derniers jours";
+      card.append(head, holder);
+      return card;
+    }));
+  }
+
+  function activity(id) {
+    const steps = missions.flatMap((mission) => (mission.steps || []).filter((step) => step.agent_id === id).map((step) => ({ ...step, mission })));
+    if (!steps.length) return "Aucune étape récente";
+    const total = (status) => steps.filter((step) => step.status === status).length;
+    const partners = [...new Set(readRelays().filter(({ from, to }) => from === id || to === id).map(({ from, to }) => agentName(from === id ? to : from)))];
+    return [plural(total("completed"), "étape terminée", "étapes terminées"), total("running") && total("running") + " en cours", total("failed") && total("failed") + " en échec", partners.length && "travaille avec " + partners.join(", ")]
+      .filter(Boolean).join(", ");
   }
 
   function renderOrganization() {
-    renderTree();
+    renderMap();
+    renderCharts();
     const container = byId("pole-list");
     container.replaceChildren();
     if (!poles.length) container.append(emptyNote("Aucun pôle. Créez-en un pour regrouper vos agents en équipes."));
@@ -151,7 +285,7 @@ export function initOrganizationView() {
         const row = listItem({
           title: team.name,
           lines: [(team.agent_ids || []).map(agentName).join(", ") || "Aucun agent"],
-          actions: [button("Retirer", "danger-button", () => {
+          actions: [button("Modifier", "secondary-button", () => editTeam(pole, team)), button("Retirer", "danger-button", () => {
             pole.teams = teams.filter((item) => item !== team);
             structureChanged("Équipe retirée.");
           })]
@@ -172,10 +306,31 @@ export function initOrganizationView() {
       const box = make("input");
       box.type = "checkbox";
       box.value = agent.id;
+      box.checked = Boolean(editedTeam?.team.agent_ids?.includes(agent.id));
       label.append(box, agent.name);
       return label;
     }));
     syncOrganizationJson();
+  }
+
+  // The same form adds a team or changes one.
+  function showTeam(edited) {
+    editedTeam = edited;
+    byId("team-form-title").textContent = edited ? "Modifier l’équipe " + edited.team.name : "Ajouter une équipe";
+    byId("team-add").textContent = edited ? "Appliquer" : "Ajouter l’équipe";
+    byId("team-cancel").hidden = !edited;
+    byId("team-id").disabled = byId("team-pole").disabled = Boolean(edited);
+    byId("team-id").value = edited?.team.id || "";
+    byId("team-name").value = edited?.team.name || "";
+    if (edited) byId("team-pole").value = edited.pole.id;
+    for (const box of byId("team-agent-ids").querySelectorAll("input")) box.checked = Boolean(edited?.team.agent_ids?.includes(box.value));
+  }
+
+  function editTeam(pole, team) {
+    showTeam({ pole, team });
+    byId("team-form").open = true;
+    byId("team-form").scrollIntoView({ block: "center" });
+    byId("team-name").focus({ preventScroll: true });
   }
 
   function structureChanged(message) {
@@ -210,6 +365,20 @@ export function initOrganizationView() {
       structureStatus("Créez ou sélectionnez un pôle avant d’ajouter une équipe.", true);
       return;
     }
+    if (editedTeam) {
+      if (!name) {
+        structureStatus("Le nom de l’équipe est obligatoire.", true);
+        return;
+      }
+      const { team } = editedTeam;
+      // Members this list cannot show, because they no longer exist, are kept.
+      const shown = Array.from(byId("team-agent-ids").querySelectorAll("input"), (box) => box.value);
+      team.name = name;
+      team.agent_ids = [...(team.agent_ids || []).filter((item) => !shown.includes(item)), ...agentIds];
+      showTeam(null);
+      structureChanged("Équipe modifiée.");
+      return;
+    }
     if (!ID_PATTERN.test(id) || !name) {
       structureStatus("Identifiant d’équipe valide et nom obligatoires.", true);
       return;
@@ -227,6 +396,7 @@ export function initOrganizationView() {
 
   function applyOrganizationJson() {
     try {
+      showTeam(null);
       const document = JSON.parse(byId("organization-json").value);
       if (!document || typeof document !== "object" || Array.isArray(document) || !Array.isArray(document.poles)) {
         throw new Error("il faut une liste « poles ».");
@@ -240,9 +410,12 @@ export function initOrganizationView() {
 
   async function refresh() {
     try {
-      const [organization, agentData] = await Promise.all([api.organization(), api.agentProfiles()]);
+      const [organization, agentData, missionData] = await Promise.all([api.organization(), api.agentProfiles(), api.missions(200).catch(() => ({}))]);
+      missions = Array.isArray(missionData.missions) ? missionData.missions : [];
       profiles = Array.isArray(agentData.agents) ? agentData.agents : [];
       if (!dirty) {
+        // The list is replaced: a team being edited would no longer be part of it.
+        if (editedTeam) showTeam(null);
         poles = Array.isArray(organization.poles) ? organization.poles : [];
         setDirty(false);
         structureStatus("");
@@ -344,6 +517,7 @@ export function initOrganizationView() {
 
   byId("pole-add").addEventListener("click", addPole);
   byId("team-add").addEventListener("click", addTeam);
+  byId("team-cancel").addEventListener("click", () => showTeam(null));
   byId("organization-json-apply").addEventListener("click", applyOrganizationJson);
   byId("organization-save").addEventListener("click", saveOrganization);
   byId("agent-new").addEventListener("click", () => {
