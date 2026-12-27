@@ -160,12 +160,6 @@ export const api = {
   connectMail(body) {
     return request("/v1/skills/mail", json("POST", body));
   },
-  startMicrosoft(address) {
-    return request("/v1/skills/mail/microsoft", json("POST", { address }));
-  },
-  finishMicrosoft() {
-    return request("/v1/skills/mail/microsoft/finish", { method: "POST" });
-  },
   disconnectMail() {
     return request("/v1/skills/mail", { method: "DELETE" });
   },

@@ -32,7 +32,7 @@ Une demande longue, sur plusieurs lignes, ou adressée à un agent personnalisé
 Connexion IMAP chiffrée. Le secret est enregistré dans `mail-account.json` du dossier de données, chiffré par Windows pour la session de l'utilisateur ; sous Linux et macOS, le fichier est seulement réservé à l'utilisateur.
 
 - Gmail, Yahoo et iCloud demandent un mot de passe d'application, à créer sur leur site.
-- Outlook, Hotmail, Live et MSN : Microsoft refuse les mots de passe. Valko affiche un code à taper sur la page de Microsoft (`src/jarvis/skills/microsoft.py`). Il faut l'identifiant public d'une application déclarée chez Microsoft, dans `CLIENT_ID` ou dans la variable `JARVIS_MICROSOFT_CLIENT_ID`. L'accès se retire sur https://account.live.com/consent/Manage.
+- Outlook, Hotmail, Live et MSN ne sont pas pris en charge : Microsoft refuse les mots de passe des logiciels de messagerie.
 
 ## Limites
 
@@ -43,4 +43,4 @@ Connexion IMAP chiffrée. Le secret est enregistré dans `mail-account.json` du 
 
 ## API locale
 
-`GET /v1/skills`, `POST /v1/skills/folders` (`folders`), `POST /v1/skills/mail` (`address`, `password`, `host`), `DELETE /v1/skills/mail`, `POST /v1/skills/mail/microsoft` (`address`), `POST /v1/skills/mail/microsoft/finish`, `POST /v1/skills/plans/{id}/apply`, `/dismiss`, `/undo`. Accessible seulement depuis le PC lui-même.
+`GET /v1/skills`, `POST /v1/skills/folders` (`folders`), `POST /v1/skills/mail` (`address`, `password`, `host`), `DELETE /v1/skills/mail`, `POST /v1/skills/plans/{id}/apply`, `/dismiss`, `/undo`. Accessible seulement depuis le PC lui-même.

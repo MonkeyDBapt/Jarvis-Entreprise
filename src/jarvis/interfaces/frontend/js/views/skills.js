@@ -12,7 +12,6 @@ const helpPages = {
 helpPages["googlemail.com"] = helpPages["gmail.com"];
 helpPages["yahoo.com"] = helpPages["yahoo.fr"];
 helpPages["me.com"] = helpPages["icloud.com"];
-const microsoftDomain = /^(outlook|hotmail|live|msn)\.[a-z.]+$/;
 const autonomy = {
   files: { id: "auto-files", resource: "valko:files", what: "Valko déplacera les fichiers isolés de vos dossiers ouverts dans des sous-dossiers, sans vous demander." },
   mail: { id: "auto-mail", resource: "valko:mail", what: "Valko déplacera les newsletters, factures et avis de livraison dans des dossiers « Valko » de votre messagerie, sans vous demander." }
@@ -88,33 +87,10 @@ export function initSkillsView() {
 
   function showHelp() {
     const domain = byId("mail-address").value.trim().toLowerCase().split("@")[1] || "";
-    const microsoft = microsoftDomain.test(domain);
-    byId("mail-password-field").hidden = microsoft;
-    byId("mail-password").required = !microsoft;
-    byId("mail-other").hidden = microsoft;
-    byId("mail-connect").textContent = microsoft ? "Se connecter avec Microsoft" : "Relier cette boîte";
     const [text, page] = helpPages[domain] || [];
     byId("mail-help").hidden = !text;
     byId("mail-help-text").textContent = text || "";
     if (page) byId("mail-help-link").href = page;
-  }
-
-  // Microsoft refuses passwords: the owner types a code on its page while Valko waits.
-  async function connectMicrosoft(address) {
-    const { sign_in: signIn } = await api.startMicrosoft(address);
-    byId("mail-code").textContent = signIn.code;
-    byId("mail-code-link").href = signIn.page;
-    byId("mail-code-box").hidden = false;
-    mailStatus("En attente de votre connexion chez Microsoft…");
-    try {
-      for (;;) {
-        await new Promise((resolve) => { setTimeout(resolve, signIn.interval * 1000); });
-        const next = await api.finishMicrosoft();
-        if (next.connected) return next;
-      }
-    } finally {
-      byId("mail-code-box").hidden = true;
-    }
   }
 
   byId("mail-address").addEventListener("input", showHelp);
@@ -123,10 +99,8 @@ export function initSkillsView() {
     const submit = byId("mail-connect");
     submit.disabled = true;
     mailStatus("Connexion à la messagerie…");
-    const address = byId("mail-address").value.trim();
-    const microsoft = microsoftDomain.test(address.toLowerCase().split("@")[1] || "");
-    const done = await change(() => microsoft ? connectMicrosoft(address) : api.connectMail({
-      address, password: byId("mail-password").value, host: byId("mail-host").value.trim() || null
+    const done = await change(() => api.connectMail({
+      address: byId("mail-address").value, password: byId("mail-password").value, host: byId("mail-host").value.trim() || null
     }), mailStatus, "Boîte mail reliée. Dites « résume mes mails ».");
     submit.disabled = false;
     if (done) byId("mail-form").reset();

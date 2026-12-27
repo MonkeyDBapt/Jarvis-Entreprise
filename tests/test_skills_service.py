@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import re
 import tempfile
 import threading
 import time
@@ -19,7 +18,7 @@ from jarvis.interfaces.api import create_server
 from jarvis.interfaces.contracts import InterfaceInput
 from jarvis.pipeline import ProcessingPipeline
 from jarvis.runtime import RuntimeServiceContainer
-from jarvis.skills import mail, microsoft, web
+from jarvis.skills import mail, web
 from jarvis.skills.mail import MailAccount
 from jarvis.skills.service import ASSISTANT_ID, SkillError
 from jarvis.skills.web import WebResult
@@ -41,7 +40,6 @@ class FakeImap:
     folders: dict[str, dict[int, bytes]] = {}
     capabilities = b"IMAP4rev1 MOVE"
     password = "bon"
-    signed: list[bytes] = []
 
     def __init__(self, host: str, **_: object) -> None:
         self.current = "INBOX"
@@ -49,10 +47,6 @@ class FakeImap:
     def login(self, address: str, password: str):
         if password != self.password:
             raise mail.imaplib.IMAP4.error("AUTHENTICATIONFAILED")
-        return "OK", [b""]
-
-    def authenticate(self, mechanism: str, answer):
-        self.signed.append(answer(b""))
         return "OK", [b""]
 
     def logout(self):
@@ -117,7 +111,7 @@ class SkillServiceTests(unittest.TestCase):
         self._patch(patch.dict(os.environ, {"JARVIS_DATA_DIR": str(self.base / "data")}))
         self._patch(patch.object(mail.imaplib, "IMAP4_SSL", FakeImap))
         self._patch(patch("jarvis.skills.service.standard_folders", lambda: []))
-        FakeImap.capabilities, FakeImap.signed = b"IMAP4rev1 MOVE", []
+        FakeImap.capabilities = b"IMAP4rev1 MOVE"
         FakeImap.folders = {"INBOX": {
             1: message(1, "Marie <marie@exemple.fr>", "Dîner", "Tu confirmes pour samedi 20h ?"),
             2: message(2, "Soldes <news@boutique.fr>", "Promo", List_Unsubscribe="<https://x>"),
@@ -246,32 +240,8 @@ class SkillServiceTests(unittest.TestCase):
         with self.assertRaisesRegex(mail.MailUnavailable, "refuse"):
             self.skills.connect_mail("paul@orange.fr", "faux")
         self.assertIsNone(self.skills.describe()["mail"])
-        with self.assertRaisesRegex(ValueError, "code Microsoft"):
+        with self.assertRaisesRegex(ValueError, "Hotmail"):
             MailAccount.create("paul@hotmail.fr", "x")
-
-    def test_microsoft_sign_in(self) -> None:
-        answers = [
-            {"user_code": "ABCD", "verification_uri": "https://www.microsoft.com/link", "device_code": "prive", "interval": 5, "expires_in": 900},
-            {"error": "authorization_pending"},
-            {"access_token": "court", "refresh_token": "long"},
-            {"access_token": "court2", "refresh_token": "long2"},
-        ]
-        with patch.object(microsoft, "_post", lambda path, **fields: answers.pop(0)):
-            shown = self.skills.start_microsoft("paul@hotmail.fr")
-            self.assertEqual(shown["code"], "ABCD")
-            self.assertNotIn("prive", json.dumps(shown))
-            self.assertFalse(self.skills.finish_microsoft())
-            self.assertTrue(self.skills.finish_microsoft())
-            self.ask("trie mes mails")
-        self.assertEqual(FakeImap.signed[-1], b"user=paul@hotmail.fr\x01auth=Bearer court2\x01\x01")
-        self.assertEqual(self.skills._account().password, "long2")
-        with self.assertRaisesRegex(SkillError, "expiré"):
-            self.skills.finish_microsoft()
-
-    def test_microsoft_without_identifier_is_said(self) -> None:
-        with patch.object(microsoft, "CLIENT_ID", ""), patch.dict(os.environ, {"JARVIS_MICROSOFT_CLIENT_ID": ""}):
-            with self.assertRaisesRegex(SkillError, "pas encore activée"):
-                self.skills.start_microsoft("paul@outlook.com")
 
     # Web
 
@@ -351,7 +321,6 @@ class SkillApiTests(unittest.TestCase):
         self.refused(403, "GET", Origin="https://exemple.fr")
         self.refused(404, "POST", "/plans/plan-inconnu/apply")
         self.refused(400, "POST", "/mail", {"address": "x", "password": "y"})
-        self.assertTrue(re.search("expiré", self.refused(409, "POST", "/mail/microsoft/finish")))
 
 
 if __name__ == "__main__":

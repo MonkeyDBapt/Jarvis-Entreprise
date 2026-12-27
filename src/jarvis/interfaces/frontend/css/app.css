@@ -670,6 +670,3 @@ button.lattice-node:is(:hover, .drop) > span { background: #6a35c8; }
   .tabs button { padding: 4px 10px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
-
-.sign-in-code { display: grid; gap: 10px; justify-items: start; margin: 12px 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
-.sign-in-code strong { font-size: 1.5rem; letter-spacing: .12em; user-select: all; }

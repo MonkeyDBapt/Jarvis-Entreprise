@@ -5,10 +5,9 @@ from __future__ import annotations
 import json
 import os
 import threading
-import time
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -18,11 +17,11 @@ from jarvis.core import SecurityController
 from jarvis.observability import AuditEvent, AuditEventType, AuditRecorder
 
 from . import files as file_tools
-from . import microsoft, web
+from . import web
 from .documents import UnreadableDocument
 from .files import FileLibrary, FoundFile, check_folder, plain, standard_folders, words
 from .intents import Intent, Skill, recognise
-from .mail import BILLS, MailAccount, Mailbox, MailItem, MailUnavailable, check_address
+from .mail import BILLS, MailAccount, Mailbox, MailItem, MailUnavailable
 from .secret_file import load_secret, save_secret
 
 ASSISTANT_ID = "jarvis-assistant"
@@ -135,8 +134,6 @@ class SkillService:
         self._lock = threading.RLock()
         # One move at a time: two clicks must not apply the same plan twice.
         self._moving = threading.Lock()
-        # The Microsoft sign-in in progress: address, private code and end of validity.
-        self._sign_in: tuple[str, microsoft.SignIn, float] | None = None
 
     # -- Saved state -----------------------------------------------------------------
 
@@ -200,58 +197,17 @@ class SkillService:
     def _account(self) -> MailAccount | None:
         saved = load_secret(self._account_path)
         try:
-            if not saved:
-                return None
-            return MailAccount(str(saved["address"]), str(saved["password"]), str(saved["host"]), saved.get("token") is True)
+            return MailAccount(str(saved["address"]), str(saved["password"]), str(saved["host"])) if saved else None
         except KeyError:
             return None
 
     def connect_mail(self, address: object, password: object, host: object = None) -> None:
         """Save the mailbox only once the server has accepted it."""
-        self._accept_mail(account := MailAccount.create(address, password, host), account.password)
-
-    def _accept_mail(self, account: MailAccount, secret: str) -> None:
+        account = MailAccount.create(address, password, host)
         with Mailbox.open(account) as mailbox:
             mailbox.check()
-        self._save_account(account, secret)
+        save_secret(self._account_path, {"address": account.address, "password": account.password, "host": account.host})
         self._audit("skills.mail_connect", "success", resource=account.host)
-
-    def _save_account(self, account: MailAccount, secret: str) -> None:
-        """``secret`` is the password, or the lasting token that gives each short access."""
-        save_secret(self._account_path, {
-            "address": account.address, "password": secret, "host": account.host, "token": account.token,
-        })
-
-    def start_microsoft(self, address: object) -> dict[str, object]:
-        """Return the code the owner types on Microsoft's page."""
-        address = check_address(address)
-        if not microsoft.handles(address.rsplit("@", 1)[1]):
-            raise ValueError("Cette adresse n'est pas une boîte Outlook, Hotmail, Live ou MSN.")
-        try:
-            sign_in = microsoft.start()
-        except microsoft.MicrosoftUnavailable as exc:
-            raise SkillError(str(exc)) from exc
-        self._sign_in = (address, sign_in, time.monotonic() + sign_in.expires_in)
-        return {"code": sign_in.user_code, "page": sign_in.page, "interval": sign_in.interval}
-
-    def finish_microsoft(self) -> bool:
-        """Return whether the mailbox is connected; False while the code is awaited."""
-        waiting = self._sign_in
-        if waiting is None or time.monotonic() > waiting[2]:
-            self._sign_in = None
-            raise SkillError("Le code a expiré. Demandez-en un nouveau.")
-        address, sign_in, _ = waiting
-        try:
-            tokens = microsoft.finish(sign_in.device_code)
-        except microsoft.MicrosoftUnavailable as exc:
-            if isinstance(exc, microsoft.SignInExpired):
-                self._sign_in = None
-            raise SkillError(str(exc)) from exc
-        if tokens is None:
-            return False
-        self._sign_in = None
-        self._accept_mail(MailAccount(address, tokens.access, microsoft.HOST, token=True), tokens.refresh)
-        return True
 
     def disconnect_mail(self) -> None:
         self._account_path.unlink(missing_ok=True)
@@ -365,15 +321,7 @@ class SkillService:
             raise SkillError("Aucune boîte mail n'est reliée. Ajoutez-la dans Réglages, partie « E-mails ».")
         if address is not None and account.address != address:
             raise SkillError("Ce rangement concerne une autre boîte mail.")
-        if not account.token:
-            return account
-        try:
-            tokens = microsoft.renew(account.password)
-        except microsoft.MicrosoftUnavailable as exc:
-            raise SkillError(str(exc)) from exc
-        if tokens.refresh != account.password:
-            self._save_account(account, tokens.refresh)
-        return replace(account, password=tokens.access)
+        return account
 
     def _autonomous(self, kind: str) -> bool:
         resource = AUTONOMY_RESOURCES[kind]

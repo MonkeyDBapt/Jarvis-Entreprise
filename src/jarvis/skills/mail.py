@@ -15,7 +15,6 @@ from email.message import EmailMessage
 from email.utils import parseaddr, parsedate_to_datetime
 from html import unescape
 
-from . import microsoft
 from .files import plain
 
 TIMEOUT = 25
@@ -33,6 +32,7 @@ SERVERS = {
     "icloud.com": "imap.mail.me.com", "me.com": "imap.mail.me.com", "mac.com": "imap.mail.me.com",
     "gmx.fr": "imap.gmx.com", "gmx.com": "imap.gmx.com", "aol.com": "imap.aol.com",
 }
+_MICROSOFT = re.compile(r"^(outlook|hotmail|live|msn)\.")
 _APP_PASSWORD = {
     "imap.gmail.com": "https://myaccount.google.com/apppasswords",
     "imap.mail.yahoo.com": "https://login.yahoo.com/account/security",
@@ -51,26 +51,23 @@ class MailUnavailable(Exception):
     """The mailbox cannot be used now; the message is safe to show."""
 
 
-def check_address(address: object) -> str:
-    if not isinstance(address, str) or not re.fullmatch(r"[^\s@\"\\]+@[^\s@\"\\]+\.[^\s@\"\\]+", address.strip()):
-        raise ValueError("L'adresse e-mail n'est pas valide.")
-    return address.strip()
-
-
 @dataclass(frozen=True, slots=True)
 class MailAccount:
     address: str
     password: str
     host: str
-    # With a token, "password" holds the short-lived access Microsoft just gave.
-    token: bool = False
 
     @classmethod
     def create(cls, address: object, password: object, host: object = None) -> MailAccount:
-        address = check_address(address)
+        if not isinstance(address, str) or not re.fullmatch(r"[^\s@\"\\]+@[^\s@\"\\]+\.[^\s@\"\\]+", address.strip()):
+            raise ValueError("L'adresse e-mail n'est pas valide.")
+        address = address.strip()
         domain = address.rsplit("@", 1)[1].lower()
-        if microsoft.handles(domain):
-            raise ValueError("Cette boîte se relie avec un code Microsoft, pas avec un mot de passe.")
+        if _MICROSOFT.match(domain):
+            raise ValueError(
+                "Les boîtes Outlook, Hotmail et Live ne peuvent pas être reliées à Valko : "
+                "Microsoft n'y accepte plus les mots de passe."
+            )
         if not isinstance(password, str) or not password.strip() or len(password) > 256 or not password.isprintable():
             raise ValueError("Le mot de passe est vide ou contient des caractères non pris en charge.")
         if host is not None and not isinstance(host, str):
@@ -171,18 +168,8 @@ class Mailbox:
             raise MailUnavailable(f"Le serveur {account.host} ne répond pas. Vérifiez la connexion Internet.") from exc
         try:
             try:
-                if account.token:
-                    connection.authenticate(
-                        "XOAUTH2", lambda _: f"user={account.address}\x01auth=Bearer {account.password}\x01\x01".encode(),
-                    )
-                else:
-                    connection.login(account.address, account.password)
+                connection.login(account.address, account.password)
             except (imaplib.IMAP4.error, UnicodeError) as exc:
-                if account.token:
-                    raise MailUnavailable(
-                        "Microsoft refuse l'accès à cette boîte. Vérifiez que le code a été tapé avec le compte "
-                        f"{account.address}, et que l'accès IMAP est activé dans les réglages d'Outlook.com."
-                    ) from exc
                 page = _APP_PASSWORD.get(account.host)
                 raise MailUnavailable(
                     "La messagerie refuse la connexion. " + (
@@ -354,4 +341,4 @@ class Mailbox:
         return restored, missing
 
 
-__all__ = ["MailAccount", "MailItem", "MailUnavailable", "Mailbox", "category_of", "check_address"]
+__all__ = ["MailAccount", "MailItem", "MailUnavailable", "Mailbox", "category_of"]

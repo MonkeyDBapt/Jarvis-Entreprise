@@ -1479,10 +1479,6 @@ def make_handler(application: ApiApplication):
                 elif self.command == "POST" and route == "/v1/skills/mail":
                     payload = self._read_small_json()
                     skills.connect_mail(payload.get("address"), payload.get("password"), payload.get("host"))
-                elif self.command == "POST" and route == "/v1/skills/mail/microsoft":
-                    body = {"sign_in": skills.start_microsoft(self._read_small_json().get("address"))}
-                elif self.command == "POST" and route == "/v1/skills/mail/microsoft/finish":
-                    body = {"connected": skills.finish_microsoft()}
                 elif self.command == "DELETE" and route == "/v1/skills/mail":
                     skills.disconnect_mail()
                 elif self.command == "POST" and plan_match is not None:
