@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import tempfile
 import unittest
+from unittest.mock import patch
 
 from jarvis.core import Agent
+from jarvis.integrations import build_tool_environment
 from jarvis.intelligence import (
     Model,
     ModelCapability,
@@ -60,6 +63,35 @@ class MafOrchestratorTests(unittest.TestCase):
         self.assertEqual(hermes.calls[0]["task_id"], "task-1")
         self.assertEqual(hermes.calls[0]["max_iterations"], 7)
         self.assertEqual(hermes.calls[0]["timeout"], 12.5)
+
+    def test_planner_capability_discovery_uses_capability_broker(self) -> None:
+        orchestrator, _ = self._orchestrator()
+        with tempfile.TemporaryDirectory() as root:
+            environment = build_tool_environment(
+                filesystem_root=root,
+                security_controller=orchestrator.security_controller,
+            )
+            orchestrator.register_tool_environment(environment)
+
+            with (
+                patch.object(
+                    orchestrator.capability_broker,
+                    "can_execute",
+                    wraps=orchestrator.capability_broker.can_execute,
+                ) as broker_check,
+                patch.object(
+                    orchestrator.security_executor,
+                    "can_execute",
+                    side_effect=AssertionError("planner bypassed CapabilityBroker"),
+                ),
+            ):
+                asyncio.run(orchestrator.run(OrchestrationRequest(
+                    message="Plan a simple task",
+                    agent_id="agent-1",
+                    planning=True,
+                )))
+
+            self.assertGreater(broker_check.call_count, 0)
 
     def test_personality_preferences_are_preserved_for_planned_steps(self) -> None:
         orchestrator, hermes = self._orchestrator()
