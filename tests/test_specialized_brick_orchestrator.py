@@ -144,6 +144,42 @@ class SpecializedBrickOrchestratorTests(unittest.TestCase):
             )
         )
 
+    def test_explicit_empty_legacy_registry_overrides_shared_controller(self) -> None:
+        security = SecurityController()
+        security.allow(
+            "agent-1",
+            "execute",
+            "brick:brick.demo:capability:demo.execute",
+            scope="brick:brick.demo",
+        )
+        legacy_permissions = PermissionAssignmentRegistry()
+        orchestrator = SpecializedBrickOrchestrator(
+            security_controller=security,
+            permission_registry=legacy_permissions,
+        )
+        orchestrator.register_specialized_brick(
+            SpecializedBrick(
+                id="brick.demo",
+                name="Demo Brick",
+                family="demo",
+                capabilities=["demo.execute"],
+            )
+        )
+        orchestrator.register_specialized_brick_adapter(FakeBrickAdapter())
+        policy = AutonomyPolicy("agent-1", AutonomyLevel.BOUNDED)
+
+        # An explicitly supplied empty legacy registry remains deny-by-default;
+        # it must not be treated as absent and replaced by shared grants.
+        self.assertFalse(
+            orchestrator.can_execute_specialized_brick(
+                "agent-1", "brick.demo", "demo.execute", policy
+            )
+        )
+        with self.assertRaises(PermissionError):
+            orchestrator.execute_specialized_brick(
+                "agent-1", "brick.demo", "demo.execute", autonomy_policy=policy
+            )
+
     def test_default_shared_security_controller_fails_closed(self) -> None:
         orchestrator = SpecializedBrickOrchestrator()
         orchestrator.register_specialized_brick(
