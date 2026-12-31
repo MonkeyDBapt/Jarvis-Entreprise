@@ -209,6 +209,36 @@ class SpecializedBrickOrchestratorTests(unittest.TestCase):
                 "agent-1", "brick.demo", "demo.execute", autonomy_policy=policy
             )
 
+    def test_can_execute_rejects_undeclared_brick_capability(self) -> None:
+        orchestrator = SpecializedBrickOrchestrator(
+            permission_registry=PermissionAssignmentRegistry()
+        )
+        orchestrator.register_specialized_brick(
+            SpecializedBrick(
+                id="brick.demo",
+                name="Demo Brick",
+                family="demo",
+                capabilities=["demo.execute"],
+            )
+        )
+        orchestrator.register_specialized_brick_adapter(FakeBrickAdapter())
+
+        self.assertFalse(
+            orchestrator.can_execute_specialized_brick(
+                "agent-1",
+                "brick.demo",
+                "demo.unknown",
+                AutonomyPolicy("agent-1", AutonomyLevel.BOUNDED),
+            )
+        )
+        with self.assertRaisesRegex(ValueError, "n'est pas déclarée"):
+            orchestrator.execute_specialized_brick(
+                "agent-1",
+                "brick.demo",
+                "demo.unknown",
+                autonomy_policy=AutonomyPolicy("agent-1", AutonomyLevel.BOUNDED),
+            )
+
     def test_default_shared_security_controller_fails_closed(self) -> None:
         orchestrator = SpecializedBrickOrchestrator()
         orchestrator.register_specialized_brick(
