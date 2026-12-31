@@ -8,6 +8,7 @@ from .logging import (
     LogLevel,
     StructuredLogger,
     redact_mapping,
+    redact_text,
 )
 from .metrics import (
     MetricDefinition,
@@ -31,6 +32,7 @@ __all__ = [
     "LogLevel",
     "StructuredLogger",
     "redact_mapping",
+    "redact_text",
     "MetricDefinition",
     "MetricKind",
     "MetricRegistry",
