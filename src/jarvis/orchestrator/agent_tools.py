@@ -13,6 +13,11 @@ from typing import Any
 READ_TOOLS = {
     "file_read": ("Lecture de fichier", "lire un fichier texte du dossier de travail", {"path": "notes.txt"}),
     "http_get": ("Lecture web", "lire une page d'un site autorisé", {"url": "https://exemple.fr/page"}),
+    "github_read": (
+        "Lecture GitHub",
+        "lire les métadonnées d'un dépôt autorisé ou un fichier de ce dépôt",
+        {"action": "file", "owner": "organisation", "repo": "depot", "path": "README.md"},
+    ),
     "system_info": ("Informations système", "connaître le système de ce PC", {}),
 }
 MAX_TOOL_CALLS = 3
