@@ -19,6 +19,8 @@ from jarvis.memory.text_repair import repair_mojibake
 class SQLiteMemoryStore(MemoryStore):
     """Persistent local memory store backed by SQLite."""
 
+    _SCHEMA_VERSION = 1
+
     def __init__(self, path: Union[str, Path] = ".data/memory.sqlite3") -> None:
         self.path = Path(path)
         if str(self.path) != ":memory:":
@@ -26,7 +28,11 @@ class SQLiteMemoryStore(MemoryStore):
             self._create_private_database_file()
         self._connection = sqlite3.connect(str(self.path))
         self._connection.row_factory = sqlite3.Row
-        self._initialize()
+        try:
+            self._initialize()
+        except BaseException:
+            self._connection.close()
+            raise
 
     def _create_private_database_file(self) -> None:
         """Create a new database with private POSIX permissions without chmodding existing data."""
@@ -45,21 +51,38 @@ class SQLiteMemoryStore(MemoryStore):
         os.close(descriptor)
 
     def _initialize(self) -> None:
-        self._connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS memories (
-                id TEXT PRIMARY KEY,
-                content TEXT NOT NULL,
-                memory_type TEXT NOT NULL,
-                scope TEXT NOT NULL,
-                metadata TEXT NOT NULL
+        current_version = int(self._connection.execute("PRAGMA user_version").fetchone()[0])
+        if current_version > self._SCHEMA_VERSION:
+            raise RuntimeError(
+                f"Memory database schema version {current_version} is newer than "
+                f"the supported version {self._SCHEMA_VERSION}."
             )
-            """
-        )
-        self._connection.execute(
-            "CREATE INDEX IF NOT EXISTS idx_memories_scope ON memories(scope)"
-        )
-        self._connection.commit()
+
+        self._connection.execute("BEGIN IMMEDIATE")
+        try:
+            # Version 1 formalizes the existing memories table and scope index.
+            # Existing unversioned databases are upgraded in place without
+            # changing stored rows or their metadata.
+            self._connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS memories (
+                    id TEXT PRIMARY KEY,
+                    content TEXT NOT NULL,
+                    memory_type TEXT NOT NULL,
+                    scope TEXT NOT NULL,
+                    metadata TEXT NOT NULL
+                )
+                """
+            )
+            self._connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_memories_scope ON memories(scope)"
+            )
+            if current_version < 1:
+                self._connection.execute("PRAGMA user_version = 1")
+            self._connection.commit()
+        except BaseException:
+            self._connection.rollback()
+            raise
 
     def save(self, memory: Memory) -> None:
         self._connection.execute(
