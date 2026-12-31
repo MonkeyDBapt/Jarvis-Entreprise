@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
+import re
 from typing import Iterable
 from uuid import uuid4
 
@@ -72,9 +73,14 @@ class UserContextMemory:
 
     @staticmethod
     def _scope(user_id: str, project_id: str | None = None) -> str:
-        if not user_id or not user_id.strip():
-            raise ValueError("user_id must be a non-empty identifier")
-        return f"user:{user_id}:project:{project_id}" if project_id else f"user:{user_id}"
+        pattern = r"[A-Za-z0-9._-]{1,128}"
+        if not isinstance(user_id, str) or not re.fullmatch(pattern, user_id):
+            raise ValueError("user_id must contain 1-128 letters, digits, dots, underscores or hyphens")
+        if project_id is not None and (
+            not isinstance(project_id, str) or not re.fullmatch(pattern, project_id)
+        ):
+            raise ValueError("project_id must contain 1-128 letters, digits, dots, underscores or hyphens")
+        return f"user:{user_id}:project:{project_id}" if project_id is not None else f"user:{user_id}"
 
     @staticmethod
     def _now() -> str:
