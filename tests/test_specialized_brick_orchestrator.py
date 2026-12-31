@@ -12,6 +12,7 @@ from jarvis.core import (
     SpecializedBrick,
     SpecializedBrickRegistry,
     SpecializedBrickIntegration,
+    SpecializedBrickControl,
     SecurityController,
     ApprovalRequiredError,
     SecurityStore,
@@ -520,6 +521,16 @@ class SpecializedBrickOrchestratorTests(unittest.TestCase):
                 brick_registry=registry,
                 brick_integration=integration,
             )
+
+    def test_mismatched_brick_control_integration_is_rejected(self) -> None:
+        registry = SpecializedBrickRegistry()
+        integration = SpecializedBrickIntegration(registry)
+        control = SpecializedBrickControl(
+            integration, PermissionAssignmentRegistry()
+        )
+
+        with self.assertRaisesRegex(ValueError, "même instance"):
+            SpecializedBrickOrchestrator(brick_control=control)
 
     def test_default_shared_security_controller_fails_closed(self) -> None:
         orchestrator = SpecializedBrickOrchestrator()
