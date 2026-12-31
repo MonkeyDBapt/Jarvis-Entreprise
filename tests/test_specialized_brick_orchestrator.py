@@ -180,6 +180,35 @@ class SpecializedBrickOrchestratorTests(unittest.TestCase):
                 "agent-1", "brick.demo", "demo.execute", autonomy_policy=policy
             )
 
+    def test_can_execute_is_false_when_adapter_is_missing(self) -> None:
+        security = SecurityController()
+        security.allow(
+            "agent-1",
+            "execute",
+            "brick:brick.demo:capability:demo.execute",
+            scope="brick:brick.demo",
+        )
+        orchestrator = SpecializedBrickOrchestrator(security_controller=security)
+        orchestrator.register_specialized_brick(
+            SpecializedBrick(
+                id="brick.demo",
+                name="Demo Brick",
+                family="demo",
+                capabilities=["demo.execute"],
+            )
+        )
+        policy = AutonomyPolicy("agent-1", AutonomyLevel.BOUNDED)
+
+        self.assertFalse(
+            orchestrator.can_execute_specialized_brick(
+                "agent-1", "brick.demo", "demo.execute", policy
+            )
+        )
+        with self.assertRaisesRegex(LookupError, "adaptateur"):
+            orchestrator.execute_specialized_brick(
+                "agent-1", "brick.demo", "demo.execute", autonomy_policy=policy
+            )
+
     def test_default_shared_security_controller_fails_closed(self) -> None:
         orchestrator = SpecializedBrickOrchestrator()
         orchestrator.register_specialized_brick(
