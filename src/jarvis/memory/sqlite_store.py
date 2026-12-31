@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,9 +23,26 @@ class SQLiteMemoryStore(MemoryStore):
         self.path = Path(path)
         if str(self.path) != ":memory:":
             self.path.parent.mkdir(parents=True, exist_ok=True)
+            self._create_private_database_file()
         self._connection = sqlite3.connect(str(self.path))
         self._connection.row_factory = sqlite3.Row
         self._initialize()
+
+    def _create_private_database_file(self) -> None:
+        """Create a new database with private POSIX permissions without chmodding existing data."""
+        if os.name != "posix" or str(self.path) == ":memory:":
+            return
+        try:
+            descriptor = os.open(
+                self.path,
+                os.O_CREAT | os.O_EXCL | os.O_RDWR,
+                0o600,
+            )
+        except FileExistsError:
+            # Existing databases retain their current permissions; changing them
+            # could break an intentional group-shared deployment.
+            return
+        os.close(descriptor)
 
     def _initialize(self) -> None:
         self._connection.execute(
