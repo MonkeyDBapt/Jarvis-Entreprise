@@ -42,10 +42,14 @@ class ToolIntegration:
         self._adapters: dict[str, ToolAdapter] = {}
 
     def register_adapter(self, adapter: ToolAdapter) -> None:
-        self.registry.get(adapter.tool_id)
-        if adapter.tool_id in self._adapters:
-            raise ValueError(f"Un adaptateur existe déjà pour l'outil '{adapter.tool_id}'.")
-        self._adapters[adapter.tool_id] = adapter
+        tool_id = getattr(adapter, "tool_id", None)
+        execute = getattr(adapter, "execute", None)
+        if not isinstance(tool_id, str) or not tool_id.strip() or not callable(execute):
+            raise TypeError("adapter must expose a non-empty tool_id and a callable execute(payload)")
+        self.registry.get(tool_id)
+        if tool_id in self._adapters:
+            raise ValueError(f"Un adaptateur existe déjà pour l'outil '{tool_id}'.")
+        self._adapters[tool_id] = adapter
 
     def unregister_adapter(self, tool_id: str) -> ToolAdapter:
         return self._adapters.pop(tool_id)
