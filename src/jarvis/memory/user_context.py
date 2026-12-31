@@ -399,6 +399,9 @@ class UserContextMemory:
             project_id = project_id.strip()
             if not project_id:
                 raise ValueError("project_id doit être un identifiant non vide ou None.")
+        delete_user_context = getattr(self.store, "delete_user_context", None)
+        if callable(delete_user_context):
+            return int(delete_user_context(user_id, project_id=project_id))
         list_by_metadata = getattr(self.store, "list_by_metadata", None)
         if not callable(list_by_metadata):
             raise NotImplementedError("Le stockage ne prend pas en charge la suppression complète des mémoires.")
