@@ -265,6 +265,82 @@ class UserContextMemoryTests(unittest.TestCase):
             )
         self.assertEqual(self.store.get(original.id).content, "Préférence privée")
 
+    def test_sensitive_memory_cannot_be_downgraded_without_permission(self) -> None:
+        original = self.memory.remember(
+            UserContextItem(
+                "Secret à conserver",
+                UserContextCategory.PROFILE,
+                "user-1",
+                sensitive=True,
+            ),
+            allow_sensitive=True,
+        )
+        with self.assertRaises(PermissionError):
+            self.memory.update(
+                original.id,
+                UserContextItem(
+                    "Secret modifié",
+                    UserContextCategory.PROFILE,
+                    "user-1",
+                    sensitive=False,
+                ),
+                user_id="user-1",
+                allow_sensitive=False,
+            )
+        unchanged = self.store.get(original.id)
+        self.assertIsNotNone(unchanged)
+        self.assertEqual(unchanged.content, "Secret à conserver")
+        self.assertTrue(unchanged.metadata["sensitive"])
+
+    def test_sensitive_memory_update_requires_permission_even_when_kept_sensitive(self) -> None:
+        original = self.memory.remember(
+            UserContextItem("Secret", UserContextCategory.PROFILE, "user-1", sensitive=True),
+            allow_sensitive=True,
+        )
+        with self.assertRaises(PermissionError):
+            self.memory.update(
+                original.id,
+                UserContextItem("Secret actualisé", UserContextCategory.PROFILE, "user-1", sensitive=True),
+                user_id="user-1",
+                allow_sensitive=False,
+            )
+        updated = self.memory.update(
+            original.id,
+            UserContextItem("Secret actualisé", UserContextCategory.PROFILE, "user-1", sensitive=True),
+            user_id="user-1",
+            allow_sensitive=True,
+        )
+        self.assertEqual(updated.content, "Secret actualisé")
+        self.assertTrue(updated.metadata["sensitive"])
+
+    def test_search_rejects_retriever_results_from_another_owner(self) -> None:
+        from unittest.mock import patch
+
+        foreign = self.memory.remember(
+            UserContextItem("Secret autre utilisateur", UserContextCategory.PROFILE, "user-2")
+        )
+        result = MemorySearchResult(memory=foreign, score=10.0)
+        with patch.object(self.retriever, "search", return_value=[result]):
+            self.assertEqual(self.memory.search("Secret", user_id="user-1"), [])
+
+    def test_search_rejects_inconsistent_scope_even_when_metadata_claims_owner(self) -> None:
+        inconsistent = Memory(
+            id="inconsistent-scope",
+            content="Contexte mal rattaché",
+            memory_type=MemoryType.LONG_TERM,
+            scope="user:other-user",
+            metadata={
+                "context_domain": "user",
+                "user_id": "user-1",
+                "project_id": None,
+                "category": "profile",
+                "sensitive": False,
+            },
+        )
+        self.store.save(inconsistent)
+        self.assertEqual(self.memory.search("mal rattaché", user_id="user-1"), [])
+        self.assertEqual(self.memory.list_items(user_id="user-1"), [])
+
     def test_update_rejects_project_scope_change(self) -> None:
         original = self.memory.remember(
             UserContextItem("Contexte projet", UserContextCategory.PROJECT, "user-1", project_id="p1")
