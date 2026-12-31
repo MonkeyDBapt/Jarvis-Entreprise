@@ -1294,7 +1294,7 @@ class JarvisOrchestrator:
                 for capability in self.capability_registry.list_capabilities():
                     if any(
                         self.lifecycle.is_active(candidate.id)
-                        and self.security_executor.can_execute(
+                        and self.can_execute_capability(
                             candidate.id, candidate.id, capability.id
                         )
                         for candidate in candidate_agents
@@ -1337,7 +1337,7 @@ class JarvisOrchestrator:
                                 candidate
                                 for candidate in candidates
                                 if self.lifecycle.is_active(candidate.id)
-                                and self.security_executor.can_execute(
+                                and self.can_execute_capability(
                                     candidate.id, candidate.id, planned_step.capability_id
                                 )
                             ]
