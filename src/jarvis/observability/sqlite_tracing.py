@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
 from contextlib import contextmanager
@@ -13,6 +14,9 @@ from typing import Any
 
 from .logging import redact_value
 from .tracing import TraceContext, TraceRecorder, TraceSpan, TraceStatus
+
+
+logger = logging.getLogger(__name__)
 
 
 class SQLiteTraceRecorder(TraceRecorder):
@@ -92,25 +96,31 @@ class SQLiteTraceRecorder(TraceRecorder):
             default=str,
         )
         events = json.dumps(list(span.events), ensure_ascii=False)
-        with self._lock, self._connection() as connection:
-            connection.execute(
-                """INSERT INTO trace_spans
-                (trace_id, span_id, parent_span_id, operation, component,
-                 started_at, ended_at, status, attributes_json, events_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    span.context.trace_id,
-                    span.context.span_id,
-                    span.context.parent_span_id,
-                    span.operation,
-                    span.component,
-                    span.started_at.isoformat(),
-                    span.ended_at.isoformat() if span.ended_at else None,
-                    span.status.value,
-                    attributes,
-                    events,
-                ),
-            )
+        try:
+            with self._lock, self._connection() as connection:
+                connection.execute(
+                    """INSERT INTO trace_spans
+                    (trace_id, span_id, parent_span_id, operation, component,
+                     started_at, ended_at, status, attributes_json, events_json)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        span.context.trace_id,
+                        span.context.span_id,
+                        span.context.parent_span_id,
+                        span.operation,
+                        span.component,
+                        span.started_at.isoformat(),
+                        span.ended_at.isoformat() if span.ended_at else None,
+                        span.status.value,
+                        attributes,
+                        events,
+                    ),
+                )
+        except Exception:
+            # Telemetry is best-effort: keep the span in memory and let the
+            # orchestration continue, while making the persistence failure visible.
+            logger.exception("Unable to persist trace span; retained in process memory")
+            super().record(span)
         return span
 
     def spans(self, trace_id: str | None = None) -> tuple[TraceSpan, ...]:
@@ -120,25 +130,33 @@ class SQLiteTraceRecorder(TraceRecorder):
             query += " WHERE trace_id = ?"
             values = (trace_id,)
         query += " ORDER BY started_at, span_id"
-        with self._connection() as connection:
-            rows = connection.execute(query, values).fetchall()
-        return tuple(
-            TraceSpan(
-                context=TraceContext(
-                    trace_id=row["trace_id"],
-                    span_id=row["span_id"],
-                    parent_span_id=row["parent_span_id"],
-                ),
-                operation=row["operation"],
-                component=row["component"],
-                started_at=datetime.fromisoformat(row["started_at"]),
-                ended_at=datetime.fromisoformat(row["ended_at"]) if row["ended_at"] else None,
-                status=TraceStatus(row["status"]),
-                attributes=json.loads(row["attributes_json"]),
-                events=tuple(json.loads(row["events_json"])),
+        try:
+            with self._connection() as connection:
+                rows = connection.execute(query, values).fetchall()
+            persisted = tuple(
+                TraceSpan(
+                    context=TraceContext(
+                        trace_id=row["trace_id"],
+                        span_id=row["span_id"],
+                        parent_span_id=row["parent_span_id"],
+                    ),
+                    operation=row["operation"],
+                    component=row["component"],
+                    started_at=datetime.fromisoformat(row["started_at"]),
+                    ended_at=datetime.fromisoformat(row["ended_at"]) if row["ended_at"] else None,
+                    status=TraceStatus(row["status"]),
+                    attributes=json.loads(row["attributes_json"]),
+                    events=tuple(json.loads(row["events_json"])),
+                )
+                for row in rows
             )
-            for row in rows
-        )
+        except Exception:
+            logger.exception("Unable to read persisted trace spans; returning in-memory spans")
+            persisted = ()
+        local = super().spans(trace_id)
+        by_id = {span.context.span_id: span for span in persisted}
+        by_id.update({span.context.span_id: span for span in local})
+        return tuple(sorted(by_id.values(), key=lambda span: (span.started_at, span.context.span_id)))
 
     def clear(self) -> None:
         with self._lock, self._connection() as connection:
