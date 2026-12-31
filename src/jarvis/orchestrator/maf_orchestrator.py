@@ -74,7 +74,9 @@ from jarvis.observability import (
     TraceRecorder,
     TraceSpan,
     TraceStatus,
+    redact_text,
 )
+from jarvis.resilience import OrchestratorResilience
 from jarvis.runtime import HermesAdapter, HermesChatError
 from . import agent_tools
 from .decision import DecisionEngine, DecisionMode
@@ -402,6 +404,8 @@ class JarvisOrchestrator:
         self.trace_recorder = trace_recorder or TraceRecorder()
         self.audit_recorder = audit_recorder or AuditRecorder()
         self.health_registry = health_registry or HealthRegistry()
+        self.resilience = OrchestratorResilience()
+        self.last_resilience_report = None
         self._register_observability_metrics()
         self._register_health_checks()
 
@@ -1213,6 +1217,7 @@ class JarvisOrchestrator:
         started = datetime.now(timezone.utc)
         trace_context = TraceContext.new(trace_id=request.trace_id)
         correlation_id = request.correlation_id or trace_context.trace_id
+        self.last_resilience_report = None
         self.metric_registry.increment("jarvis.orchestrator.requests")
         self.audit_recorder.record(
             AuditEvent.new(
@@ -1741,7 +1746,32 @@ class JarvisOrchestrator:
                     # Preserve the original orchestration error. The mission
                     # manager's lease recovery will quarantine uncertain steps.
                     pass
+            if not isinstance(exc, RunCancelled):
+                # Classify at the actual execution boundary. The controller only
+                # recommends handling; it never replays potentially side-effecting work.
+                try:
+                    self.last_resilience_report = self.resilience.classify_failure(
+                        exc,
+                        correlation_id=correlation_id,
+                        source="orchestrator",
+                        component="maf-workflow",
+                        context={
+                            "task_id": request.task_id or "",
+                            "agent_id": request.agent_id or "",
+                        },
+                    )
+                except Exception:
+                    # Diagnostics must never replace the original execution error.
+                    self.last_resilience_report = None
             self.metric_registry.increment("jarvis.orchestrator.failures")
+            resilience_metadata = {}
+            if self.last_resilience_report is not None:
+                resilience_metadata = {
+                    "handling_action": self.last_resilience_report.handling.action.value,
+                    "recovery_action": self.last_resilience_report.recovery.action.value,
+                    "degradation_level": self.last_resilience_report.degradation.level.value,
+                    "resilience_error_id": self.last_resilience_report.error.id,
+                }
             self.audit_recorder.record(
                 AuditEvent.new(
                     AuditEventType.FAILED,
@@ -1752,7 +1782,8 @@ class JarvisOrchestrator:
                     correlation_id=correlation_id,
                     trace_id=trace_context.trace_id,
                     outcome="cancelled" if isinstance(exc, RunCancelled) else "failure",
-                    reason=str(exc),
+                    reason=redact_text(str(exc)),
+                    metadata=resilience_metadata,
                 )
             )
             self.logger.log(

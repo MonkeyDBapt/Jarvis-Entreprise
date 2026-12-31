@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from enum import Enum
 import json
 import logging
+import re
 from typing import Any, Mapping, MutableMapping
 
 
@@ -22,32 +23,45 @@ class LogLevel(str, Enum):
 
 _SENSITIVE_KEYS = frozenset(
     {
-        "password",
-        "passwd",
-        "secret",
-        "token",
-        "access_token",
-        "refresh_token",
-        "api_key",
-        "apikey",
-        "authorization",
-        "cookie",
+        "password", "passwd", "secret", "token", "access_token",
+        "refresh_token", "api_key", "apikey", "authorization",
+        "cookie", "credential", "private_key",
     }
 )
+_SECRET_ASSIGNMENT = re.compile(
+    r"(?i)(\b(?:access[_-]?(?:token|key)|refresh[_-]?token|api[_-]?(?:token|key)|token|credential|secret|password|passwd|authorization|cookie|private[_-]?key)\b\s*[:=]\s*)(?:Bearer\s+)?([^\s,;&]+)"
+)
+_BEARER_VALUE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")
+
+
+def redact_text(value: str) -> str:
+    """Redact common credentials embedded in free-form text."""
+    return _BEARER_VALUE.sub("Bearer [REDACTED]", _SECRET_ASSIGNMENT.sub(r"\1[REDACTED]", value))
+
+
+def redact_value(value: Any) -> Any:
+    """Recursively redact credentials in mappings, collections, and strings."""
+    if isinstance(value, Mapping):
+        result: dict[str, Any] = {}
+        for key, item in value.items():
+            normalized = str(key).lower().replace("-", "_")
+            if any(marker in normalized for marker in _SENSITIVE_KEYS):
+                result[str(key)] = "[REDACTED]"
+            else:
+                result[str(key)] = redact_value(item)
+        return result
+    if isinstance(value, (list, tuple)):
+        return [redact_value(item) for item in value]
+    if isinstance(value, str):
+        return redact_text(value)
+    if isinstance(value, (int, float, bool)) or value is None:
+        return value
+    return f"<{type(value).__name__}>"
 
 
 def redact_mapping(values: Mapping[str, Any]) -> dict[str, Any]:
-    """Return a log-safe copy with common credential fields redacted."""
-
-    result: dict[str, Any] = {}
-    for key, value in values.items():
-        if key.lower() in _SENSITIVE_KEYS:
-            result[key] = "[REDACTED]"
-        elif isinstance(value, Mapping):
-            result[key] = redact_mapping(value)
-        else:
-            result[key] = value
-    return result
+    """Return a recursively redacted copy of structured metadata."""
+    return redact_value(values)
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,7 +91,7 @@ class LogEntry:
         return {
             "timestamp": self.timestamp.astimezone(timezone.utc).isoformat(),
             "level": self.level.value,
-            "message": self.message,
+            "message": redact_text(self.message),
             "component": self.component,
             "event": self.event,
             "correlation_id": self.correlation_id,

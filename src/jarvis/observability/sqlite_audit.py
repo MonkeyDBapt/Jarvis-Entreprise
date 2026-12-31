@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -13,31 +12,7 @@ from threading import RLock
 from typing import Any
 
 from .audit import AuditEvent, AuditEventType
-
-
-_SENSITIVE_KEYS = ("secret", "token", "password", "credential", "authorization", "api_key", "access_key")
-_SECRET_ASSIGNMENT = re.compile(
-    r"(?i)(\b(?:access[_-]?(?:token|key)|refresh[_-]?token|api[_-]?(?:token|key)|token|credential|secret|password|authorization)\b\s*[:=]\s*)(?:Bearer\s+)?([^\s,;&]+)"
-)
-
-
-def _redact_text(value: str) -> str:
-    return _SECRET_ASSIGNMENT.sub(r"\1[REDACTED]", value)
-
-
-def _redact(value: Any) -> Any:
-    if isinstance(value, dict):
-        return {
-            str(key): ("[REDACTED]" if any(part in str(key).lower() for part in _SENSITIVE_KEYS) else _redact(item))
-            for key, item in value.items()
-        }
-    if isinstance(value, (list, tuple)):
-        return [_redact(item) for item in value]
-    if isinstance(value, str):
-        return _redact_text(value)
-    if isinstance(value, (int, float, bool)) or value is None:
-        return value
-    return f"<{type(value).__name__}>"
+from .logging import redact_text as _redact_text, redact_value as _redact
 
 
 class SQLiteAuditRecorder:

@@ -37,6 +37,27 @@ class ObservabilityLoggingTests(unittest.TestCase):
         self.assertEqual(payload["nested"]["authorization"], "[REDACTED]")
         self.assertEqual(payload["safe"], "value")
 
+    def test_redaction_covers_free_text_and_nested_collections(self):
+        payload = redact_mapping({
+            "items": [
+                {"api-key": "nested-secret"},
+                {"message": "Authorization: Bearer abc.def.ghi"},
+            ],
+            "note": "password=hunter2",
+        })
+        self.assertEqual(payload["items"][0]["api-key"], "[REDACTED]")
+        self.assertNotIn("abc.def.ghi", payload["items"][1]["message"])
+        self.assertNotIn("hunter2", payload["note"])
+
+    def test_log_message_is_redacted_before_serialization(self):
+        entry = LogEntry(
+            timestamp=datetime.now(timezone.utc),
+            level=LogLevel.ERROR,
+            message="provider rejected api_key=very-secret",
+            component="runtime",
+        )
+        self.assertNotIn("very-secret", entry.to_json())
+
     def test_logger_emits_json_through_standard_logging(self):
         stream = StringIO()
         logger = logging.getLogger("jarvis.test-observability")

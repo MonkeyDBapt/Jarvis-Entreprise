@@ -11,6 +11,13 @@ from jarvis.runtime.hermes_adapter import HermesAdapter
 
 
 class HermesAdapterErrorTests(unittest.TestCase):
+    def test_explicit_chat_timeout_cannot_exceed_one_hour(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "run_agent.py").write_text("# test runtime placeholder\\n", encoding="utf-8")
+            adapter = HermesAdapter(hermes_dir=directory, uv_executable="uv")
+            with self.assertRaisesRegex(ValueError, "3600"):
+                adapter.chat("x", timeout=3601)
+
     def test_chat_does_not_expose_raw_provider_output_on_failure(self):
         secret = "api_key=super-secret-value"
         private_endpoint = "https://private.example.invalid/tenant/123"

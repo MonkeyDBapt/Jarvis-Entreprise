@@ -53,6 +53,21 @@ class OrchestratorResilienceTests(unittest.TestCase):
         self.assertEqual(report.degradation.level, DegradationLevel.DEGRADED)
         self.assertEqual(report.anomaly.correlation_id, "corr-10-7")
 
+    def test_maf_orchestrator_classifies_failure_at_its_execution_boundary(self) -> None:
+        orchestrator = self._orchestrator()
+        request = OrchestrationRequest(
+            message="must fail",
+            agent_id="agent-1",
+            correlation_id="corr-integrated",
+        )
+        with self.assertRaises(RuntimeError):
+            asyncio.run(orchestrator.run(request))
+        report = orchestrator.last_resilience_report
+        self.assertIsNotNone(report)
+        self.assertEqual(report.anomaly.correlation_id, "corr-integrated")
+        self.assertEqual(report.error.component, "maf-workflow")
+        self.assertEqual(report.error.exception_type, "RuntimeError")
+
     def test_critical_failure_maps_to_halt_and_safe_boundary(self) -> None:
         resilience = OrchestratorResilience()
         report = resilience.classify_failure(

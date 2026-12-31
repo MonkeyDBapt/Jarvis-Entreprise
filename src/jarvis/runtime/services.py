@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from jarvis.integrations import ToolEnvironment, build_tool_environment
 from jarvis.core import SecurityController, SecurityStore
-from jarvis.observability import SQLiteAuditRecorder
+from jarvis.observability import MetricRegistry, SQLiteAuditRecorder, TraceRecorder
 from jarvis.missions import MissionManager, MissionStore
 from jarvis.skills import SkillService
 from .config import data_dir
@@ -81,6 +81,9 @@ class RuntimeServiceContainer:
             }
         runtime_data = data_dir()
         self.audit_recorder = SQLiteAuditRecorder(runtime_data / "audit.sqlite3")
+        # Orchestrators are request-scoped; aggregate metrics and traces per process.
+        self.metric_registry = MetricRegistry()
+        self.trace_recorder = TraceRecorder()
         self.security_store = SecurityStore(runtime_data / "permissions.sqlite3")
         owner_approval_token = _load_or_create_owner_approval_token(
             runtime_data / "owner-approval.token"
@@ -227,6 +230,8 @@ class RuntimeServiceContainer:
             runtime=self.hermes_adapter,
             security_controller=self.security_controller,
             audit_recorder=self.audit_recorder,
+            metric_registry=self.metric_registry,
+            trace_recorder=self.trace_recorder,
             mission_manager=self.mission_manager,
             runtime_instance_id=self.instance_id,
         )
