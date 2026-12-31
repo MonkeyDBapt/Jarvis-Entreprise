@@ -60,6 +60,11 @@ class SpecializedBrickOrchestrator(JarvisOrchestrator):
                 )
             self.brick_integration = brick_integration
         if brick_control is not None:
+            if brick_control.integration is not self.brick_integration:
+                raise ValueError(
+                    "Le contrôle et l'orchestration des briques doivent partager "
+                    "la même instance de SpecializedBrickIntegration."
+                )
             self.brick_control = brick_control
         else:
             # The shared SecurityController is the default authority for bricks.
