@@ -9,6 +9,7 @@ from .autonomy import AutonomyPolicy
 from .brick_integration import SpecializedBrickIntegration
 from .control import ControlDecision, ControlEvaluator, ControlOutcome
 from .permission_assignment import PermissionAssignmentRegistry
+from .security import SecurityController
 
 
 class SpecializedBrickControl:
@@ -22,13 +23,13 @@ class SpecializedBrickControl:
     def __init__(
         self,
         integration: SpecializedBrickIntegration,
-        permission_registry: PermissionAssignmentRegistry,
+        permission_registry: PermissionAssignmentRegistry | SecurityController,
     ) -> None:
         if not isinstance(integration, SpecializedBrickIntegration):
             raise TypeError("integration must be a SpecializedBrickIntegration")
-        if not isinstance(permission_registry, PermissionAssignmentRegistry):
+        if not isinstance(permission_registry, (PermissionAssignmentRegistry, SecurityController)):
             raise TypeError(
-                "permission_registry must be a PermissionAssignmentRegistry"
+                "permission_registry must be a PermissionAssignmentRegistry or SecurityController"
             )
         self.integration = integration
         self.authorization = AuthorizationEvaluator(permission_registry)
