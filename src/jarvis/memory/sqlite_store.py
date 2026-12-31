@@ -233,6 +233,50 @@ class SQLiteMemoryStore(MemoryStore):
         )
         return ordered[:limit]
 
+    def delete_operational_session(self, session_id: str) -> int:
+        """Atomically delete one session's operational records, including legacy records."""
+        if not isinstance(session_id, str) or not session_id.strip():
+            raise ValueError("session_id must be a non-empty identifier")
+        session_id = session_id.strip()
+        v2_scope = "operational-session-v2:" + hashlib.sha256(
+            session_id.encode("utf-8")
+        ).hexdigest()
+
+        self._connection.execute("BEGIN IMMEDIATE")
+        try:
+            rows = self._connection.execute(
+                "SELECT id, scope, metadata FROM memories WHERE scope IN (?, ?)",
+                (v2_scope, session_id),
+            ).fetchall()
+            memory_ids: list[str] = []
+            for row in rows:
+                metadata = json.loads(row["metadata"])
+                if metadata.get("source") != "phase-15.5" or metadata.get("context_domain") == "user":
+                    continue
+                if row["scope"] == v2_scope:
+                    if (
+                        metadata.get("scope_version") != 2
+                        or metadata.get("session_id") != session_id
+                    ):
+                        continue
+                elif metadata.get("scope_version") is not None:
+                    continue
+                memory_ids.append(row["id"])
+
+            if not memory_ids:
+                self._connection.commit()
+                return 0
+            cursor = self._connection.executemany(
+                "DELETE FROM memories WHERE id = ?",
+                [(memory_id,) for memory_id in memory_ids],
+            )
+            deleted = max(cursor.rowcount, 0)
+            self._connection.commit()
+            return deleted
+        except BaseException:
+            self._connection.rollback()
+            raise
+
     def delete_user_context(self, user_id: str, *, project_id: str | None = None) -> int:
         """Atomically delete only canonical user-context records for an owner."""
         if not isinstance(user_id, str) or not user_id.strip():
