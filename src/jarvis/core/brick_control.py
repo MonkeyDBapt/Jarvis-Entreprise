@@ -9,7 +9,7 @@ from .autonomy import AutonomyPolicy
 from .brick_integration import SpecializedBrickIntegration
 from .control import ControlDecision, ControlEvaluator, ControlOutcome
 from .permission_assignment import PermissionAssignmentRegistry
-from .security import SecurityController
+from .security import ApprovalRequiredError, SecurityController
 
 
 class SpecializedBrickControl:
@@ -107,24 +107,67 @@ class SpecializedBrickControl:
             subject_type=subject_type,
         )
         resource = f"brick:{brick_id}:capability:{capability_id}"
-        if decision.outcome == ControlOutcome.DENIED:
-            if isinstance(self.authorization_source, SecurityController):
-                # Record the denial through the authoritative security boundary.
-                self.authorization_source.authorize(
-                    subject_id, "execute", resource,
-                    subject_type=subject_type, scope=f"brick:{brick_id}",
-                    consume=False,
-                )
-            raise PermissionError(decision.authorization.reason)
-        if decision.outcome != ControlOutcome.AUTONOMOUS:
-            raise PermissionError(
-                "Exécution bloquée : un contrôle humain est requis avant l'action."
-            )
         if isinstance(self.authorization_source, SecurityController):
-            # Re-check and consume a one-time grant at the final execution boundary.
-            self.authorization_source.authorize(
-                subject_id, "execute", resource,
-                subject_type=subject_type, scope=f"brick:{brick_id}",
-                consume=True,
-            )
+            security = self.authorization_source
+            scope = f"brick:{brick_id}"
+            if decision.outcome == ControlOutcome.DENIED:
+                if security.persistent:
+                    pending = security.request_approval(
+                        subject_id,
+                        "execute",
+                        resource,
+                        subject_type=subject_type,
+                        scope=scope,
+                        requested_by=subject_id,
+                        reason="Autorisation explicite absente pour cette brique spécialisée.",
+                        kind="permission",
+                    )
+                    raise ApprovalRequiredError(pending["request_id"])
+                # In-memory mode still records the denied final authorization.
+                security.authorize(
+                    subject_id, "execute", resource,
+                    subject_type=subject_type, scope=scope, consume=False,
+                )
+                raise PermissionError(decision.authorization.reason)
+
+            if decision.requires_human_control:
+                if security.persistent and security.consume_action_approval(
+                    subject_id, "execute", resource,
+                    subject_type=subject_type, scope=scope,
+                ):
+                    # The action approval is consumed first; permission is then
+                    # re-checked and consumed at the final dispatch boundary.
+                    security.authorize(
+                        subject_id, "execute", resource,
+                        subject_type=subject_type, scope=scope, consume=True,
+                    )
+                elif security.persistent:
+                    pending = security.request_approval(
+                        subject_id,
+                        "execute",
+                        resource,
+                        subject_type=subject_type,
+                        scope=scope,
+                        requested_by=subject_id,
+                        reason="L'autonomie configurée exige une validation humaine explicite.",
+                        kind="action",
+                    )
+                    raise ApprovalRequiredError(pending["request_id"])
+                else:
+                    raise PermissionError(
+                        "L'exécution de cette brique nécessite une validation ou une supervision humaine."
+                    )
+            else:
+                # Re-check and consume a one-time grant at the final execution boundary.
+                security.authorize(
+                    subject_id, "execute", resource,
+                    subject_type=subject_type, scope=scope, consume=True,
+                )
+        else:
+            if decision.outcome == ControlOutcome.DENIED:
+                raise PermissionError(decision.authorization.reason)
+            if decision.outcome != ControlOutcome.AUTONOMOUS:
+                raise PermissionError(
+                    "Exécution bloquée : un contrôle humain est requis avant l'action."
+                )
         return self.integration.execute(brick_id, capability_id, payload)
