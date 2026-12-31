@@ -66,7 +66,8 @@ class SpecializedBrickControl:
         autonomy_policy: AutonomyPolicy | None = None,
     ) -> bool:
         """Return whether execution is authorized and autonomous."""
-        if not self.integration.has_adapter(brick_id):
+        brick = self.integration.brick_registry.get(brick_id)
+        if capability_id not in brick.capabilities or not self.integration.has_adapter(brick_id):
             return False
         decision = self.evaluate(
             subject_id, brick_id, capability_id, autonomy_policy
@@ -82,6 +83,11 @@ class SpecializedBrickControl:
         autonomy_policy: AutonomyPolicy | None = None,
     ) -> Any:
         """Execute only when permission and autonomous control both allow it."""
+        brick = self.integration.brick_registry.get(brick_id)
+        if capability_id not in brick.capabilities:
+            raise ValueError(
+                f"La capacité '{capability_id}' n'est pas déclarée par la brique '{brick_id}'."
+            )
         if not self.integration.has_adapter(brick_id):
             raise LookupError(
                 f"Aucun adaptateur n'est enregistré pour la brique '{brick_id}'."
