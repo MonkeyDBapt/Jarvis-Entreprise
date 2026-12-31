@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
+import re
 from typing import Iterable
 from uuid import uuid4
 
@@ -72,9 +73,14 @@ class UserContextMemory:
 
     @staticmethod
     def _scope(user_id: str, project_id: str | None = None) -> str:
-        if not user_id or not user_id.strip():
-            raise ValueError("user_id must be a non-empty identifier")
-        return f"user:{user_id}:project:{project_id}" if project_id else f"user:{user_id}"
+        pattern = r"[A-Za-z0-9._-]{1,128}"
+        if not isinstance(user_id, str) or not re.fullmatch(pattern, user_id):
+            raise ValueError("user_id must contain 1-128 letters, digits, dots, underscores or hyphens")
+        if project_id is not None and (
+            not isinstance(project_id, str) or not re.fullmatch(pattern, project_id)
+        ):
+            raise ValueError("project_id must contain 1-128 letters, digits, dots, underscores or hyphens")
+        return f"user:{user_id}:project:{project_id}" if project_id is not None else f"user:{user_id}"
 
     @staticmethod
     def _now() -> str:
@@ -99,8 +105,9 @@ class UserContextMemory:
                 result.memory
                 for result in self.retriever.search(item.content, limit=100, scope=scope)
             ]
-        for memory in candidates:
-            if not self._is_active(memory):
+        for candidate in candidates:
+            memory = self.store.get(candidate.id)
+            if memory is None or memory.scope != scope or not self._is_active(memory):
                 continue
             metadata = memory.metadata
             if (
@@ -128,10 +135,16 @@ class UserContextMemory:
         now = now_datetime.isoformat()
         existing = self.store.get(item.memory_id) if item.memory_id else None
         if existing is not None:
-            if existing.metadata.get("context_domain") != "user" or existing.metadata.get("user_id") != item.user_id:
-                raise PermissionError("Cette mémoire utilisateur n'appartient pas à l'utilisateur indiqué.")
+            if (
+                existing.metadata.get("context_domain") != "user"
+                or existing.metadata.get("user_id") != item.user_id
+                or existing.scope != scope
+            ):
+                raise PermissionError("Cette mémoire utilisateur n'appartient pas à l'espace indiqué.")
             if existing.metadata.get("project_id") != item.project_id:
                 raise PermissionError("Une mémoire ne peut pas être déplacée vers un autre projet lors d'une mise à jour.")
+            if existing.metadata.get("sensitive", False) and not allow_sensitive:
+                raise PermissionError("La modification d'une mémoire sensible nécessite une autorisation explicite.")
             metadata = dict(existing.metadata)
             metadata.update({
                 "category": item.category.value,
@@ -212,8 +225,14 @@ class UserContextMemory:
         memory = self.store.get(memory_id)
         if memory is None:
             return False
-        if memory.metadata.get("context_domain") != "user" or memory.metadata.get("user_id") != user_id:
-            raise PermissionError("Cette mémoire utilisateur n'appartient pas à l'utilisateur indiqué.")
+        project_id = memory.metadata.get("project_id")
+        if (
+            memory.metadata.get("context_domain") != "user"
+            or memory.metadata.get("user_id") != user_id
+            or (project_id is not None and not isinstance(project_id, str))
+            or memory.scope != self._scope(user_id, project_id)
+        ):
+            raise PermissionError("Cette mémoire utilisateur n'appartient pas à l'espace indiqué.")
         return self.store.delete(memory_id)
 
     def search(
@@ -228,19 +247,24 @@ class UserContextMemory:
     ) -> list[Memory]:
         if limit < 1:
             raise ValueError("La limite de contexte utilisateur doit être supérieure à zéro.")
-        scopes = [self._scope(user_id, project_id)]
+        scopes = [(self._scope(user_id, project_id), project_id)]
         if project_id is not None:
-            scopes.append(self._scope(user_id))
+            scopes.append((self._scope(user_id), None))
         allowed = {category.value for category in categories} if categories is not None else None
         collected = []
         seen: set[str] = set()
         per_scope_limit = max(limit, 1)
-        for scope in scopes:
+        for scope, expected_project_id in scopes:
             for result in self.retriever.search(query, limit=per_scope_limit, scope=scope):
-                memory = result.memory
-                if memory.id in seen:
+                memory = self.store.get(result.memory.id)
+                if memory is None or memory.id in seen:
                     continue
-                if memory.metadata.get("context_domain") != "user":
+                if (
+                    memory.scope != scope
+                    or memory.metadata.get("context_domain") != "user"
+                    or memory.metadata.get("user_id") != user_id
+                    or memory.metadata.get("project_id") != expected_project_id
+                ):
                     continue
                 # Enforce lifecycle at this boundary even when a custom retriever
                 # does not implement lifecycle filtering itself.
@@ -273,22 +297,26 @@ class UserContextMemory:
             raise ValueError("La limite de mémoires utilisateur doit être comprise entre 1 et 200.")
         if project_id is not None and not project_id.strip():
             raise ValueError("project_id doit être un identifiant non vide ou None.")
-        scopes = [self._scope(user_id, project_id)]
+        scopes = [(self._scope(user_id, project_id), project_id)]
         if project_id is not None:
-            scopes.append(self._scope(user_id))
+            scopes.append((self._scope(user_id), None))
         list_scope = getattr(self.store, "list_scope", None)
         if not callable(list_scope):
             raise NotImplementedError("Le stockage ne prend pas en charge la liste des mémoires par portée.")
 
         collected: dict[str, Memory] = {}
-        for scope in scopes:
-            for memory in list_scope(scope, limit=limit):
+        for scope, expected_project_id in scopes:
+            for candidate in list_scope(scope, limit=limit):
+                memory = self.store.get(candidate.id)
+                if memory is None:
+                    continue
                 metadata = memory.metadata
-                if metadata.get("context_domain") != "user":
-                    continue
-                if metadata.get("user_id") != user_id:
-                    continue
-                if metadata.get("project_id") not in ({project_id, None} if project_id is not None else {None}):
+                if (
+                    memory.scope != scope
+                    or metadata.get("context_domain") != "user"
+                    or metadata.get("user_id") != user_id
+                    or metadata.get("project_id") != expected_project_id
+                ):
                     continue
                 if metadata.get("sensitive", False) and not allow_sensitive:
                     continue
@@ -348,9 +376,15 @@ class UserContextMemory:
         collected: list[Memory] = []
         for memory in candidates:
             metadata = memory.metadata
-            if metadata.get("context_domain") != "user" or metadata.get("user_id") != user_id:
+            stored_project_id = metadata.get("project_id")
+            if (
+                metadata.get("context_domain") != "user"
+                or metadata.get("user_id") != user_id
+                or (stored_project_id is not None and not isinstance(stored_project_id, str))
+                or memory.scope != self._scope(user_id, stored_project_id)
+            ):
                 continue
-            if project_id is not None and metadata.get("project_id") not in {None, project_id}:
+            if project_id is not None and stored_project_id not in {None, project_id}:
                 continue
             if metadata.get("sensitive", False) and not allow_sensitive:
                 continue
@@ -371,6 +405,9 @@ class UserContextMemory:
             project_id = project_id.strip()
             if not project_id:
                 raise ValueError("project_id doit être un identifiant non vide ou None.")
+        delete_user_context = getattr(self.store, "delete_user_context", None)
+        if callable(delete_user_context):
+            return int(delete_user_context(user_id, project_id=project_id))
         list_by_metadata = getattr(self.store, "list_by_metadata", None)
         if not callable(list_by_metadata):
             raise NotImplementedError("Le stockage ne prend pas en charge la suppression complète des mémoires.")
@@ -378,9 +415,13 @@ class UserContextMemory:
         memory_ids = [
             memory.id
             for memory in candidates
-            if memory.metadata.get("context_domain") == "user"
-            and memory.metadata.get("user_id") == user_id
-            and (project_id is None or memory.metadata.get("project_id") == project_id)
+            if (
+                memory.metadata.get("context_domain") == "user"
+                and memory.metadata.get("user_id") == user_id
+                and (memory.metadata.get("project_id") is None or isinstance(memory.metadata.get("project_id"), str))
+                and memory.scope == self._scope(user_id, memory.metadata.get("project_id"))
+                and (project_id is None or memory.metadata.get("project_id") == project_id)
+            )
         ]
         delete_many = getattr(self.store, "delete_many", None)
         if callable(delete_many):

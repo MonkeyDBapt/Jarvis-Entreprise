@@ -272,6 +272,10 @@ class ProcessingPipeline:
         assert self.memory is not None
         return self.memory.list_sessions(limit=limit)
 
+    def delete_session(self, session_id: str) -> int:
+        assert self.memory is not None
+        return self.memory.delete_session(session_id)
+
     def close(self) -> None:
         if self._owns_memory and self.memory is not None:
             self.memory.close()

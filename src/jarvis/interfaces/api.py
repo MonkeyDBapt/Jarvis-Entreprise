@@ -290,7 +290,14 @@ class ApiApplication:
             self._runtime_services.close()
             self._runtime_services = None
 
+    def session_management_allowed(self) -> bool:
+        """Session history is exposed only through a loopback-bound local API."""
+        host = self._memory_api_host.strip().lower()
+        return host in {"127.0.0.1", "localhost", "::1"}
+
     async def get_session_history(self, session_id: str, *, limit: int = 50) -> list[dict[str, str]]:
+        if not self.session_management_allowed():
+            raise PermissionError("La consultation des sessions est réservée à une API liée à la boucle locale.")
         if not session_id.strip():
             raise ApiValidationError("session_id must be a non-empty identifier")
         pipeline = self._pipeline_factory()
@@ -300,9 +307,22 @@ class ApiApplication:
             pipeline.close()
 
     async def get_sessions(self, *, limit: int = 100) -> list[dict[str, object]]:
+        if not self.session_management_allowed():
+            raise PermissionError("La consultation des sessions est réservée à une API liée à la boucle locale.")
         pipeline = self._pipeline_factory()
         try:
             return pipeline.list_sessions(limit=limit)
+        finally:
+            pipeline.close()
+
+    async def delete_session(self, session_id: str) -> int:
+        if not self.session_management_allowed():
+            raise PermissionError("La suppression des sessions est réservée à une API liée à la boucle locale.")
+        if not session_id or not session_id.strip():
+            raise ApiValidationError("session_id must be a non-empty identifier")
+        pipeline = self._pipeline_factory()
+        try:
+            return pipeline.delete_session(session_id)
         finally:
             pipeline.close()
 
@@ -907,6 +927,18 @@ class ApiApplication:
                 metadata={"error_type": "validation"},
             )
 
+        if not self.memory_management_allowed() and any(
+            (value.session_id, value.user_id, value.project_id)
+        ):
+            return InterfaceOutput(
+                interface_id=INTERFACE_ID,
+                request_id=value.request_id,
+                payload={},
+                success=False,
+                error="Les sessions et le contexte utilisateur/projet nécessitent une API liée à la boucle locale.",
+                metadata={"error_type": "authorization"},
+            )
+
         pipeline = None
         try:
             pipeline = self._pipeline_factory()
@@ -1366,8 +1398,14 @@ def make_handler(application: ApiApplication):
                 self._send_json(HTTPStatus.OK, {"memories": memories})
                 return
             if request_path == "/v1/sessions":
+                if not application.session_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Session history is available only on loopback."})
+                    return
                 try:
                     sessions = asyncio.run(application.get_sessions())
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
                 except Exception as exc:
                     self._send_json(
                         HTTPStatus.INTERNAL_SERVER_ERROR,
@@ -1380,6 +1418,9 @@ def make_handler(application: ApiApplication):
             prefix = "/v1/sessions/"
             suffix = "/messages"
             if request_path.startswith(prefix) and request_path.endswith(suffix):
+                if not application.session_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Session history is available only on loopback."})
+                    return
                 # The browser percent-encodes identifiers containing spaces or accents.
                 session_id = unquote(request_path[len(prefix):-len(suffix)].strip("/"))
                 if not session_id:
@@ -1387,6 +1428,9 @@ def make_handler(application: ApiApplication):
                     return
                 try:
                     messages = asyncio.run(application.get_session_history(session_id))
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
                 except Exception as exc:
                     self._send_json(
                         HTTPStatus.INTERNAL_SERVER_ERROR,
@@ -1841,6 +1885,8 @@ def make_handler(application: ApiApplication):
                 status = HTTPStatus.CONFLICT
             elif output.metadata.get("error_type") == "validation":
                 status = HTTPStatus.BAD_REQUEST
+            elif output.metadata.get("error_type") == "authorization":
+                status = HTTPStatus.FORBIDDEN
             else:
                 status = HTTPStatus.INTERNAL_SERVER_ERROR
             self._send_json(status, _output_dict(output))
@@ -1949,6 +1995,26 @@ def make_handler(application: ApiApplication):
                     return
                 self._send_json(HTTPStatus.OK, {"revoked": True})
                 return
+            session_match = re.fullmatch(r"/v1/sessions/([^/]+)", parsed.path)
+            if session_match is not None:
+                if not application.session_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Session deletion is available only on loopback."})
+                    return
+                session_id = unquote(session_match.group(1))
+                try:
+                    deleted_count = asyncio.run(application.delete_session(session_id))
+                except (ApiValidationError, TypeError, ValueError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except Exception:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Session deletion failed."})
+                    return
+                self._send_json(HTTPStatus.OK, {"session_id": session_id, "deleted_count": deleted_count})
+                return
+
             prefix = "/v1/memories/"
             if parsed.path != "/v1/memories" and not parsed.path.startswith(prefix):
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
