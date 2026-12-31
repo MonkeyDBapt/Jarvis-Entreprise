@@ -233,6 +233,61 @@ class SQLiteMemoryStore(MemoryStore):
         )
         return ordered[:limit]
 
+    def delete_user_context(self, user_id: str, *, project_id: str | None = None) -> int:
+        """Atomically delete only canonical user-context records for an owner."""
+        if not isinstance(user_id, str) or not user_id.strip():
+            raise ValueError("user_id must be a non-empty identifier")
+        user_id = user_id.strip()
+        if project_id is not None:
+            if not isinstance(project_id, str) or not project_id.strip():
+                raise ValueError("project_id must be a non-empty identifier or None")
+            project_id = project_id.strip()
+
+        self._connection.execute("BEGIN IMMEDIATE")
+        try:
+            try:
+                rows = self._connection.execute(
+                    "SELECT id, scope, metadata FROM memories "
+                    "WHERE json_extract(metadata, '$.user_id') = ?",
+                    (user_id,),
+                ).fetchall()
+            except sqlite3.OperationalError:
+                rows = self._connection.execute(
+                    "SELECT id, scope, metadata FROM memories"
+                ).fetchall()
+
+            memory_ids: list[str] = []
+            for row in rows:
+                metadata = json.loads(row["metadata"])
+                stored_project_id = metadata.get("project_id")
+                if (
+                    metadata.get("context_domain") != "user"
+                    or metadata.get("user_id") != user_id
+                    or (stored_project_id is not None and not isinstance(stored_project_id, str))
+                    or row["scope"] != (
+                        f"user:{user_id}:project:{stored_project_id}"
+                        if stored_project_id
+                        else f"user:{user_id}"
+                    )
+                    or (project_id is not None and stored_project_id != project_id)
+                ):
+                    continue
+                memory_ids.append(row["id"])
+
+            if not memory_ids:
+                self._connection.commit()
+                return 0
+            cursor = self._connection.executemany(
+                "DELETE FROM memories WHERE id = ?",
+                [(memory_id,) for memory_id in memory_ids],
+            )
+            deleted = max(cursor.rowcount, 0)
+            self._connection.commit()
+            return deleted
+        except BaseException:
+            self._connection.rollback()
+            raise
+
     def delete(self, memory_id: str) -> bool:
         cursor = self._connection.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
         self._connection.commit()
