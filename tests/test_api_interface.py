@@ -539,6 +539,31 @@ class ApiInterfaceTests(unittest.TestCase):
         self.assertEqual(output.payload["response"], "echo: Bonjour")
         self.assertEqual(fake.requests[0].message, "Bonjour")
 
+    def test_non_loopback_api_rejects_persistent_session_and_user_context(self):
+        fake = FakeOrchestrator()
+        application = ApiApplication(lambda: fake, memory_api_host="0.0.0.0")
+        self.assertFalse(application.session_management_allowed())
+        with self.assertRaises(PermissionError):
+            asyncio.run(application.get_sessions())
+        with self.assertRaises(PermissionError):
+            asyncio.run(application.get_session_history("known-session"))
+
+        for context in (
+            {"session_id": "known-session"},
+            {"user_id": "alice"},
+            {"project_id": "project-1"},
+        ):
+            output = asyncio.run(application.handle_request({"message": "Hello", **context}))
+            self.assertFalse(output.success)
+            self.assertEqual(output.metadata["error_type"], "authorization")
+        self.assertEqual(fake.requests, [])
+
+        stateless = asyncio.run(application.handle_request({"message": "Stateless request"}))
+        self.assertTrue(stateless.success)
+        self.assertIsNone(fake.requests[0].session_id)
+        self.assertIsNone(fake.requests[0].user_id)
+        self.assertIsNone(fake.requests[0].project_id)
+
     def test_application_rejects_missing_message(self):
         application = ApiApplication(lambda: FakeOrchestrator())
         output = asyncio.run(application.handle_request({"request_id": "r2"}))
