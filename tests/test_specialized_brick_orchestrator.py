@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import tempfile
 import unittest
 
 from jarvis.core import (
@@ -10,8 +11,10 @@ from jarvis.core import (
     PermissionAssignmentRegistry,
     SpecializedBrick,
     SecurityController,
+    SecurityStore,
 )
 from jarvis.orchestrator.specialized_brick_orchestrator import SpecializedBrickOrchestrator
+from jarvis.observability import AuditEventType, AuditRecorder
 
 
 class FakeBrickAdapter:
@@ -238,6 +241,114 @@ class SpecializedBrickOrchestratorTests(unittest.TestCase):
                 "demo.unknown",
                 autonomy_policy=AutonomyPolicy("agent-1", AutonomyLevel.BOUNDED),
             )
+
+    def test_shared_security_controller_audits_final_brick_authorization(self) -> None:
+        audit = AuditRecorder()
+        security = SecurityController(audit_recorder=audit)
+        security.allow(
+            "agent-1",
+            "execute",
+            "brick:brick.demo:capability:demo.execute",
+            scope="brick:brick.demo",
+        )
+        audit.clear()
+        orchestrator = SpecializedBrickOrchestrator(security_controller=security)
+        orchestrator.register_specialized_brick(
+            SpecializedBrick(
+                id="brick.demo",
+                name="Demo Brick",
+                family="demo",
+                capabilities=["demo.execute"],
+            )
+        )
+        orchestrator.register_specialized_brick_adapter(FakeBrickAdapter())
+
+        orchestrator.execute_specialized_brick(
+            "agent-1",
+            "brick.demo",
+            "demo.execute",
+            {"value": "audited"},
+            AutonomyPolicy("agent-1", AutonomyLevel.BOUNDED),
+        )
+
+        events = audit.events(event_type=AuditEventType.AUTHORIZED)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].action, "permission.check")
+        self.assertEqual(events[0].metadata["resource"], "brick:brick.demo:capability:demo.execute")
+
+    def test_brick_execution_consumes_one_time_agent_permission_only_at_dispatch(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            token = "test-owner-token"
+            store = SecurityStore(f"{directory}/security.sqlite3")
+            security = SecurityController(store=store, approval_token=token)
+            security.allow(
+                "agent-1",
+                "execute",
+                "brick:brick.demo:capability:demo.execute",
+                subject_type="agent",
+                scope="brick:brick.demo",
+                remaining_uses=1,
+                owner_token=token,
+            )
+            orchestrator = SpecializedBrickOrchestrator(security_controller=security)
+            orchestrator.register_specialized_brick(
+                SpecializedBrick(
+                    id="brick.demo",
+                    name="Demo Brick",
+                    family="demo",
+                    capabilities=["demo.execute"],
+                )
+            )
+            orchestrator.register_specialized_brick_adapter(FakeBrickAdapter())
+            policy = AutonomyPolicy("agent-1", AutonomyLevel.BOUNDED)
+
+            self.assertTrue(
+                orchestrator.can_execute_specialized_brick(
+                    "agent-1", "brick.demo", "demo.execute",
+                    policy, subject_type="agent",
+                )
+            )
+            # Availability checks must not consume a single-use permission.
+            self.assertTrue(
+                security.is_allowed(
+                    "agent-1",
+                    "execute",
+                    "brick:brick.demo:capability:demo.execute",
+                    subject_type="agent",
+                    scope="brick:brick.demo",
+                )
+            )
+
+            result = orchestrator.execute_specialized_brick(
+                "agent-1",
+                "brick.demo",
+                "demo.execute",
+                {"value": "one-time"},
+                policy,
+                subject_type="agent",
+            )
+            self.assertEqual(
+                result,
+                {"capability": "demo.execute", "payload": {"value": "one-time"}},
+            )
+            self.assertFalse(
+                security.is_allowed(
+                    "agent-1",
+                    "execute",
+                    "brick:brick.demo:capability:demo.execute",
+                    subject_type="agent",
+                    scope="brick:brick.demo",
+                )
+            )
+            with self.assertRaises(PermissionError):
+                orchestrator.execute_specialized_brick(
+                    "agent-1",
+                    "brick.demo",
+                    "demo.execute",
+                    {"value": "must-not-run"},
+                    policy,
+                    subject_type="agent",
+                )
 
     def test_default_shared_security_controller_fails_closed(self) -> None:
         orchestrator = SpecializedBrickOrchestrator()
