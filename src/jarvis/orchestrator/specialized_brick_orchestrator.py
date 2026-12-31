@@ -51,7 +51,11 @@ class SpecializedBrickOrchestrator(JarvisOrchestrator):
         else:
             # The shared SecurityController is the default authority for bricks.
             # Keep the legacy registry injectable for existing isolated callers.
-            authorization_source = permission_registry or self.security_controller
+            authorization_source = (
+                permission_registry
+                if permission_registry is not None
+                else self.security_controller
+            )
             self.brick_control = SpecializedBrickControl(
                 self.brick_integration, authorization_source
             )
