@@ -32,31 +32,35 @@ class SQLiteTraceRecorder(TraceRecorder):
             raise ValueError("retention_days must be a positive integer or None")
         self.retention_days = retention_days
         self.path = Path(path).expanduser().resolve()
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = RLock()
-        with self._connection() as connection:
-            connection.execute("PRAGMA journal_mode = WAL")
-            connection.execute(
-                """CREATE TABLE IF NOT EXISTS trace_spans (
-                    trace_id TEXT NOT NULL,
-                    span_id TEXT PRIMARY KEY,
-                    parent_span_id TEXT,
-                    operation TEXT NOT NULL,
-                    component TEXT NOT NULL,
-                    started_at TEXT NOT NULL,
-                    ended_at TEXT,
-                    status TEXT NOT NULL,
-                    attributes_json TEXT NOT NULL,
-                    events_json TEXT NOT NULL
-                )"""
-            )
-            connection.execute(
-                "CREATE INDEX IF NOT EXISTS idx_trace_spans_trace ON trace_spans(trace_id, started_at, span_id)"
-            )
-        if os.name == "posix":
-            os.chmod(self.path, 0o600)
-        if self.retention_days is not None:
-            self.prune_expired()
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self._connection() as connection:
+                connection.execute("PRAGMA journal_mode = WAL")
+                connection.execute(
+                    """CREATE TABLE IF NOT EXISTS trace_spans (
+                        trace_id TEXT NOT NULL,
+                        span_id TEXT PRIMARY KEY,
+                        parent_span_id TEXT,
+                        operation TEXT NOT NULL,
+                        component TEXT NOT NULL,
+                        started_at TEXT NOT NULL,
+                        ended_at TEXT,
+                        status TEXT NOT NULL,
+                        attributes_json TEXT NOT NULL,
+                        events_json TEXT NOT NULL
+                    )"""
+                )
+                connection.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_trace_spans_trace ON trace_spans(trace_id, started_at, span_id)"
+                )
+            if os.name == "posix":
+                os.chmod(self.path, 0o600)
+            if self.retention_days is not None:
+                self.prune_expired()
+        except Exception:
+            # Trace storage is optional telemetry; startup remains available.
+            logger.exception("Unable to initialize trace storage; using process memory")
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=30, isolation_level=None)
