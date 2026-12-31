@@ -10,6 +10,8 @@ from jarvis.core import (
     PermissionAssignment,
     PermissionAssignmentRegistry,
     SpecializedBrick,
+    SpecializedBrickRegistry,
+    SpecializedBrickIntegration,
     SecurityController,
     ApprovalRequiredError,
     SecurityStore,
@@ -474,6 +476,50 @@ class SpecializedBrickOrchestratorTests(unittest.TestCase):
                     policy,
                     subject_type="agent",
                 )
+
+    def test_explicit_empty_brick_registry_is_preserved(self) -> None:
+        registry = SpecializedBrickRegistry()
+        orchestrator = SpecializedBrickOrchestrator(brick_registry=registry)
+        brick = SpecializedBrick(
+            id="brick.demo",
+            name="Demo Brick",
+            family="demo",
+            capabilities=["demo.execute"],
+        )
+
+        orchestrator.register_specialized_brick(brick)
+
+        self.assertIs(orchestrator.brick_registry, registry)
+        self.assertTrue(registry.contains("brick.demo"))
+
+    def test_injected_brick_integration_supplies_its_registry(self) -> None:
+        registry = SpecializedBrickRegistry()
+        integration = SpecializedBrickIntegration(registry)
+        orchestrator = SpecializedBrickOrchestrator(brick_integration=integration)
+
+        orchestrator.register_specialized_brick(
+            SpecializedBrick(
+                id="brick.demo",
+                name="Demo Brick",
+                family="demo",
+                capabilities=["demo.execute"],
+            )
+        )
+        orchestrator.register_specialized_brick_adapter(FakeBrickAdapter())
+
+        self.assertIs(orchestrator.brick_registry, registry)
+        self.assertIs(orchestrator.brick_integration, integration)
+        self.assertTrue(integration.has_adapter("brick.demo"))
+
+    def test_mismatched_brick_registry_and_integration_are_rejected(self) -> None:
+        registry = SpecializedBrickRegistry()
+        integration = SpecializedBrickIntegration(SpecializedBrickRegistry())
+
+        with self.assertRaisesRegex(ValueError, "même instance"):
+            SpecializedBrickOrchestrator(
+                brick_registry=registry,
+                brick_integration=integration,
+            )
 
     def test_default_shared_security_controller_fails_closed(self) -> None:
         orchestrator = SpecializedBrickOrchestrator()
