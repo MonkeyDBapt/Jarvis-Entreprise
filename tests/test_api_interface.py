@@ -7,7 +7,7 @@ from pathlib import Path
 from http.client import HTTPConnection
 from unittest.mock import patch
 
-from jarvis.interfaces.api import ApiApplication, ApiValidationError, build_input, build_request, create_server
+from jarvis.interfaces.api import ApiApplication, ApiValidationError, MAX_JSON_BODY_BYTES, build_input, build_request, create_server
 from jarvis.missions import MissionStepSpec
 from jarvis.interfaces.ui import INTERFACE_ID as UI_INTERFACE_ID, render
 
@@ -695,6 +695,31 @@ class ApiInterfaceTests(unittest.TestCase):
             response = connection.getresponse()
             self.assertEqual(response.status, 400)
             self.assertIn("invalid JSON", response.read().decode())
+            connection.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+
+
+    def test_http_rejects_json_body_above_global_limit_before_reading(self):
+        server = create_server("127.0.0.1", 0, application=ApiApplication(lambda: FakeOrchestrator()))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+            connection.request(
+                "POST",
+                "/v1/requests",
+                body=b"",
+                headers={
+                    "Content-Type": "application/json",
+                    "Content-Length": str(MAX_JSON_BODY_BYTES + 1),
+                },
+            )
+            response = connection.getresponse()
+            self.assertEqual(response.status, 413)
+            self.assertIn("size limit", response.read().decode("utf-8").lower())
             connection.close()
         finally:
             server.shutdown()

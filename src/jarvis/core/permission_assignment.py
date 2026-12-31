@@ -13,12 +13,15 @@ class PermissionAssignment:
 
     permission: Permission
     scope: str
+    subject_type: str = "principal"
 
     def __post_init__(self) -> None:
         if not isinstance(self.permission, Permission):
             raise TypeError("permission must be a Permission")
         if not isinstance(self.scope, str) or not self.scope.strip():
             raise ValueError("scope must be a non-empty string")
+        if not isinstance(self.subject_type, str) or not self.subject_type.strip():
+            raise ValueError("subject_type must be a non-empty string")
 
     @property
     def subject_id(self) -> str:

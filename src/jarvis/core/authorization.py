@@ -88,6 +88,7 @@ class AuthorizationEvaluator:
     ) -> bool:
         return (
             assignment.subject_id == request.subject_id
+            and assignment.subject_type == request.subject_type
             and assignment.action == request.action
             and assignment.resource == request.resource
             and assignment.scope == request.scope

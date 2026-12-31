@@ -43,6 +43,22 @@ class AuthorizationEvaluatorTests(unittest.TestCase):
         self.assertFalse(decision.allowed)
         self.assertIsNone(decision.matched_permission)
 
+    def test_subject_type_mismatch_is_denied(self):
+        decision = self.evaluator.evaluate(self.request(subject_type="agent"))
+        self.assertFalse(decision.allowed)
+
+    def test_same_subject_id_with_matching_agent_type_is_allowed(self):
+        registry = PermissionAssignmentRegistry()
+        registry.register(
+            PermissionAssignment(
+                Permission("agent-1", "execute", "capability:search"),
+                "agent:agent-1",
+                subject_type="agent",
+            )
+        )
+        decision = AuthorizationEvaluator(registry).evaluate(self.request(subject_type="agent"))
+        self.assertTrue(decision.allowed)
+
     def test_action_mismatch_is_denied(self):
         decision = self.evaluator.evaluate(self.request(action="delete"))
         self.assertFalse(decision.allowed)
