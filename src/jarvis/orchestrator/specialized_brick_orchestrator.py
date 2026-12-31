@@ -42,18 +42,41 @@ class SpecializedBrickOrchestrator(JarvisOrchestrator):
         )
 
         super().__init__(*args, permission_registry=permission_registry, **kwargs)
-        self.brick_registry = brick_registry or SpecializedBrickRegistry()
-        self.brick_integration = brick_integration or SpecializedBrickIntegration(
-            self.brick_registry
-        )
-        if brick_control is not None:
-            self.brick_control = brick_control
-        elif permission_registry is not None:
-            self.brick_control = SpecializedBrickControl(
-                self.brick_integration, permission_registry
+        if brick_registry is None:
+            self.brick_registry = (
+                brick_integration.brick_registry
+                if brick_integration is not None
+                else SpecializedBrickRegistry()
             )
         else:
-            self.brick_control = None
+            self.brick_registry = brick_registry
+        if brick_integration is None:
+            self.brick_integration = SpecializedBrickIntegration(self.brick_registry)
+        else:
+            if brick_integration.brick_registry is not self.brick_registry:
+                raise ValueError(
+                    "La registry et l'intégration des briques doivent partager "
+                    "la même instance de SpecializedBrickRegistry."
+                )
+            self.brick_integration = brick_integration
+        if brick_control is not None:
+            if brick_control.integration is not self.brick_integration:
+                raise ValueError(
+                    "Le contrôle et l'orchestration des briques doivent partager "
+                    "la même instance de SpecializedBrickIntegration."
+                )
+            self.brick_control = brick_control
+        else:
+            # The shared SecurityController is the default authority for bricks.
+            # Keep the legacy registry injectable for existing isolated callers.
+            authorization_source = (
+                permission_registry
+                if permission_registry is not None
+                else self.security_controller
+            )
+            self.brick_control = SpecializedBrickControl(
+                self.brick_integration, authorization_source
+            )
 
     def register_specialized_brick(self, brick: "SpecializedBrick") -> None:
         """Register a specialized brick definition."""
@@ -71,6 +94,8 @@ class SpecializedBrickOrchestrator(JarvisOrchestrator):
         brick_id: str,
         capability_id: str,
         autonomy_policy: "AutonomyPolicy | None" = None,
+        *,
+        subject_type: str = "principal",
     ) -> bool:
         """Return whether a specialized-brick operation may execute autonomously."""
         if self.brick_control is None:
@@ -78,7 +103,8 @@ class SpecializedBrickOrchestrator(JarvisOrchestrator):
                 "L'intégration des permissions est requise pour les briques spécialisées."
             )
         return self.brick_control.can_execute(
-            subject_id, brick_id, capability_id, autonomy_policy
+            subject_id, brick_id, capability_id, autonomy_policy,
+            subject_type=subject_type,
         )
 
     def execute_specialized_brick(
@@ -88,6 +114,8 @@ class SpecializedBrickOrchestrator(JarvisOrchestrator):
         capability_id: str,
         payload: Any = None,
         autonomy_policy: "AutonomyPolicy | None" = None,
+        *,
+        subject_type: str = "principal",
     ) -> Any:
         """Authorize, control and execute a specialized-brick capability."""
         if self.brick_control is None:
@@ -100,4 +128,5 @@ class SpecializedBrickOrchestrator(JarvisOrchestrator):
             capability_id,
             payload,
             autonomy_policy,
+            subject_type=subject_type,
         )
