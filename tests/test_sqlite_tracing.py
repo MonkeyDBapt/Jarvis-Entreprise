@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -89,6 +90,24 @@ class SQLiteTraceRecorderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(ValueError):
                 SQLiteTraceRecorder(Path(directory) / "traces.sqlite3", retention_days=0)
+
+    def test_trace_storage_failure_falls_back_to_memory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            recorder = SQLiteTraceRecorder(Path(directory) / "traces.sqlite3")
+            span = TraceSpan(
+                context=TraceContext.new(trace_id="trace-memory-fallback"),
+                operation="fallback.operation",
+                component="runtime",
+                started_at=datetime.now(timezone.utc),
+                status=TraceStatus.ERROR,
+            )
+
+            with patch.object(recorder, "_connection", side_effect=OSError("disk unavailable")):
+                recorder.record(span)
+                stored = recorder.spans("trace-memory-fallback")
+
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(stored[0].context.span_id, span.context.span_id)
 
 if __name__ == "__main__":
     unittest.main()
