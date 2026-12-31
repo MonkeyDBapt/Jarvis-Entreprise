@@ -685,6 +685,25 @@ class ApiInterfaceTests(unittest.TestCase):
                 app = ApiApplication(memory_api_host="0.0.0.0")
                 self.assertFalse(app.custom_agents_allowed())
 
+    def test_http_rejects_oversized_json_body_before_reading(self):
+        server = create_server("127.0.0.1", 0, application=ApiApplication(lambda: FakeOrchestrator()))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+            connection.putrequest("POST", "/v1/requests")
+            connection.putheader("Content-Type", "application/json")
+            connection.putheader("Content-Length", str(1_048_577))
+            connection.endheaders()
+            response = connection.getresponse()
+            self.assertEqual(response.status, 413)
+            self.assertIn("size limit", response.read().decode())
+            connection.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+
     def test_http_rejects_invalid_json(self):
         server = create_server("127.0.0.1", 0, application=ApiApplication(lambda: FakeOrchestrator()))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
