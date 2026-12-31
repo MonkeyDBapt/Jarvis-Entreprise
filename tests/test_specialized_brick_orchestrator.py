@@ -9,6 +9,7 @@ from jarvis.core import (
     PermissionAssignment,
     PermissionAssignmentRegistry,
     SpecializedBrick,
+    SecurityController,
 )
 from jarvis.orchestrator.specialized_brick_orchestrator import SpecializedBrickOrchestrator
 
@@ -89,11 +90,81 @@ class SpecializedBrickOrchestratorTests(unittest.TestCase):
                 "demo.execute",
             )
 
-    def test_missing_permission_configuration_blocks_brick_execution(self) -> None:
-        orchestrator = SpecializedBrickOrchestrator()
-        with self.assertRaises(RuntimeError):
+    def test_shared_security_controller_is_the_default_brick_authority(self) -> None:
+        security = SecurityController()
+        orchestrator = SpecializedBrickOrchestrator(security_controller=security)
+        orchestrator.register_specialized_brick(
+            SpecializedBrick(
+                id="brick.demo",
+                name="Demo Brick",
+                family="demo",
+                capabilities=["demo.execute"],
+            )
+        )
+        orchestrator.register_specialized_brick_adapter(FakeBrickAdapter())
+        policy = AutonomyPolicy("agent-1", AutonomyLevel.BOUNDED)
+
+        self.assertFalse(
             orchestrator.can_execute_specialized_brick(
-                "agent-1", "brick.demo", "demo.execute"
+                "agent-1", "brick.demo", "demo.execute", policy
+            )
+        )
+        with self.assertRaises(PermissionError):
+            orchestrator.execute_specialized_brick(
+                "agent-1", "brick.demo", "demo.execute", autonomy_policy=policy
+            )
+
+        security.allow(
+            "agent-1",
+            "execute",
+            "brick:brick.demo:capability:demo.execute",
+            scope="brick:brick.demo",
+        )
+        self.assertTrue(
+            orchestrator.can_execute_specialized_brick(
+                "agent-1", "brick.demo", "demo.execute", policy
+            )
+        )
+        self.assertEqual(
+            orchestrator.execute_specialized_brick(
+                "agent-1", "brick.demo", "demo.execute", {"value": 2}, policy
+            ),
+            {"capability": "demo.execute", "payload": {"value": 2}},
+        )
+
+        security.revoke(
+            "agent-1",
+            "execute",
+            "brick:brick.demo:capability:demo.execute",
+            scope="brick:brick.demo",
+        )
+        self.assertFalse(
+            orchestrator.can_execute_specialized_brick(
+                "agent-1", "brick.demo", "demo.execute", policy
+            )
+        )
+
+    def test_default_shared_security_controller_fails_closed(self) -> None:
+        orchestrator = SpecializedBrickOrchestrator()
+        orchestrator.register_specialized_brick(
+            SpecializedBrick(
+                id="brick.demo",
+                name="Demo Brick",
+                family="demo",
+                capabilities=["demo.execute"],
+            )
+        )
+        orchestrator.register_specialized_brick_adapter(FakeBrickAdapter())
+        policy = AutonomyPolicy("agent-1", AutonomyLevel.BOUNDED)
+
+        self.assertFalse(
+            orchestrator.can_execute_specialized_brick(
+                "agent-1", "brick.demo", "demo.execute", policy
+            )
+        )
+        with self.assertRaises(PermissionError):
+            orchestrator.execute_specialized_brick(
+                "agent-1", "brick.demo", "demo.execute", autonomy_policy=policy
             )
 
 
