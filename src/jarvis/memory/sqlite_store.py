@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from datetime import datetime, timezone
@@ -170,21 +171,34 @@ class SQLiteMemoryStore(MemoryStore):
         sessions: dict[str, dict[str, object]] = {}
         for row in rows:
             scope = row["scope"]
-            if not scope or scope.startswith(("user:", "unpersisted:")):
-                continue
             metadata = json.loads(row["metadata"])
-            if metadata.get("source") != "phase-15.5":
+            if metadata.get("source") != "phase-15.5" or metadata.get("context_domain") == "user":
                 continue
+            if metadata.get("scope_version") == 2:
+                session_id = metadata.get("session_id")
+                if not isinstance(session_id, str) or not session_id.strip():
+                    continue
+                expected_scope = "operational-session-v2:" + hashlib.sha256(
+                    session_id.encode("utf-8")
+                ).hexdigest()
+                if scope != expected_scope:
+                    continue
+            else:
+                # Legacy sessions used the raw session_id as their scope. Do not
+                # interpret a reserved v2 scope as a legacy identifier.
+                if not scope or scope.startswith(("user:", "unpersisted:", "operational-session-v2:")):
+                    continue
+                session_id = scope
             state = metadata.get("lifecycle_state", MemoryLifecycleState.ACTIVE.value)
             if state != MemoryLifecycleState.ACTIVE.value or is_expired(metadata, now=now):
                 continue
             created_at = str(metadata.get("created_at", ""))
-            entry = sessions.get(scope)
+            entry = sessions.get(session_id)
             if entry is None:
                 first_line = repair_mojibake(row["content"]).splitlines()[0] if row["content"] else ""
                 title = str(metadata.get("user_message") or first_line.removeprefix("Utilisateur: ")).strip()
-                sessions[scope] = {
-                    "session_id": scope,
+                sessions[session_id] = {
+                    "session_id": session_id,
                     "title": (title or "Nouvelle conversation")[:100],
                     "updated_at": created_at,
                     "message_count": 1,
