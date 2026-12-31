@@ -28,13 +28,14 @@ class SQLiteTraceRecorderTests(unittest.TestCase):
 
             second = SQLiteTraceRecorder(path)
             spans = second.spans("trace-persistent")
+            missing = second.spans("missing-trace")
 
         self.assertEqual(len(spans), 1)
         self.assertEqual(spans[0].context.span_id, span.context.span_id)
         self.assertEqual(spans[0].duration_seconds, 1)
         self.assertEqual(spans[0].attributes["task_id"], "task-1")
         self.assertEqual(spans[0].events, ("started", "completed"))
-        self.assertEqual(second.spans("missing-trace"), ())
+        self.assertEqual(missing, ())
 
     def test_sensitive_trace_attributes_are_redacted_before_persistence(self):
         with tempfile.TemporaryDirectory() as directory:
