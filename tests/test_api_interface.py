@@ -579,6 +579,36 @@ class ApiInterfaceTests(unittest.TestCase):
         self.assertIsNone(fake.requests[0].user_id)
         self.assertIsNone(fake.requests[0].project_id)
 
+    def test_non_loopback_http_api_does_not_expose_session_memory(self):
+        fake = FakeOrchestrator()
+        application = ApiApplication(lambda: fake, memory_api_host="0.0.0.0")
+        server = create_server("0.0.0.0", 0, application=application)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+        try:
+            for method, path, body, headers in (
+                ("GET", "/v1/sessions", None, {}),
+                ("GET", "/v1/sessions/known-session/messages", None, {}),
+                ("DELETE", "/v1/sessions/known-session", None, {}),
+                (
+                    "POST",
+                    "/v1/requests",
+                    json.dumps({"message": "Read prior context", "session_id": "known-session"}),
+                    {"Content-Type": "application/json"},
+                ),
+            ):
+                connection.request(method, path, body=body, headers=headers)
+                response = connection.getresponse()
+                self.assertEqual(response.status, 403, f"{method} {path}")
+                response.read()
+            self.assertEqual(fake.requests, [])
+        finally:
+            connection.close()
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+
     def test_application_rejects_missing_message(self):
         application = ApiApplication(lambda: FakeOrchestrator())
         output = asyncio.run(application.handle_request({"request_id": "r2"}))
