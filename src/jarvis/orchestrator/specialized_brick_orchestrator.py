@@ -76,6 +76,8 @@ class SpecializedBrickOrchestrator(JarvisOrchestrator):
         brick_id: str,
         capability_id: str,
         autonomy_policy: "AutonomyPolicy | None" = None,
+        *,
+        subject_type: str = "principal",
     ) -> bool:
         """Return whether a specialized-brick operation may execute autonomously."""
         if self.brick_control is None:
@@ -83,7 +85,8 @@ class SpecializedBrickOrchestrator(JarvisOrchestrator):
                 "L'intégration des permissions est requise pour les briques spécialisées."
             )
         return self.brick_control.can_execute(
-            subject_id, brick_id, capability_id, autonomy_policy
+            subject_id, brick_id, capability_id, autonomy_policy,
+            subject_type=subject_type,
         )
 
     def execute_specialized_brick(
@@ -93,6 +96,8 @@ class SpecializedBrickOrchestrator(JarvisOrchestrator):
         capability_id: str,
         payload: Any = None,
         autonomy_policy: "AutonomyPolicy | None" = None,
+        *,
+        subject_type: str = "principal",
     ) -> Any:
         """Authorize, control and execute a specialized-brick capability."""
         if self.brick_control is None:
@@ -105,4 +110,5 @@ class SpecializedBrickOrchestrator(JarvisOrchestrator):
             capability_id,
             payload,
             autonomy_policy,
+            subject_type=subject_type,
         )
