@@ -32,17 +32,20 @@ class SpecializedBrickControl:
                 "permission_registry must be a PermissionAssignmentRegistry or SecurityController"
             )
         self.integration = integration
+        self.authorization_source = permission_registry
         self.authorization = AuthorizationEvaluator(permission_registry)
 
     @staticmethod
     def _request(
-        subject_id: str, brick_id: str, capability_id: str
+        subject_id: str, brick_id: str, capability_id: str,
+        subject_type: str = "principal",
     ) -> AuthorizationRequest:
         return AuthorizationRequest(
             subject_id=subject_id,
             action="execute",
             resource=f"brick:{brick_id}:capability:{capability_id}",
             scope=f"brick:{brick_id}",
+            subject_type=subject_type,
         )
 
     def evaluate(
@@ -51,10 +54,12 @@ class SpecializedBrickControl:
         brick_id: str,
         capability_id: str,
         autonomy_policy: AutonomyPolicy | None = None,
+        *,
+        subject_type: str = "principal",
     ) -> ControlDecision:
         """Return the authorization/control decision without executing."""
         self.integration.brick_registry.get(brick_id)
-        request = self._request(subject_id, brick_id, capability_id)
+        request = self._request(subject_id, brick_id, capability_id, subject_type)
         authorization = self.authorization.evaluate(request)
         return ControlEvaluator.evaluate(authorization, autonomy_policy)
 
@@ -64,13 +69,16 @@ class SpecializedBrickControl:
         brick_id: str,
         capability_id: str,
         autonomy_policy: AutonomyPolicy | None = None,
+        *,
+        subject_type: str = "principal",
     ) -> bool:
         """Return whether execution is authorized and autonomous."""
         brick = self.integration.brick_registry.get(brick_id)
         if capability_id not in brick.capabilities or not self.integration.has_adapter(brick_id):
             return False
         decision = self.evaluate(
-            subject_id, brick_id, capability_id, autonomy_policy
+            subject_id, brick_id, capability_id, autonomy_policy,
+            subject_type=subject_type,
         )
         return decision.outcome == ControlOutcome.AUTONOMOUS
 
@@ -81,6 +89,8 @@ class SpecializedBrickControl:
         capability_id: str,
         payload: Any = None,
         autonomy_policy: AutonomyPolicy | None = None,
+        *,
+        subject_type: str = "principal",
     ) -> Any:
         """Execute only when permission and autonomous control both allow it."""
         brick = self.integration.brick_registry.get(brick_id)
@@ -93,12 +103,28 @@ class SpecializedBrickControl:
                 f"Aucun adaptateur n'est enregistré pour la brique '{brick_id}'."
             )
         decision = self.evaluate(
-            subject_id, brick_id, capability_id, autonomy_policy
+            subject_id, brick_id, capability_id, autonomy_policy,
+            subject_type=subject_type,
         )
+        resource = f"brick:{brick_id}:capability:{capability_id}"
         if decision.outcome == ControlOutcome.DENIED:
+            if isinstance(self.authorization_source, SecurityController):
+                # Record the denial through the authoritative security boundary.
+                self.authorization_source.authorize(
+                    subject_id, "execute", resource,
+                    subject_type=subject_type, scope=f"brick:{brick_id}",
+                    consume=False,
+                )
             raise PermissionError(decision.authorization.reason)
         if decision.outcome != ControlOutcome.AUTONOMOUS:
             raise PermissionError(
                 "Exécution bloquée : un contrôle humain est requis avant l'action."
+            )
+        if isinstance(self.authorization_source, SecurityController):
+            # Re-check and consume a one-time grant at the final execution boundary.
+            self.authorization_source.authorize(
+                subject_id, "execute", resource,
+                subject_type=subject_type, scope=f"brick:{brick_id}",
+                consume=True,
             )
         return self.integration.execute(brick_id, capability_id, payload)
