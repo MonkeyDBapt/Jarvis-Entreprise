@@ -180,6 +180,29 @@ class OperationalMemory:
         )
         return [self._history_item(memory) for memory in ordered[-limit:]]
 
+    def delete_session(self, session_id: str) -> int:
+        """Delete operational history for one session without touching user context."""
+        if not isinstance(session_id, str) or not session_id.strip():
+            raise ValueError("session_id must be a non-empty identifier")
+        session_id = session_id.strip()
+        delete_session = getattr(self.store, "delete_operational_session", None)
+        if callable(delete_session):
+            return int(delete_session(session_id))
+
+        list_scope = getattr(self.store, "list_scope", None)
+        if not callable(list_scope):
+            raise NotImplementedError("Le stockage ne prend pas en charge la suppression des sessions.")
+        memory_ids: list[str] = []
+        for scope, legacy in self._session_scopes(session_id):
+            for candidate in list_scope(scope, limit=100000):
+                memory = self._resolve_session_memory(candidate, session_id, legacy=legacy)
+                if memory is not None:
+                    memory_ids.append(memory.id)
+        delete_many = getattr(self.store, "delete_many", None)
+        if callable(delete_many):
+            return int(delete_many(memory_ids))
+        return sum(int(self.store.delete(memory_id)) for memory_id in memory_ids)
+
     def list_sessions(self, *, limit: int = 100) -> list[dict[str, object]]:
         """List known persisted sessions when supported by the configured store."""
         if limit < 1:
