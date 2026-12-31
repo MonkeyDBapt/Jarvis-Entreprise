@@ -83,7 +83,17 @@ class RuntimeServiceContainer:
         self.audit_recorder = SQLiteAuditRecorder(runtime_data / "audit.sqlite3")
         # Orchestrators are request-scoped; aggregate metrics and traces per process.
         self.metric_registry = MetricRegistry()
-        self.trace_recorder = SQLiteTraceRecorder(runtime_data / "traces.sqlite3")
+        retention_raw = os.getenv("JARVIS_TRACE_RETENTION_DAYS", "90")
+        try:
+            trace_retention_days = int(retention_raw)
+        except ValueError as exc:
+            raise ValueError("JARVIS_TRACE_RETENTION_DAYS must be a positive integer") from exc
+        if trace_retention_days < 1:
+            raise ValueError("JARVIS_TRACE_RETENTION_DAYS must be a positive integer")
+        self.trace_recorder = SQLiteTraceRecorder(
+            runtime_data / "traces.sqlite3",
+            retention_days=trace_retention_days,
+        )
         self.security_store = SecurityStore(runtime_data / "permissions.sqlite3")
         owner_approval_token = _load_or_create_owner_approval_token(
             runtime_data / "owner-approval.token"
