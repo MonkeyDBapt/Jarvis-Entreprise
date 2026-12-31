@@ -11,6 +11,7 @@ from jarvis.core import (
     PermissionAssignmentRegistry,
     SpecializedBrick,
     SecurityController,
+    ApprovalRequiredError,
     SecurityStore,
 )
 from jarvis.orchestrator.specialized_brick_orchestrator import SpecializedBrickOrchestrator
@@ -346,6 +347,130 @@ class SpecializedBrickOrchestratorTests(unittest.TestCase):
                     "brick.demo",
                     "demo.execute",
                     {"value": "must-not-run"},
+                    policy,
+                    subject_type="agent",
+                )
+
+    def test_persistent_brick_permission_uses_owner_approval_then_single_use_dispatch(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            token = "test-owner-token"
+            store = SecurityStore(f"{directory}/security.sqlite3")
+            security = SecurityController(store=store, approval_token=token)
+            orchestrator = SpecializedBrickOrchestrator(security_controller=security)
+            orchestrator.register_specialized_brick(
+                SpecializedBrick(
+                    id="brick.demo",
+                    name="Demo Brick",
+                    family="demo",
+                    capabilities=["demo.execute"],
+                )
+            )
+            orchestrator.register_specialized_brick_adapter(FakeBrickAdapter())
+            policy = AutonomyPolicy("agent-1", AutonomyLevel.BOUNDED)
+
+            with self.assertRaises(ApprovalRequiredError) as raised:
+                orchestrator.execute_specialized_brick(
+                    "agent-1",
+                    "brick.demo",
+                    "demo.execute",
+                    {"value": "approved-once"},
+                    policy,
+                    subject_type="agent",
+                )
+            pending = security.list_approval_requests(status="pending")
+            self.assertEqual(pending[0]["request_id"], raised.exception.request_id)
+            self.assertEqual(pending[0]["kind"], "permission")
+
+            security.decide_approval(
+                raised.exception.request_id,
+                approval_token=token,
+                approve=True,
+                grant_mode="once",
+            )
+            result = orchestrator.execute_specialized_brick(
+                "agent-1",
+                "brick.demo",
+                "demo.execute",
+                {"value": "approved-once"},
+                policy,
+                subject_type="agent",
+            )
+            self.assertEqual(
+                result,
+                {"capability": "demo.execute", "payload": {"value": "approved-once"}},
+            )
+            self.assertFalse(
+                security.is_allowed(
+                    "agent-1",
+                    "execute",
+                    "brick:brick.demo:capability:demo.execute",
+                    subject_type="agent",
+                    scope="brick:brick.demo",
+                )
+            )
+
+    def test_persistent_supervised_brick_uses_action_approval(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            token = "test-owner-token"
+            store = SecurityStore(f"{directory}/security.sqlite3")
+            security = SecurityController(store=store, approval_token=token)
+            security.allow(
+                "agent-1",
+                "execute",
+                "brick:brick.demo:capability:demo.execute",
+                subject_type="agent",
+                scope="brick:brick.demo",
+                owner_token=token,
+            )
+            orchestrator = SpecializedBrickOrchestrator(security_controller=security)
+            orchestrator.register_specialized_brick(
+                SpecializedBrick(
+                    id="brick.demo",
+                    name="Demo Brick",
+                    family="demo",
+                    capabilities=["demo.execute"],
+                )
+            )
+            orchestrator.register_specialized_brick_adapter(FakeBrickAdapter())
+            policy = AutonomyPolicy("agent-1", AutonomyLevel.SUPERVISED)
+
+            with self.assertRaises(ApprovalRequiredError) as raised:
+                orchestrator.execute_specialized_brick(
+                    "agent-1",
+                    "brick.demo",
+                    "demo.execute",
+                    {"value": "supervised"},
+                    policy,
+                    subject_type="agent",
+                )
+            pending = security.list_approval_requests(status="pending")
+            self.assertEqual(pending[0]["request_id"], raised.exception.request_id)
+            self.assertEqual(pending[0]["kind"], "action")
+
+            security.decide_approval(
+                raised.exception.request_id,
+                approval_token=token,
+                approve=True,
+                grant_mode="once",
+            )
+            result = orchestrator.execute_specialized_brick(
+                "agent-1",
+                "brick.demo",
+                "demo.execute",
+                {"value": "supervised"},
+                policy,
+                subject_type="agent",
+            )
+            self.assertEqual(
+                result,
+                {"capability": "demo.execute", "payload": {"value": "supervised"}},
+            )
+            with self.assertRaises(ApprovalRequiredError):
+                orchestrator.execute_specialized_brick(
+                    "agent-1",
+                    "brick.demo",
+                    "demo.execute",
+                    {"value": "must-wait-again"},
                     policy,
                     subject_type="agent",
                 )
