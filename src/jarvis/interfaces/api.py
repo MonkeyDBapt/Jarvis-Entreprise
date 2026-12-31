@@ -315,6 +315,17 @@ class ApiApplication:
         finally:
             pipeline.close()
 
+    async def delete_session(self, session_id: str) -> int:
+        if not self.session_management_allowed():
+            raise PermissionError("La suppression des sessions est réservée à une API liée à la boucle locale.")
+        if not session_id or not session_id.strip():
+            raise ApiValidationError("session_id must be a non-empty identifier")
+        pipeline = self._pipeline_factory()
+        try:
+            return pipeline.delete_session(session_id)
+        finally:
+            pipeline.close()
+
     def mission_management_allowed(self) -> bool:
         """Mission data is available only through the local runtime API."""
         host = self._memory_api_host.strip().lower()
@@ -1984,6 +1995,26 @@ def make_handler(application: ApiApplication):
                     return
                 self._send_json(HTTPStatus.OK, {"revoked": True})
                 return
+            session_match = re.fullmatch(r"/v1/sessions/([^/]+)", parsed.path)
+            if session_match is not None:
+                if not application.session_management_allowed():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Session deletion is available only on loopback."})
+                    return
+                session_id = unquote(session_match.group(1))
+                try:
+                    deleted_count = asyncio.run(application.delete_session(session_id))
+                except (ApiValidationError, TypeError, ValueError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                except Exception:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Session deletion failed."})
+                    return
+                self._send_json(HTTPStatus.OK, {"session_id": session_id, "deleted_count": deleted_count})
+                return
+
             prefix = "/v1/memories/"
             if parsed.path != "/v1/memories" and not parsed.path.startswith(prefix):
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
