@@ -6,7 +6,7 @@ import json
 import os
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import RLock
 from typing import Any
@@ -18,8 +18,15 @@ from .tracing import TraceContext, TraceRecorder, TraceSpan, TraceStatus
 class SQLiteTraceRecorder(TraceRecorder):
     """Persist trace spans in SQLite while preserving the TraceRecorder contract."""
 
-    def __init__(self, path: str | Path) -> None:
+    def __init__(self, path: str | Path, *, retention_days: int | None = 90) -> None:
         super().__init__()
+        if retention_days is not None and (
+            isinstance(retention_days, bool)
+            or not isinstance(retention_days, int)
+            or retention_days < 1
+        ):
+            raise ValueError("retention_days must be a positive integer or None")
+        self.retention_days = retention_days
         self.path = Path(path).expanduser().resolve()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = RLock()
@@ -44,6 +51,8 @@ class SQLiteTraceRecorder(TraceRecorder):
             )
         if os.name == "posix":
             os.chmod(self.path, 0o600)
+        if self.retention_days is not None:
+            self.prune_expired()
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=30, isolation_level=None)
@@ -58,6 +67,20 @@ class SQLiteTraceRecorder(TraceRecorder):
             yield connection
         finally:
             connection.close()
+
+    def prune_expired(self, *, now: datetime | None = None) -> int:
+        """Delete spans older than the configured retention window."""
+        if self.retention_days is None:
+            return 0
+        reference = now or datetime.now(timezone.utc)
+        if reference.tzinfo is None:
+            raise ValueError("now must be timezone-aware")
+        cutoff = (reference - timedelta(days=self.retention_days)).isoformat()
+        with self._lock, self._connection() as connection:
+            cursor = connection.execute(
+                "DELETE FROM trace_spans WHERE started_at < ?", (cutoff,)
+            )
+            return max(cursor.rowcount, 0)
 
     def record(self, span: TraceSpan) -> TraceSpan:
         if not isinstance(span, TraceSpan):
