@@ -143,6 +143,38 @@ class OperationalMemoryTests(unittest.TestCase):
             finally:
                 operational.close()
 
+    def test_delete_session_removes_operational_records_but_preserves_user_context(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "memory.sqlite3"
+            store = SQLiteMemoryStore(path)
+            retriever = SQLiteMemoryRetriever(path)
+            operational = OperationalMemory(store, retriever)
+            user_context = UserContextMemory(store, retriever)
+            try:
+                user_memory = user_context.remember(
+                    UserContextItem("Profil Alice", UserContextCategory.PROFILE, "alice")
+                )
+                operational.remember_exchange("user:alice", "Nouvelle question", "Nouvelle réponse")
+                store.save(Memory(
+                    id="legacy-session-exchange",
+                    content="Utilisateur: Ancienne question\\nJARVIS: Ancienne réponse",
+                    memory_type=MemoryType.SHORT_TERM,
+                    scope="user:alice",
+                    metadata={
+                        "source": "phase-15.5",
+                        "created_at": "2026-01-01T00:00:00+00:00",
+                        "user_message": "Ancienne question",
+                        "assistant_response": "Ancienne réponse",
+                    },
+                ))
+
+                self.assertEqual(operational.delete_session("user:alice"), 2)
+                self.assertIsNotNone(store.get(user_memory.id))
+                self.assertEqual(operational.session_history("user:alice"), [])
+            finally:
+                retriever.close()
+                store.close()
+
     def test_pipeline_reuses_memory_on_second_request(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "memory.sqlite3"
