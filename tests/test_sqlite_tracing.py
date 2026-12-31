@@ -58,5 +58,37 @@ class SQLiteTraceRecorderTests(unittest.TestCase):
         self.assertNotIn("do-not-store-either", stored.attributes["diagnostic"])
 
 
+    def test_expired_spans_are_pruned_using_configured_retention(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "traces.sqlite3"
+            initial = SQLiteTraceRecorder(path, retention_days=None)
+            now = datetime.now(timezone.utc)
+            expired = TraceSpan(
+                context=TraceContext.new(trace_id="trace-expired"),
+                operation="old.operation",
+                component="runtime",
+                started_at=now - timedelta(days=40),
+                status=TraceStatus.OK,
+            )
+            retained = TraceSpan(
+                context=TraceContext.new(trace_id="trace-retained"),
+                operation="recent.operation",
+                component="runtime",
+                started_at=now - timedelta(days=10),
+                status=TraceStatus.OK,
+            )
+            initial.record(expired)
+            initial.record(retained)
+
+            recorder = SQLiteTraceRecorder(path, retention_days=30)
+
+            self.assertEqual(recorder.spans("trace-expired"), ())
+            self.assertEqual(len(recorder.spans("trace-retained")), 1)
+
+    def test_retention_rejects_invalid_values(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                SQLiteTraceRecorder(Path(directory) / "traces.sqlite3", retention_days=0)
+
 if __name__ == "__main__":
     unittest.main()
