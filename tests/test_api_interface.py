@@ -547,6 +547,21 @@ class ApiInterfaceTests(unittest.TestCase):
             asyncio.run(application.get_sessions())
         with self.assertRaises(PermissionError):
             asyncio.run(application.get_session_history("known-session"))
+        with self.assertRaises(PermissionError):
+            asyncio.run(application.delete_session("known-session"))
+
+        class FakePipeline:
+            def delete_session(self, session_id):
+                return 3
+
+            def close(self):
+                return None
+
+        local_application = ApiApplication(
+            pipeline_factory=FakePipeline,
+            memory_api_host="127.0.0.1",
+        )
+        self.assertEqual(asyncio.run(local_application.delete_session("known-session")), 3)
 
         for context in (
             {"session_id": "known-session"},
