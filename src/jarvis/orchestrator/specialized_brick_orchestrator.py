@@ -48,12 +48,13 @@ class SpecializedBrickOrchestrator(JarvisOrchestrator):
         )
         if brick_control is not None:
             self.brick_control = brick_control
-        elif permission_registry is not None:
-            self.brick_control = SpecializedBrickControl(
-                self.brick_integration, permission_registry
-            )
         else:
-            self.brick_control = None
+            # The shared SecurityController is the default authority for bricks.
+            # Keep the legacy registry injectable for existing isolated callers.
+            authorization_source = permission_registry or self.security_controller
+            self.brick_control = SpecializedBrickControl(
+                self.brick_integration, authorization_source
+            )
 
     def register_specialized_brick(self, brick: "SpecializedBrick") -> None:
         """Register a specialized brick definition."""
