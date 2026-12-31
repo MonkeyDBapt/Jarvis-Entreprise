@@ -42,10 +42,23 @@ class SpecializedBrickOrchestrator(JarvisOrchestrator):
         )
 
         super().__init__(*args, permission_registry=permission_registry, **kwargs)
-        self.brick_registry = brick_registry or SpecializedBrickRegistry()
-        self.brick_integration = brick_integration or SpecializedBrickIntegration(
-            self.brick_registry
-        )
+        if brick_registry is None:
+            self.brick_registry = (
+                brick_integration.brick_registry
+                if brick_integration is not None
+                else SpecializedBrickRegistry()
+            )
+        else:
+            self.brick_registry = brick_registry
+        if brick_integration is None:
+            self.brick_integration = SpecializedBrickIntegration(self.brick_registry)
+        else:
+            if brick_integration.brick_registry is not self.brick_registry:
+                raise ValueError(
+                    "La registry et l'intégration des briques doivent partager "
+                    "la même instance de SpecializedBrickRegistry."
+                )
+            self.brick_integration = brick_integration
         if brick_control is not None:
             self.brick_control = brick_control
         else:
