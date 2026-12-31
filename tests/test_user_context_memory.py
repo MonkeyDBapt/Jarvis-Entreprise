@@ -436,6 +436,25 @@ class UserContextMemoryTests(unittest.TestCase):
         )
         self.assertIsNone(self.store.get(project_one.id))
 
+    def test_user_and_project_identifiers_cannot_inject_scope_delimiters(self) -> None:
+        with self.assertRaises(ValueError):
+            self.memory.remember(
+                UserContextItem(
+                    "Ambiguous global profile",
+                    UserContextCategory.PROFILE,
+                    "alice:project:finance",
+                )
+            )
+        with self.assertRaises(ValueError):
+            self.memory.remember(
+                UserContextItem(
+                    "Ambiguous project profile",
+                    UserContextCategory.PROJECT,
+                    "alice",
+                    project_id="finance:archive",
+                )
+            )
+
     def test_context_is_bounded(self) -> None:
         self.memory.remember(UserContextItem("A" * 100, UserContextCategory.PROFILE, "user-1"))
         self.assertLessEqual(len(self.memory.build_context("A", user_id="user-1", max_characters=20)), 20)
