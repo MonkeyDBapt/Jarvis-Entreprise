@@ -9,6 +9,7 @@ from .degradation import DegradationDecision, DegradationManager
 from .detection import AnomalyDetector, AnomalyObservation
 from .errors import ErrorHandlingDecision, ErrorManager, ErrorRecord
 from .recovery import RecoveryDecision, RecoveryManager, RetryPolicy
+from jarvis.observability.logging import redact_text, redact_value
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,11 +62,11 @@ class OrchestratorResilience:
         observation = AnomalyObservation(
             source=source,
             component=component,
-            message=str(error) or error.__class__.__name__,
+            message=redact_text(str(error) or error.__class__.__name__),
             anomaly_type=anomaly_type,
             severity=severity,
             correlation_id=correlation_id,
-            context=context or {},
+            context=redact_value(context or {}),
             evidence={"exception_type": error.__class__.__name__},
         )
         anomaly = self.detector.detect(observation)

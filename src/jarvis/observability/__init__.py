@@ -2,12 +2,14 @@
 
 from .audit import AuditEvent, AuditEventType, AuditRecorder
 from .sqlite_audit import SQLiteAuditRecorder
+from .sqlite_tracing import SQLiteTraceRecorder
 from .health import HealthCheck, HealthCheckResult, HealthRegistry, HealthStatus, SystemHealth
 from .logging import (
     LogEntry,
     LogLevel,
     StructuredLogger,
     redact_mapping,
+    redact_text,
 )
 from .metrics import (
     MetricDefinition,
@@ -22,6 +24,7 @@ __all__ = [
     "AuditEventType",
     "AuditRecorder",
     "SQLiteAuditRecorder",
+    "SQLiteTraceRecorder",
     "HealthCheck",
     "HealthCheckResult",
     "HealthRegistry",
@@ -31,6 +34,7 @@ __all__ = [
     "LogLevel",
     "StructuredLogger",
     "redact_mapping",
+    "redact_text",
     "MetricDefinition",
     "MetricKind",
     "MetricRegistry",

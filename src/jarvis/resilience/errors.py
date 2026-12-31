@@ -9,6 +9,7 @@ from typing import Mapping
 from uuid import uuid4
 
 from .anomalies import AnomalySeverity, AnomalyType
+from jarvis.observability.logging import redact_text, redact_value
 
 
 class ErrorAction(str, Enum):
@@ -90,12 +91,12 @@ class ErrorManager:
             id=f"error-{uuid4().hex}",
             source=source,
             component=component,
-            message=str(error) or error.__class__.__name__,
+            message=redact_text(str(error) or error.__class__.__name__),
             anomaly_type=anomaly_type,
             severity=severity,
             exception_type=error.__class__.__name__,
             correlation_id=correlation_id,
-            context=dict(context or {}),
+            context=redact_value(dict(context or {})),
         )
         return record, self.decide(severity)
 

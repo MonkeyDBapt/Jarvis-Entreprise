@@ -101,9 +101,9 @@ class SecurityController:
                 )
             )
         except Exception:
-            # Audit failures must not turn a denied operation into an allowed one.
-            if outcome == "allowed":
-                raise
+            # Security authorization/configuration audit is mandatory: if it cannot
+            # be persisted, the caller must not continue as though it succeeded.
+            raise
 
     def allow(
         self, subject_id: str, action: str, resource: str, *,

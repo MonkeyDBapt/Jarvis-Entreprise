@@ -235,8 +235,9 @@ class HermesAdapter:
             or not isinstance(effective_timeout, (int, float))
             or not math.isfinite(effective_timeout)
             or effective_timeout <= 0
+            or effective_timeout > MAX_CONFIGURED_CHAT_TIMEOUT_SECONDS
         ):
-            raise ValueError("Le timeout Hermes doit être un nombre positif et fini.")
+            raise ValueError("Le timeout Hermes doit être un nombre positif, fini et inférieur ou égal à 3600 secondes.")
 
         request: dict[str, Any] = {
             "message": message,
