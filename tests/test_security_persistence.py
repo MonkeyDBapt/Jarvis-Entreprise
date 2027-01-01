@@ -29,6 +29,7 @@ from jarvis.agents import create_first_operational_agent
 from jarvis.runtime import RuntimeServiceContainer
 from jarvis.interfaces.permissions_cli import main as permissions_cli_main
 from jarvis.orchestrator import JarvisOrchestrator, OrchestrationRequest
+from jarvis.skills.secret_file import load_secret
 
 
 class _Adapter:
@@ -57,6 +58,24 @@ class PersistentSecurityTests(unittest.TestCase):
         kwargs["owner_token"] = self.token
         return self.security.allow(*args, **kwargs)
 
+
+    def test_security_store_restricts_database_and_sidecar_permissions(self):
+        if os.name != "posix":
+            self.skipTest("POSIX file modes are not available on this platform")
+        self.store.grant(
+            subject_id="agent-file-permissions",
+            action="execute",
+            resource="capability:test",
+            subject_type="agent",
+        )
+        self.store._restrict_file_permissions()
+        for candidate in (
+            self.database,
+            Path(f"{self.database}-wal"),
+            Path(f"{self.database}-shm"),
+        ):
+            if candidate.exists():
+                self.assertEqual(candidate.stat().st_mode & 0o777, 0o600, str(candidate))
 
     def test_persistent_permission_mutations_require_owner_proof(self):
         with self.assertRaises(PermissionError):
@@ -590,7 +609,12 @@ class PersistentSecurityTests(unittest.TestCase):
             with patch.dict(os.environ, environment):
                 first = RuntimeServiceContainer()
                 owner_token_path = Path(environment["JARVIS_DATA_DIR"]) / "owner-approval.token"
-                owner_token = owner_token_path.read_text(encoding="utf-8").strip()
+                stored_owner_secret = load_secret(owner_token_path)
+                owner_token = (
+                    stored_owner_secret.get("token")
+                    if stored_owner_secret is not None
+                    else owner_token_path.read_text(encoding="utf-8").strip()
+                )
                 first.security_controller.allow(
                     "agent-runtime",
                     "execute",
@@ -602,10 +626,13 @@ class PersistentSecurityTests(unittest.TestCase):
 
                 second = RuntimeServiceContainer()
                 try:
-                    self.assertEqual(
-                        owner_token_path.read_text(encoding="utf-8").strip(),
-                        owner_token,
+                    stored_owner_secret = load_secret(owner_token_path)
+                    reloaded_owner_token = (
+                        stored_owner_secret.get("token")
+                        if stored_owner_secret is not None
+                        else owner_token_path.read_text(encoding="utf-8").strip()
                     )
+                    self.assertEqual(reloaded_owner_token, owner_token)
                     self.assertTrue(
                         second.security_controller.is_allowed(
                             "agent-runtime",

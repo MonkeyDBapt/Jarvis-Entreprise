@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import secrets
 import threading
@@ -18,27 +19,65 @@ from .config import data_dir
 
 
 def _load_or_create_owner_approval_token(path: Path) -> str:
-    """Keep the local owner proof outside the repository with owner-only file mode."""
+    """Load or create the local owner proof, using DPAPI on Windows."""
+    from jarvis.skills.secret_file import load_secret, save_secret
+
     path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        token = path.read_text(encoding="utf-8").strip()
-        if token:
-            return token
-    except FileNotFoundError:
-        pass
+
+    def read_existing() -> str | None:
+        stored = load_secret(path)
+        if stored is not None:
+            token = stored.get("token")
+            if isinstance(token, str) and token.strip():
+                return token.strip()
+
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return None
+
+        token = raw.strip()
+        if not token:
+            raise RuntimeError("Owner approval token file is empty.")
+
+        # A DPAPI envelope that cannot be decrypted must fail closed. Treating
+        # its JSON as a legacy token would silently replace the security authority.
+        try:
+            envelope = json.loads(raw)
+        except json.JSONDecodeError:
+            envelope = None
+        if isinstance(envelope, dict) and envelope.get("kind") in {"dpapi", "plain"}:
+            raise RuntimeError(
+                "Owner approval token cannot be read in this Windows user context."
+            )
+
+        if os.name == "nt":
+            save_secret(path, {"token": token})
+        elif os.name == "posix":
+            os.chmod(path, 0o600)
+        return token
+
+    existing = read_existing()
+    if existing is not None:
+        return existing
+
     token = secrets.token_urlsafe(32)
     try:
         descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     except FileExistsError:
-        token = path.read_text(encoding="utf-8").strip()
-        if not token:
-            raise RuntimeError("Owner approval token file is empty.")
-        return token
+        existing = read_existing()
+        if existing is None:
+            raise RuntimeError("Owner approval token file could not be initialized.")
+        return existing
+
     with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
         stream.write(token + "\n")
         stream.flush()
         os.fsync(stream.fileno())
-    if os.name == "posix":
+
+    if os.name == "nt":
+        save_secret(path, {"token": token})
+    elif os.name == "posix":
         os.chmod(path, 0o600)
     return token
 from .hermes_adapter import HermesAdapter
