@@ -994,13 +994,20 @@ class JarvisOrchestrator:
         channel: ChannelKind = ChannelKind.MESSAGE,
     ) -> CommunicationMessage:
         """Run an orchestration request and route its response through communication."""
+        # Keep the reply on the same correlation chain as the request. Generate
+        # one before execution when neither caller nor request supplied it, so the
+        # orchestration logs and the outbound message share the same identifier.
+        effective_correlation_id = (
+            correlation_id or request.correlation_id or str(uuid4())
+        )
+        request = replace(request, correlation_id=effective_correlation_id)
         response = await self.run(request)
         message = CommunicationMessage(
             sender_id=sender_id,
             recipient_id=recipient_id,
             payload={"response": response},
             kind=MessageKind.RESPONSE,
-            correlation_id=correlation_id,
+            correlation_id=effective_correlation_id,
             session_id=request.session_id,
             task_id=request.task_id,
         )
