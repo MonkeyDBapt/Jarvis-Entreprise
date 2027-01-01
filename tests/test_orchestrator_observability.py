@@ -20,6 +20,16 @@ class FakeRuntime:
         return f"response:{message}"
 
 
+class ToolReportingRuntime:
+    controls_tools = True
+
+    def chat(self, message: str, **kwargs) -> str:
+        on_tool_call = kwargs.get("on_tool_call")
+        if callable(on_tool_call):
+            on_tool_call("web_search", True)
+        return "response with tool activity"
+
+
 class OrchestratorObservabilityTests(unittest.TestCase):
     def test_run_is_observable_end_to_end(self) -> None:
         orchestrator = JarvisOrchestrator(runtime=FakeRuntime())
@@ -49,6 +59,32 @@ class OrchestratorObservabilityTests(unittest.TestCase):
         self.assertEqual(len(orchestrator.traces()), 1)
         self.assertEqual(orchestrator.traces()[0].context.trace_id, events[0].trace_id)
         self.assertEqual(orchestrator.health().status, HealthStatus.HEALTHY)
+
+    def test_generated_trace_context_reaches_hermes_tool_audit(self) -> None:
+        orchestrator = JarvisOrchestrator(runtime=ToolReportingRuntime())
+        orchestrator.register_agent(Agent("agent-1", "Agent 1"))
+        orchestrator.lifecycle.activate("agent-1")
+
+        asyncio.run(
+            orchestrator.run(
+                OrchestrationRequest(
+                    message="hello",
+                    agent_id="agent-1",
+                    task_id="task-1",
+                )
+            )
+        )
+
+        events = orchestrator.audit_events()
+        request_event = next(
+            event for event in events if event.event_type is AuditEventType.REQUESTED
+        )
+        tool_event = next(event for event in events if event.action == "hermes.tool")
+
+        self.assertTrue(request_event.correlation_id)
+        self.assertTrue(request_event.trace_id)
+        self.assertEqual(tool_event.correlation_id, request_event.correlation_id)
+        self.assertEqual(tool_event.trace_id, request_event.trace_id)
 
     def test_failed_run_is_observable_as_failure(self) -> None:
         orchestrator = JarvisOrchestrator(runtime=FakeRuntime())

@@ -54,6 +54,30 @@ class CommunicationModelTests(unittest.TestCase):
         self.assertEqual(channel.kind, ChannelKind.EVENT)
         self.assertTrue(channel.enabled)
 
+    def test_optional_trace_identifiers_must_be_non_empty_when_provided(self) -> None:
+        with self.assertRaises(ValueError):
+            CommunicationMessage(sender_id="agent", correlation_id=" ")
+        with self.assertRaises(ValueError):
+            CommunicationEvent(
+                source_id="agent",
+                event_type="task.completed",
+                causation_id="",
+            )
+
+    def test_invalid_kinds_and_timestamps_are_rejected(self) -> None:
+        with self.assertRaises(TypeError):
+            CommunicationMessage(sender_id="agent", kind="request")
+        with self.assertRaises(TypeError):
+            CommunicationEvent(
+                source_id="agent",
+                event_type="task.completed",
+                kind="domain",
+            )
+        with self.assertRaises(TypeError):
+            CommunicationChannel(channel_id="main", kind="event")
+        with self.assertRaises(ValueError):
+            CommunicationMessage(sender_id="agent", timestamp="not-a-date")
+
     def test_empty_required_identifiers_are_rejected(self) -> None:
         with self.assertRaises(ValueError):
             CommunicationMessage(sender_id="")

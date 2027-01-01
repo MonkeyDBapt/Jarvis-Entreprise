@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+import threading
 from typing import Protocol
 
 from .models import CommunicationMessage
@@ -38,31 +39,36 @@ class InMemoryMessageDelivery:
 
     def __init__(self) -> None:
         self._handlers: dict[str, MessageHandler] = {}
+        self._lock = threading.RLock()
 
     def register(self, recipient_id: str, handler: MessageHandler) -> None:
         if not isinstance(recipient_id, str) or not recipient_id.strip():
             raise ValueError("recipient_id doit être un identifiant non vide.")
         if not callable(handler):
             raise TypeError("handler doit être appellable.")
-        if recipient_id in self._handlers:
-            raise ValueError(f"Un handler est déjà enregistré pour {recipient_id!r}.")
-        self._handlers[recipient_id] = handler
+        with self._lock:
+            if recipient_id in self._handlers:
+                raise ValueError(f"Un handler est déjà enregistré pour {recipient_id!r}.")
+            self._handlers[recipient_id] = handler
 
     def unregister(self, recipient_id: str) -> None:
         if not isinstance(recipient_id, str) or not recipient_id.strip():
             raise ValueError("recipient_id doit être un identifiant non vide.")
-        self._handlers.pop(recipient_id, None)
+        with self._lock:
+            self._handlers.pop(recipient_id, None)
 
     def send(self, message: CommunicationMessage) -> None:
         if not isinstance(message, CommunicationMessage):
             raise TypeError("message doit être un CommunicationMessage.")
         if message.recipient_id is None:
             raise MessageDeliveryError("Un message point-à-point doit avoir un recipient_id.")
-        handler = self._handlers.get(message.recipient_id)
+        with self._lock:
+            handler = self._handlers.get(message.recipient_id)
         if handler is None:
             raise MessageDeliveryError(
                 f"Aucun handler enregistré pour {message.recipient_id!r}."
             )
+        # Never call user code while holding the registry lock.
         handler(message)
 
 

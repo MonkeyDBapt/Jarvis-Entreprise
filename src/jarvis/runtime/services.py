@@ -10,6 +10,11 @@ from uuid import uuid4
 from typing import TYPE_CHECKING
 
 from jarvis.integrations import ToolEnvironment, build_tool_environment
+from jarvis.communication import (
+    CommunicationRouter,
+    InMemoryEventDelivery,
+    InMemoryMessageDelivery,
+)
 from jarvis.core import SecurityController, SecurityStore
 from jarvis.observability import SQLiteAuditRecorder
 from jarvis.missions import MissionManager, MissionStore
@@ -91,6 +96,16 @@ class RuntimeServiceContainer:
             approval_token=owner_approval_token,
         )
         del owner_approval_token
+        # These process-scoped in-memory boundaries are shared by all request-scoped
+        # orchestrators. They remain protected by the same durable security authority
+        # used by capabilities and tools; no permissions are granted here.
+        self.message_delivery = InMemoryMessageDelivery()
+        self.event_delivery = InMemoryEventDelivery()
+        self.communication_router = CommunicationRouter(
+            message_delivery=self.message_delivery,
+            event_delivery=self.event_delivery,
+            security_controller=self.security_controller,
+        )
         self.tool_environment: ToolEnvironment = build_tool_environment(
             filesystem_root=resolved_workspace,
             web_allowed_hosts=allowed_hosts,
@@ -226,6 +241,7 @@ class RuntimeServiceContainer:
         return JarvisOrchestrator(
             runtime=self.hermes_adapter,
             security_controller=self.security_controller,
+            communication_router=self.communication_router,
             audit_recorder=self.audit_recorder,
             mission_manager=self.mission_manager,
             runtime_instance_id=self.instance_id,

@@ -43,6 +43,20 @@ class RuntimeServiceContainerTests(unittest.TestCase):
                 self.assertIsNot(first, second)
                 self.assertIs(first.security_controller, services.security_controller)
                 self.assertIs(second.security_controller, services.security_controller)
+                self.assertIs(first.communication_router, services.communication_router)
+                self.assertIs(second.communication_router, services.communication_router)
+                self.assertIs(
+                    first.communication_router._security_controller,
+                    services.security_controller,
+                )
+                self.assertIs(
+                    first.communication_router._message_delivery,
+                    services.message_delivery,
+                )
+                self.assertIs(
+                    first.communication_router._event_delivery,
+                    services.event_delivery,
+                )
                 first.register_tool_environment(services.tool_environment)
                 second.register_tool_environment(services.tool_environment)
                 self.assertIs(first.security_controller, second.security_controller)

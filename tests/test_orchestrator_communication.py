@@ -53,6 +53,24 @@ class OrchestratorCommunicationTests(unittest.TestCase):
         self.assertEqual(response.session_id, "session-1")
         self.assertEqual(response.task_id, "task-1")
 
+    def test_orchestrator_generates_and_propagates_missing_correlation_id(self) -> None:
+        delivery = InMemoryMessageDelivery()
+        received: list[CommunicationMessage] = []
+        delivery.register("client", received.append)
+        router = CommunicationRouter(message_delivery=delivery)
+        orchestrator = StubOrchestrator(communication_router=router)
+
+        response = asyncio.run(
+            orchestrator.run_and_reply(
+                OrchestrationRequest(message="hello"),
+                sender_id="jarvis",
+                recipient_id="client",
+            )
+        )
+
+        self.assertTrue(response.correlation_id)
+        self.assertEqual(received, [response])
+
     def test_orchestrator_fails_without_communication_configuration(self) -> None:
         orchestrator = StubOrchestrator()
 

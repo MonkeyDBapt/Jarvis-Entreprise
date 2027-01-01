@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from typing import Protocol
 
 from .events import EventDelivery
@@ -75,25 +76,29 @@ class CommunicationTransportRegistry:
 
     def __init__(self) -> None:
         self._transports: dict[ChannelKind, CommunicationTransport] = {}
+        self._lock = threading.RLock()
 
     def register(self, transport: CommunicationTransport) -> None:
         if not isinstance(transport.channel_kind, ChannelKind):
             raise TypeError("transport.channel_kind doit être un ChannelKind.")
         if transport.channel_kind is ChannelKind.DIRECT:
             raise ValueError("Le canal direct reste géré localement par le routeur.")
-        if transport.channel_kind in self._transports:
-            raise ValueError(
-                f"Un transport est déjà enregistré pour {transport.channel_kind.value!r}."
-            )
-        self._transports[transport.channel_kind] = transport
+        with self._lock:
+            if transport.channel_kind in self._transports:
+                raise ValueError(
+                    f"Un transport est déjà enregistré pour {transport.channel_kind.value!r}."
+                )
+            self._transports[transport.channel_kind] = transport
 
     def unregister(self, channel_kind: ChannelKind) -> None:
         if channel_kind is ChannelKind.DIRECT:
             return
-        self._transports.pop(channel_kind, None)
+        with self._lock:
+            self._transports.pop(channel_kind, None)
 
     def get(self, channel_kind: ChannelKind) -> CommunicationTransport | None:
-        return self._transports.get(channel_kind)
+        with self._lock:
+            return self._transports.get(channel_kind)
 
 
 __all__ = [
