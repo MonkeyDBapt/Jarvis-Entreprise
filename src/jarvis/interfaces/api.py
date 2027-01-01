@@ -516,6 +516,7 @@ class ApiApplication:
         adapter = self._runtime_services.hermes_adapter
         return {
             "version": __version__,
+            "busy": self.is_busy(),
             "engine": {"ready": bool(adapter.readiness()["ready"]), "version": hermes_version(adapter.hermes_dir)},
             "memory": memory_usage(),
             "ollama": ollama_status(self._local_model_urls()),

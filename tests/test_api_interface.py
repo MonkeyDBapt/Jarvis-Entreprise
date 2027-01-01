@@ -22,6 +22,22 @@ class FakeOrchestrator:
 
 
 class ApiInterfaceTests(unittest.TestCase):
+    def test_system_status_exposes_process_wide_request_activity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict("os.environ", {"JARVIS_DATA_DIR": directory, "JARVIS_HOST": "127.0.0.1"}):
+                application = ApiApplication(memory_api_host="127.0.0.1")
+                self.addCleanup(application.close)
+                with patch.object(application._runtime_services.hermes_adapter, "readiness", return_value={"ready": True}), patch(
+                    "jarvis.interfaces.api.ollama_status", return_value={"reachable": False, "models": []}
+                ), patch("jarvis.interfaces.api.memory_usage", return_value=None):
+                    with patch.object(application._runs, "active", return_value=False):
+                        idle = application.get_system_status()
+                    with patch.object(application._runs, "active", return_value=True):
+                        active = application.get_system_status()
+
+        self.assertIs(idle["busy"], False)
+        self.assertIs(active["busy"], True)
+
     def test_build_input_and_request_preserve_contract_fields(self):
         value = build_input({
             "message": "Bonjour",

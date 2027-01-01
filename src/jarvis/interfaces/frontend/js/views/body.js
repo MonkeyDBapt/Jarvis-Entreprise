@@ -537,9 +537,10 @@ export function initBodyView({ open, chooseModel, decide, scope, isActive, isBus
   function render() {
     parts = readParts(data, open, chooseModel);
     const ready = data.system?.engine.ready;
+    const busy = isBusy() || data.system?.busy === true;
     const model = modelsInMemory(data.system)[0];
     const nucleus = {
-      key: "core", label: "Noyau de Valko", tone: ready ? "ok" : "bad", state: !data.system ? "Ne répond pas" : !ready ? "Moteur manquant" : isBusy() ? "Traite votre demande" : "Prêt",
+      key: "core", label: "Noyau de Valko", tone: ready ? "ok" : "bad", state: !data.system ? "Ne répond pas" : !ready ? "Moteur manquant" : busy ? "Traite votre demande" : "Prêt",
       detail: "Choisit l’agent, le modèle et les étapes de chaque demande, dans la limite de vos permissions.",
       facts: [["Agent par défaut", "Valko Assistant"], ["Modèle en mémoire", model?.name || "Aucun"], ["Version", data.system?.version || "Inconnue"]],
       approvals: (data.approvals || []).filter((item) => item.subject_id === ASSISTANT), actions: [["Ouvrir la conversation", () => open("chat")]]
