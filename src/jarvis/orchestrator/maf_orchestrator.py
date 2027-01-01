@@ -1220,6 +1220,13 @@ class JarvisOrchestrator:
         started = datetime.now(timezone.utc)
         trace_context = TraceContext.new(trace_id=request.trace_id)
         correlation_id = request.correlation_id or trace_context.trace_id
+        # Carry the effective identifiers in the request object itself so nested
+        # MAF executions and Hermes tool audit records retain the same trace.
+        request = replace(
+            request,
+            correlation_id=correlation_id,
+            trace_id=trace_context.trace_id,
+        )
         self.metric_registry.increment("jarvis.orchestrator.requests")
         self.audit_recorder.record(
             AuditEvent.new(
