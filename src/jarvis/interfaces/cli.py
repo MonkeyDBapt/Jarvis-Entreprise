@@ -67,6 +67,7 @@ async def run_cli(value: InterfaceInput) -> InterfaceOutput:
         value.interface_id,
         orchestrator_factory=services.create_orchestrator,
         tool_environment=services.tool_environment,
+        skills=services.skills,
     )
     try:
         return await pipeline.process(value)
