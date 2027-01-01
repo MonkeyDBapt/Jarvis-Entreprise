@@ -53,11 +53,26 @@ class SecurityStore:
         self._lock = RLock()
         self._initialize()
 
+    def _restrict_file_permissions(self) -> None:
+        """Restrict the database and SQLite sidecars to the current POSIX user."""
+        if os.name != "posix":
+            return
+        for candidate in (
+            self.path,
+            Path(f"{self.path}-wal"),
+            Path(f"{self.path}-shm"),
+        ):
+            try:
+                os.chmod(candidate, 0o600)
+            except FileNotFoundError:
+                continue
+
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=30, isolation_level=None)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute("PRAGMA busy_timeout = 30000")
+        self._restrict_file_permissions()
         return connection
 
     @contextmanager
@@ -66,7 +81,10 @@ class SecurityStore:
         try:
             yield connection
         finally:
-            connection.close()
+            try:
+                self._restrict_file_permissions()
+            finally:
+                connection.close()
 
     def _initialize(self) -> None:
         with self._lock, self._connection() as connection:
@@ -136,8 +154,7 @@ class SecurityStore:
             if version > 2:
                 raise RuntimeError(f"Unsupported security database schema version: {version}")
             connection.execute("PRAGMA user_version = 2")
-        if os.name == "posix":
-            os.chmod(self.path, 0o600)
+        self._restrict_file_permissions()
 
     @staticmethod
     def _validate_subject(subject_type: str, subject_id: str) -> tuple[str, str]:

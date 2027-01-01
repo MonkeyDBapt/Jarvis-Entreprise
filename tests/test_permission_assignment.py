@@ -14,6 +14,12 @@ class PermissionAssignmentTests(unittest.TestCase):
         self.assertEqual(assignment.action, "execute")
         self.assertEqual(assignment.resource, "capability:search")
         self.assertEqual(assignment.scope, "agent:agent-1")
+        self.assertEqual(assignment.subject_type, "principal")
+
+    def test_assignment_rejects_empty_subject_type(self):
+        for subject_type in ("", "   ", None):
+            with self.subTest(subject_type=subject_type), self.assertRaises((ValueError, TypeError)):
+                PermissionAssignment(self.permission, "agent:agent-1", subject_type=subject_type)
 
     def test_assignment_rejects_invalid_scope(self):
         for scope in ("", "   ", None):
