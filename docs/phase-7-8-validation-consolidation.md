@@ -97,6 +97,7 @@ Le contrôle complémentaire de la communication a conduit aux renforcements sui
 - Les modèles valident les identifiants de traçabilité optionnels, les types d'énumération et les horodatages ISO-8601.
 - Les callbacks sont exécutés hors des verrous de registre. Les abonnements sont copiés avant publication : une modification concurrente de la liste des abonnés ne modifie pas une publication déjà commencée.
 - La publication d'un événement tente tous les abonnés. Si un ou plusieurs échouent, `EventDeliveryError` est levée après la diffusion et expose les exceptions dans `failures`. L'échec reste donc visible par le producteur sans priver les autres abonnés de l'événement.
+- `run()` inscrit les identifiants de corrélation et de trace effectifs dans la requête propagée aux étapes MAF et aux événements d'audit des appels d'outils Hermes.
 - `run_and_reply()` réutilise l'identifiant de corrélation de la requête ou en génère un avant l'exécution, puis le propage à l'orchestration et au message de réponse.
 
 ### Garanties et limites explicites
