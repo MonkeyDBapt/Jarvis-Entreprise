@@ -44,6 +44,20 @@ def _validate_id(value: str, field_name: str) -> str:
     return value
 
 
+def _validate_optional_id(value: str | None, field_name: str) -> None:
+    if value is not None:
+        _validate_id(value, field_name)
+
+
+def _validate_timestamp(value: str) -> None:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("timestamp doit être une date ISO-8601 non vide.")
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("timestamp doit être une date ISO-8601 valide.") from exc
+
+
 @dataclass(frozen=True)
 class CommunicationMessage:
     """Transport-neutral message exchanged between JARVIS components."""
@@ -64,8 +78,16 @@ class CommunicationMessage:
     def __post_init__(self) -> None:
         _validate_id(self.sender_id, "sender_id")
         _validate_id(self.message_id, "message_id")
-        if self.recipient_id is not None:
-            _validate_id(self.recipient_id, "recipient_id")
+        _validate_optional_id(self.recipient_id, "recipient_id")
+        _validate_optional_id(self.correlation_id, "correlation_id")
+        _validate_optional_id(self.causation_id, "causation_id")
+        _validate_optional_id(self.session_id, "session_id")
+        _validate_optional_id(self.task_id, "task_id")
+        _validate_timestamp(self.timestamp)
+        if not isinstance(self.subject, str):
+            raise TypeError("subject doit être une chaîne.")
+        if not isinstance(self.kind, MessageKind):
+            raise TypeError("kind doit être un MessageKind.")
         if not isinstance(self.payload, Mapping):
             raise TypeError("payload doit être un mapping.")
         if not isinstance(self.metadata, Mapping):
@@ -92,6 +114,13 @@ class CommunicationEvent:
         _validate_id(self.source_id, "source_id")
         _validate_id(self.event_type, "event_type")
         _validate_id(self.event_id, "event_id")
+        _validate_optional_id(self.correlation_id, "correlation_id")
+        _validate_optional_id(self.causation_id, "causation_id")
+        _validate_optional_id(self.session_id, "session_id")
+        _validate_optional_id(self.task_id, "task_id")
+        _validate_timestamp(self.timestamp)
+        if not isinstance(self.kind, EventKind):
+            raise TypeError("kind doit être un EventKind.")
         if not isinstance(self.payload, Mapping):
             raise TypeError("payload doit être un mapping.")
         if not isinstance(self.metadata, Mapping):
@@ -110,6 +139,12 @@ class CommunicationChannel:
 
     def __post_init__(self) -> None:
         _validate_id(self.channel_id, "channel_id")
+        if not isinstance(self.kind, ChannelKind):
+            raise TypeError("kind doit être un ChannelKind.")
+        if not isinstance(self.name, str):
+            raise TypeError("name doit être une chaîne.")
+        if not isinstance(self.enabled, bool):
+            raise TypeError("enabled doit être un booléen.")
         if not isinstance(self.metadata, Mapping):
             raise TypeError("metadata doit être un mapping.")
 
